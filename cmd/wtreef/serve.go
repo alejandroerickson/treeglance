@@ -154,5 +154,5 @@ func serve(parsed options, handler *server.Server, logger *slog.Logger) int {
 	}
 	logger.Info("listening", "address", listener.Addr().String(), "web_dir", parsed.webDirectory,
 		"cache_dir", parsed.cacheDirectory, "github_concurrency", parsed.githubConcurrency)
-	return serveUntilSignal(listener, handler, connectionsMax, logger)
+	return serveUntilSignal(listener, handler, connectionsMax, serveDrainTimeout, logger)
 }

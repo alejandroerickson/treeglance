@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"io"
+	"log/slog"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseOptionsDefaults(t *testing.T) {
@@ -60,6 +64,43 @@ func TestParseLocalOptions(t *testing.T) {
 	}
 	if _, err := parseLocalOptions([]string{"a", "b"}, io.Discard); err == nil || !strings.Contains(err.Error(), "at most one directory") {
 		t.Fatalf("two directories: error = %v", err)
+	}
+}
+
+// Methodology: hold a connection open without sending a request, as browsers
+// do to have one ready, and time how long stopping takes.
+func TestServeUntilStopsAtOnceWithoutDraining(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	exitCodes := make(chan int, 1)
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusNoContent) })
+	go func() {
+		exitCodes <- serveUntil(stop, listener, handler, 8, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	idle, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idle.Close()
+	// Connections are accepted in order, so an answer here means the idle one is in too.
+	response, err := http.Get("http://" + listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+
+	cancel()
+	select {
+	case code := <-exitCodes:
+		if code != 0 {
+			t.Fatalf("exit code %d", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("still running two seconds after being told to stop")
 	}
 }
 

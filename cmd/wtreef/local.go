@@ -92,7 +92,8 @@ func runLocal(arguments []string) int {
 	if parsed.open {
 		openBrowser(url)
 	}
-	return serveUntilSignal(listener, handler, localConnectionsMax, logger)
+	// Nothing to drain: the only client is the page, and it can be reloaded.
+	return serveUntilSignal(listener, handler, localConnectionsMax, 0, logger)
 }
 
 func parseLocalOptions(arguments []string, output io.Writer) (localOptions, error) {

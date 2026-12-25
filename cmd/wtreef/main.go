@@ -19,7 +19,8 @@ import (
 	"wtreef/web"
 )
 
-const shutdownTimeout = 20 * time.Second
+// serveDrainTimeout lets the website finish requests that are waiting on GitHub.
+const serveDrainTimeout = 20 * time.Second
 
 const usage = `Usage:
   wtreef [flags] [directory]   show the checkout's current branch against its base (default: .)
@@ -49,21 +50,37 @@ func openAssets(webDirectory string) (fs.FS, error) {
 	return root.FS(), nil
 }
 
-// serveUntilSignal serves until SIGINT or SIGTERM, then drains requests.
-func serveUntilSignal(listener net.Listener, handler http.Handler, connectionsMax int, logger *slog.Logger) int {
-	httpServer := server.NewHTTPServer(handler, logger)
+// serveUntilSignal serves until SIGINT or SIGTERM; see serveUntil.
+func serveUntilSignal(listener net.Listener, handler http.Handler, connectionsMax int, drainTimeout time.Duration, logger *slog.Logger) int {
 	signalContext, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
+	return serveUntil(signalContext, listener, handler, connectionsMax, drainTimeout, logger)
+}
+
+// serveUntil serves until stop is done, then gives requests drainTimeout to
+// finish. With none it closes every connection at once: draining would wait
+// five seconds for a connection a browser opened ahead of need and has not used.
+func serveUntil(
+	stop context.Context, listener net.Listener, handler http.Handler, connectionsMax int, drainTimeout time.Duration, logger *slog.Logger,
+) int {
+	httpServer := server.NewHTTPServer(handler, logger)
 	serveErrors := make(chan error, 1)
 	go func() { serveErrors <- httpServer.Serve(server.LimitListener(listener, connectionsMax)) }()
 	select {
 	case err := <-serveErrors:
 		logger.Error("server stopped", "error", err)
 		return 1
-	case <-signalContext.Done():
+	case <-stop.Done():
 	}
-	logger.Info("shutting down", "timeout", shutdownTimeout.String())
-	shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	if drainTimeout == 0 {
+		if err := httpServer.Close(); err != nil {
+			logger.Error("closing the server failed", "error", err)
+			return 1
+		}
+		return 0
+	}
+	logger.Info("shutting down", "timeout", drainTimeout.String())
+	shutdownContext, cancel := context.WithTimeout(context.Background(), drainTimeout)
 	defer cancel()
 	if err := httpServer.Shutdown(shutdownContext); err != nil {
 		logger.Error("shutdown incomplete", "error", err)
