@@ -148,11 +148,14 @@ func TestLocalAddresses(t *testing.T) {
 		address string
 		url     string
 		hosts   string
+		exposed bool
 	}{
-		{"127.0.0.1:3753", "http://localhost:3753/", "localhost 127.0.0.1 ::1"},
-		{"[::1]:3753", "http://localhost:3753/", "localhost 127.0.0.1 ::1"},
-		{"0.0.0.0:3753", "http://localhost:3753/", ""},
-		{"192.168.1.5:3753", "http://192.168.1.5:3753/", "192.168.1.5 localhost 127.0.0.1 ::1"},
+		{"127.0.0.1:3753", "http://localhost:3753/", "localhost 127.0.0.1 ::1", false},
+		{"127.0.0.2:3753", "http://localhost:3753/", "localhost 127.0.0.1 ::1", false},
+		{"[::1]:3753", "http://localhost:3753/", "localhost 127.0.0.1 ::1", false},
+		{"0.0.0.0:3753", "http://localhost:3753/", "", true},
+		{"[::]:3753", "http://localhost:3753/", "", true},
+		{"192.168.1.5:3753", "http://192.168.1.5:3753/", "192.168.1.5 localhost 127.0.0.1 ::1", true},
 	}
 	for _, testCase := range testCases {
 		address, err := net.ResolveTCPAddr("tcp", testCase.address)
@@ -164,6 +167,9 @@ func TestLocalAddresses(t *testing.T) {
 		}
 		if hosts := strings.Join(allowedHosts(address), " "); hosts != testCase.hosts {
 			t.Errorf("allowedHosts(%s) = %q, want %q", testCase.address, hosts, testCase.hosts)
+		}
+		if warning := exposureWarning(address); strings.Contains(warning, testCase.address) != testCase.exposed {
+			t.Errorf("exposureWarning(%s) = %q, want a warning: %v", testCase.address, warning, testCase.exposed)
 		}
 	}
 }

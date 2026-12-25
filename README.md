@@ -34,7 +34,8 @@ npx wtreef@latest [flags] [directory]
 -base REF      compare against REF (default: origin/HEAD, then origin/main,
                origin/master, main, master)
 -listen ADDR   address to serve on (default 127.0.0.1:3753; if the port is
-               taken, another is picked)
+               taken, another is picked). There is no login: on an address
+               other machines can reach, they can see the page too
 -open=false    don't open the browser
 -version       print the version and exit
 ```

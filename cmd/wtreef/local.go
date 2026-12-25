@@ -95,6 +95,9 @@ func runLocal(arguments []string) int {
 	}
 	url := pageURL(listener.Addr())
 	fmt.Fprintf(os.Stdout, "wtreef: %s, %s\n  %s\n", describeBranch(snapshot), plural(len(snapshot.Files), "file", "files"), url)
+	if warning := exposureWarning(listener.Addr()); warning != "" {
+		fmt.Fprintln(os.Stderr, "wtreef:", warning)
+	}
 	if parsed.open {
 		openBrowser(url)
 	}
@@ -159,6 +162,18 @@ func allowedHosts(address net.Addr) []string {
 		return loopbackHosts
 	}
 	return append([]string{tcpAddress.IP.String()}, loopbackHosts...)
+}
+
+// exposureWarning says who else can open the page when -listen made it
+// reachable from outside this machine, and is "" when it did not. There is
+// no login: a reachable page is a readable one.
+func exposureWarning(address net.Addr) string {
+	tcpAddress, isTCP := address.(*net.TCPAddr)
+	if !isTCP || tcpAddress.IP.IsLoopback() {
+		return ""
+	}
+	return "warning: listening on " + address.String() + ", so anyone who can reach this machine on the network " +
+		"can see this checkout's branch, file names and sizes. Leave out -listen to keep it to yourself."
 }
 
 func pageURL(address net.Addr) string {
