@@ -15,6 +15,7 @@ import { type ContextMenu, createContextMenu, type MenuOpening, openContextMenu 
 import { type ControlTooltip, hideControlTooltip, installControlTooltip } from "./control-tooltip.ts";
 import { createControls, type Controls, type ControlsCallbacks, syncControls } from "./controls.ts";
 import { append, element } from "./dom.ts";
+import { emptyMapText } from "./empty-map.ts";
 import { type FileView, withFolderExpanded } from "./file-tree.ts";
 import { createFilterSection, type FilterSectionCallbacks, syncFilterSection } from "./filter-section.ts";
 import {
@@ -299,7 +300,7 @@ function createMapElements(): MapElements {
   base.setAttribute("aria-hidden", "true");
   overlay.setAttribute("role", "img");
   overlay.setAttribute("aria-label", "Treemap of the repository; changed files are colored. The file list is the accessible equivalent.");
-  const empty = element("div", "map-empty", "No files match these filters.");
+  const empty = element("div", "map-empty");
   empty.hidden = true;
   container.append(base, overlay, empty);
   const baseContext = base.getContext("2d", { alpha: false });
@@ -429,6 +430,7 @@ function relayout(view: View): void {
   }
   computeLayout(state.tree, state.index, state.weights, state.zoomNode, state.width, state.height, state.layout);
   map.empty.hidden = state.layout.drawCount > 0 || state.width === 0;
+  if (!map.empty.hidden) map.empty.textContent = emptyMapText(state.data, state.index.changedFiles.length, state.filters);
   state.overlayDirty = true;
 }
 
@@ -448,7 +450,7 @@ function updateCanvasHover(view: View): void {
     hideTooltip(view.tooltip);
   } else {
     const described = chainEnd(state.layout, hovered);
-    if (view.tooltip.node !== described) fillTooltip(view.tooltip, described, describeNode(state.tree, state.index, described, state.altKey));
+    if (view.tooltip.node !== described) fillTooltip(view.tooltip, described, describeNode(state.tree, state.index, described, state.altKey, hasDiffs(state.data)));
     moveTooltip(view.tooltip, state.pointerClientX, state.pointerClientY);
   }
   if (hovered === state.hoveredNode) return;
@@ -481,7 +483,7 @@ function leaveList(view: View): void {
 
 function isClickable(state: ViewState, node: number): boolean {
   if (node === NO_NODE) return false;
-  if (isChangedFile(state.tree, node)) return true;
+  if (isChangedFile(state.tree, node)) return hasDiffs(state.data);
   return isDirectoryFrameHit(state.tree, state.layout, node);
 }
 

@@ -16,8 +16,12 @@ export interface TooltipContent {
   readonly action: string;
 }
 
-/** `altKey` names the modifier as the keyboard prints it: "⌥" on Apple platforms, "Alt" elsewhere. */
-export function describeNode(tree: Tree, index: TreeIndex, node: number, altKey: string): TooltipContent {
+/**
+ * `altKey` names the modifier as the keyboard prints it: "⌥" on Apple
+ * platforms, "Alt" elsewhere. Without diffs to open, as for a local branch,
+ * a click on a changed file does nothing, so nothing is said about it.
+ */
+export function describeNode(tree: Tree, index: TreeIndex, node: number, altKey: string, hasDiffs: boolean = true): TooltipContent {
   const kind = tree.kinds[node];
   const path = index.paths[node] ?? "";
   const bytes = index.subtreeBytes[node] ?? 0;
@@ -54,7 +58,7 @@ export function describeNode(tree: Tree, index: TreeIndex, node: number, altKey:
     title: path,
     status: { className: statusClassName(status), label: statusLabel(status) },
     facts,
-    action: actionHint("Click to open the diff", altKey),
+    action: actionHint(hasDiffs ? "Click to open the diff" : "", altKey),
   };
 }
 

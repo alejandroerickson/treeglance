@@ -21,6 +21,11 @@ test("changed files show path, status, churn, size and what clicks do", () => {
   assert.equal(describeNode(data.tree, index, 6, "Alt").action, "Click to open the diff · Alt-click to hide · Right-click for more");
 });
 
+test("a local branch has no diff to open, so its changed files do not promise one", () => {
+  assert.equal(describeNode(data.tree, index, 6, "⌥", false).action, "⌥-click to hide · Right-click for more");
+  assert.match(describeNode(data.tree, index, 9, "⌥", false).action, /^Click to zoom in/, "folders still zoom");
+});
+
 test("deleted files say they are gone instead of showing a size", () => {
   const old = describe(7);
   assert.equal(old.status?.label, "Deleted");
