@@ -74,6 +74,12 @@ make dev-local    # this checkout on http://localhost:3753
 make test check
 ```
 
+To install your own build in `/usr/local/bin` (or `PREFIX=...`):
+
+```sh
+make build && sudo make install
+```
+
 To release, `make npm VERSION=x.y.z` stages the packages in `bin/npm` and
 `make npm-publish` publishes them. Publish exactly what one `make npm`
 staged: wtreef's `checksums.json` pins that build's binaries.

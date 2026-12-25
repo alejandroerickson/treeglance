@@ -4,8 +4,9 @@
 GO_LDFLAGS := -s -w
 # The GitHub client speaks HTTP/1.1, so leave out net/http's HTTP/2 (~550 KB).
 GO_TAGS := nethttpomithttp2
+PREFIX ?= /usr/local
 
-.PHONY: build web server linux npm npm-publish test check dev dev-local clean
+.PHONY: build web server install linux npm npm-publish test check dev dev-local clean
 
 build: web server
 
@@ -17,6 +18,13 @@ web:
 
 server:
 	go build -trimpath -tags $(GO_TAGS) -ldflags='$(GO_LDFLAGS)' -o bin/wtreef ./cmd/wtreef
+
+# Copies what `make build` made. It does not build, so running it with sudo
+# leaves no root-owned files in the checkout.
+install:
+	@test -f bin/wtreef || (echo "bin/wtreef is missing, run make build first" >&2; exit 2)
+	install -d "$(DESTDIR)$(PREFIX)/bin"
+	install -m 0755 bin/wtreef "$(DESTDIR)$(PREFIX)/bin/wtreef"
 
 # The server runs linux/amd64; ship a static binary.
 linux: web
