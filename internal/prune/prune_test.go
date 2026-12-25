@@ -348,7 +348,8 @@ func TestBuildRandomTreesAreDeterministicAndConserveTotals(t *testing.T) {
 }
 
 // randomInputs returns tree entries, changes (some on tree files, some new
-// files not in the tree), and how many changed files are not in the tree.
+// files not in the tree, some files that replaced a folder or were replaced
+// by one), and how many changed files are not in the tree.
 func randomInputs(random *rand.Rand) ([]entry, []change, int) {
 	entries := []entry{}
 	fileCount := 50 + random.IntN(2000)
@@ -365,12 +366,29 @@ func randomInputs(random *rand.Rand) ([]entry, []change, int) {
 	for _, picked := range random.Perm(len(entries))[:random.IntN(60)] {
 		changes = append(changes, change{entries[picked].path, statuses[random.IntN(len(statuses))], int64(random.IntN(100)), int64(random.IntN(100))})
 	}
-	missingCount := random.IntN(10)
-	for index := range missingCount {
+	replacedCount := 0
+	replacedFolders := map[string]bool{}
+	for _, onTree := range slices.Clone(changes) {
+		directory, _ := splitPath(onTree.path)
+		switch random.IntN(4) {
+		case 0: // The file replaced a folder, whose file is gone.
+			changes = append(changes, change{onTree.path + "/inside", pullrequest.StatusDeleted, 0, 2})
+			replacedCount++
+		case 1: // The folder replaced a file, which is gone.
+			if directory == "" || replacedFolders[directory] {
+				continue
+			}
+			replacedFolders[directory] = true
+			changes = append(changes, change{directory, pullrequest.StatusDeleted, 0, 4})
+			replacedCount++
+		}
+	}
+	goneCount := random.IntN(10)
+	for index := range goneCount {
 		status := []pullrequest.Status{pullrequest.StatusDeleted, pullrequest.StatusAdded}[random.IntN(2)]
 		changes = append(changes, change{"d" + strconv.Itoa(random.IntN(6)) + "/gone" + strconv.Itoa(index), status, 0, 3})
 	}
-	return entries, changes, missingCount
+	return entries, changes, goneCount + replacedCount
 }
 
 func checkConservation(t *testing.T, nodes Nodes, entries []entry, fileCountWant int) {

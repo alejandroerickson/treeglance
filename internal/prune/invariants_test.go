@@ -98,13 +98,12 @@ func checkName(t *testing.T, nodes Nodes, index int) {
 
 func checkSiblings(t *testing.T, nodes Nodes) {
 	t.Helper()
-	// A changed file may share its name with an expanded directory: one replaced the other.
 	type siblingKey struct {
-		parent      int32
-		name        string
-		isDirectory bool
+		parent int32
+		name   string
 	}
-	seen := map[siblingKey]bool{}
+	first := map[siblingKey]int{}
+	paired := map[siblingKey]bool{}
 	restCountByParent := map[int32]int{}
 	for index := 1; index < len(nodes.Names); index++ {
 		if nodes.Kinds[index] == KindRest {
@@ -114,12 +113,22 @@ func checkSiblings(t *testing.T, nodes Nodes) {
 			}
 			continue
 		}
-		key := siblingKey{parent: nodes.Parents[index], name: nodes.Names[index], isDirectory: nodes.Kinds[index] == KindDirectory}
-		if seen[key] {
+		key := siblingKey{parent: nodes.Parents[index], name: nodes.Names[index]}
+		namesake, taken := first[key]
+		if !taken {
+			first[key] = index
+			continue
+		}
+		// Only a changed file and an expanded directory may share a name: one replaced the other.
+		if paired[key] || !(isExpandedDirectoryAndChangedFile(nodes, namesake, index) || isExpandedDirectoryAndChangedFile(nodes, index, namesake)) {
 			t.Fatalf("directory %d has two children named %q", key.parent, key.name)
 		}
-		seen[key] = true
+		paired[key] = true
 	}
+}
+
+func isExpandedDirectoryAndChangedFile(nodes Nodes, directory int, file int) bool {
+	return nodes.Kinds[directory] == KindDirectory && nodes.Kinds[file] == KindFile && nodes.Statuses[file] != pullrequest.StatusUnchanged
 }
 
 // checkExpandedDirectoriesHoldChanges aggregates in one reverse pass, the
