@@ -2,6 +2,7 @@ package localgit
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,11 +186,27 @@ func TestOpenSaysWhyItFailed(t *testing.T) {
 			t.Fatalf("error = %v", err)
 		}
 	})
+	t.Run("missing directory named like git's message", func(t *testing.T) {
+		_, err := Open(context.Background(), filepath.Join(root, "fatal: not a git repository (or any"), "")
+		if err == nil || !strings.Contains(err.Error(), "No such file or directory") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("a worktree whose repository is gone", func(t *testing.T) {
+		writeFile(t, root, "orphan/.git", "gitdir: /nonexistent/repository\n")
+		_, err := Open(context.Background(), filepath.Join(root, "orphan"), "")
+		if err == nil || !strings.Contains(err.Error(), "/nonexistent/repository") {
+			t.Fatalf("error = %v, want it to name the missing repository", err)
+		}
+	})
 	t.Run("another user's repository", func(t *testing.T) {
 		// The switch git's own tests use to act as if someone else owned the repository.
 		t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
 		t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+		if exec.Command("git", "-C", root, "status").Run() == nil {
+			t.Skip("this git does not check who owns a repository (added in 2.35.2)")
+		}
 		_, err := Open(context.Background(), root, "")
 		if err == nil || !strings.Contains(err.Error(), "safe.directory") {
 			t.Fatalf("error = %v, want git's advice on safe.directory", err)
@@ -202,6 +219,20 @@ func TestOpenSaysWhyItFailed(t *testing.T) {
 			t.Fatalf("error = %v", err)
 		}
 	})
+}
+
+func TestDescribeOpenErrorKeepsGitsAdvice(t *testing.T) {
+	const first = "fatal: not a git repository (or any parent up to mount point /)"
+	const advice = "Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set)."
+	testCases := map[string]string{
+		first:                 "/mnt/x is not inside a git repository",
+		first + "\n" + advice: "/mnt/x is not inside a git repository: " + advice,
+	}
+	for stderr, want := range testCases {
+		if got := describeOpenError("/mnt/x", &gitError{cause: errors.New("exit status 128"), stderr: stderr}).Error(); got != want {
+			t.Errorf("%q described as %q, want %q", stderr, got, want)
+		}
+	}
 }
 
 // `git rm --cached` leaves the file on disk, where it is untracked again:
@@ -230,7 +261,7 @@ func TestSnapshotListsFileRemovedFromIndexOnce(t *testing.T) {
 	}
 }
 
-func TestSnapshotToleratesUnreadableUntrackedFile(t *testing.T) {
+func TestSnapshotToleratesUnreadableUntrackedFiles(t *testing.T) {
 	root := newRepository(t)
 	writeFile(t, root, "a.txt", "a\n")
 	gitCommand(t, root, "add", ".")
@@ -242,13 +273,21 @@ func TestSnapshotToleratesUnreadableUntrackedFile(t *testing.T) {
 		file.Close()
 		t.Skip("this user can read files without permission")
 	}
+	// Mode 0444 on a directory lets git list what is in it, but nothing look at it.
+	writeFile(t, root, "locked/notes.txt", "1\n2\n")
+	locked := filepath.Join(root, "locked")
+	check(t, os.Chmod(locked, 0o444))
+	t.Cleanup(func() { check(t, os.Chmod(locked, 0o755)) })
 
 	repository, err := Open(context.Background(), root, "")
 	check(t, err)
 	snapshot, err := repository.Snapshot(context.Background())
 	check(t, err)
-	if got := describeFiles(snapshot.Files); !slices.Equal(got, []string{"private.key A +0 -0"}) {
+	if got := describeFiles(snapshot.Files); !slices.Equal(got, []string{"locked/notes.txt A +0 -0", "private.key A +0 -0"}) {
 		t.Fatalf("files = %v", got)
+	}
+	if got := describeTree(snapshot.Tree); !slices.Equal(got, []string{"a.txt 2", "private.key 7"}) {
+		t.Fatalf("tree = %v", got)
 	}
 }
 
@@ -258,6 +297,11 @@ func TestSnapshotWithoutCommits(t *testing.T) {
 	check(t, err)
 	if _, err := repository.Snapshot(context.Background()); err != ErrNoCommits {
 		t.Fatalf("error = %v, want ErrNoCommits", err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := repository.Snapshot(cancelled); err == nil || errors.Is(err, ErrNoCommits) {
+		t.Fatalf("git did not run: error = %v, want anything but ErrNoCommits", err)
 	}
 }
 

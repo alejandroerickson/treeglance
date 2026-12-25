@@ -27,8 +27,10 @@ const (
 	binarySniffBytes = 8000
 	gitlinkMode      = "160000"
 	errorOutputMax   = 512
-	// notRepositoryMessage is git's, which runGit keeps in English.
-	notRepositoryMessage = "not a git repository"
+	// notRepositoryPrefix is git's message, which runGit keeps in English,
+	// when no parent directory is a repository either. Without the "(or any",
+	// a .git file is there and points nowhere, which only git's words explain.
+	notRepositoryPrefix = "fatal: not a git repository (or any"
 )
 
 // baseCandidates are tried in order when no base is given and origin/HEAD
@@ -70,15 +72,8 @@ func Open(ctx context.Context, directory string, base string) (*Repository, erro
 		return nil, err
 	}
 	output, err := runGit(ctx, absolute, "rev-parse", "--show-toplevel")
-	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errors.New("git is not installed, or not on the PATH")
-	}
-	if err != nil && strings.Contains(err.Error(), notRepositoryMessage) {
-		return nil, fmt.Errorf("%s is not inside a git repository", absolute)
-	}
 	if err != nil {
-		// Git's own words: for a repository another user owns, they include the fix.
-		return nil, fmt.Errorf("opening %s: %w", absolute, err)
+		return nil, describeOpenError(absolute, err)
 	}
 	root := strings.TrimSuffix(string(output), "\n")
 	if root == "" {
@@ -87,12 +82,33 @@ func Open(ctx context.Context, directory string, base string) (*Repository, erro
 	return &Repository{root: filepath.Clean(root), base: base}, nil
 }
 
+// describeOpenError says plainly what is wrong in the two common cases, and
+// otherwise leaves it to git: for a repository another user owns, its
+// message includes the fix.
+func describeOpenError(directory string, err error) error {
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New("git is not installed, or not on the PATH")
+	}
+	var failure *gitError
+	if errors.As(err, &failure) && strings.HasPrefix(failure.stderr, notRepositoryPrefix) {
+		// Past the first line, git may say why it stopped looking.
+		if _, advice, found := strings.Cut(failure.stderr, "\n"); found {
+			return fmt.Errorf("%s is not inside a git repository: %s", directory, advice)
+		}
+		return fmt.Errorf("%s is not inside a git repository", directory)
+	}
+	return fmt.Errorf("opening %s: %w", directory, err)
+}
+
 func (repository *Repository) Root() string { return repository.root }
 
 func (repository *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 	headSHA, err := repository.revParse(ctx, "HEAD")
-	if err != nil {
+	if exitedWithOne(err) {
 		return Snapshot{}, ErrNoCommits
+	}
+	if err != nil {
+		return Snapshot{}, err
 	}
 	baseRef, err := repository.resolveBase(ctx)
 	if err != nil {
@@ -164,8 +180,7 @@ func (repository *Repository) resolveBase(ctx context.Context) (string, error) {
 func (repository *Repository) mergeBase(ctx context.Context, baseRef string) (string, error) {
 	output, err := repository.git(ctx, "merge-base", baseRef, "HEAD")
 	if err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) && exitError.ExitCode() == 1 {
+		if exitedWithOne(err) {
 			return "", fmt.Errorf("%s and HEAD share no history", baseRef)
 		}
 		return "", err
@@ -234,10 +249,7 @@ func (repository *Repository) changedFiles(ctx context.Context, mergeBase string
 		if _, listed := inDiff[path]; listed {
 			continue
 		}
-		additions, err := countLines(filepath.Join(repository.root, filepath.FromSlash(path)))
-		if err != nil {
-			return nil, err
-		}
+		additions := countLines(filepath.Join(repository.root, filepath.FromSlash(path)))
 		file, err := pullrequest.NewChangedFile(path, pullrequest.StatusAdded, additions, 0)
 		if err != nil {
 			return nil, fmt.Errorf("untracked file %q: %w", path, err)
@@ -271,8 +283,7 @@ func (repository *Repository) hasUncommittedChanges(ctx context.Context, hasUntr
 	if err == nil {
 		return false, nil
 	}
-	var exitError *exec.ExitError
-	if errors.As(err, &exitError) && exitError.ExitCode() == 1 {
+	if exitedWithOne(err) {
 		return true, nil
 	}
 	return false, err
@@ -280,7 +291,8 @@ func (repository *Repository) hasUncommittedChanges(ctx context.Context, hasUntr
 
 // workingTree lists the index plus untracked files, sized as they are on
 // disk now. Files deleted from the disk are left out, as a head commit's
-// tree would leave them out; submodules weigh nothing.
+// tree would leave them out, and so are files in a directory that cannot be
+// entered, which git calls deleted too; submodules weigh nothing.
 func (repository *Repository) workingTree(ctx context.Context, untracked []string) (pullrequest.Tree, error) {
 	output, err := repository.git(ctx, "ls-files", "-z", "--stage")
 	if err != nil {
@@ -301,7 +313,7 @@ func (repository *Repository) workingTree(ctx context.Context, untracked []strin
 			return nil
 		}
 		info, err := os.Lstat(filepath.Join(repository.root, filepath.FromSlash(path)))
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
 			return nil
 		}
 		if err != nil {
@@ -350,9 +362,30 @@ func runGit(ctx context.Context, directory string, arguments ...string) ([]byte,
 		if len(message) > errorOutputMax {
 			message = message[:errorOutputMax]
 		}
-		return nil, fmt.Errorf("git %s: %w: %s", strings.Join(arguments, " "), err, message)
+		return nil, &gitError{arguments: arguments, cause: err, stderr: message}
 	}
 	return output, nil
+}
+
+// gitError is a git command that failed to run or exited with an error.
+type gitError struct {
+	arguments []string
+	cause     error
+	// stderr is what git printed, cut to errorOutputMax.
+	stderr string
+}
+
+func (failure *gitError) Error() string {
+	return fmt.Sprintf("git %s: %v: %s", strings.Join(failure.arguments, " "), failure.cause, failure.stderr)
+}
+
+func (failure *gitError) Unwrap() error { return failure.cause }
+
+// exitedWithOne recognizes the status git commands use to answer "no", as
+// opposed to failing. It is false for a nil error.
+func exitedWithOne(err error) bool {
+	var exitError *exec.ExitError
+	return errors.As(err, &exitError) && exitError.ExitCode() == 1
 }
 
 type statusEntry struct {
@@ -456,35 +489,27 @@ func parseLineCount(text string) (int64, error) {
 }
 
 // countLines counts an untracked file's lines as git would show them added:
-// zero for binaries and anything that is not a regular file. A file that is
-// gone or unreadable by now also counts zero: one such file must not keep
-// the rest of the branch from showing.
-func countLines(path string) (int64, error) {
+// zero for binaries and anything that is not a regular file. A file that
+// cannot be read, whatever the reason (gone by now, no permission, locked by
+// another program), counts zero too: it only costs that file its number,
+// where an error would keep the whole branch from showing.
+func countLines(path string) int64 {
 	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	if !info.Mode().IsRegular() || info.Size() == 0 {
-		return 0, nil
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return 0
 	}
 	file, err := os.Open(path)
-	if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
 	if err != nil {
-		return 0, err
+		return 0
 	}
 	defer file.Close()
 	reader := bufio.NewReaderSize(file, 64<<10)
 	head, err := reader.Peek(binarySniffBytes)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
-		return 0, err
+		return 0
 	}
 	if bytes.IndexByte(head, 0) >= 0 {
-		return 0, nil
+		return 0
 	}
 	lines := int64(0)
 	endsWithNewline := false
@@ -499,13 +524,13 @@ func countLines(path string) (int64, error) {
 			break
 		}
 		if err != nil {
-			return 0, err
+			return 0
 		}
 	}
 	if !endsWithNewline {
 		lines++
 	}
-	return lines, nil
+	return lines
 }
 
 func splitNUL(output []byte) []string {
