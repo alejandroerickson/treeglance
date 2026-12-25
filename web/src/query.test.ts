@@ -122,6 +122,8 @@ test("a folder and a file with the same path are told apart by the folder's trai
     const text = serializeViewQuery({ filters: withHidden([node]), zoomPath: "", fileView: DEFAULT_FILE_VIEW }, linkPaths);
     assert.deepEqual([...parseViewQuery(text, vocabulary).filters.hiddenNodes], [node], text);
   }
+  assert.deepEqual([...parseViewQuery("?hidden=/lib/", vocabulary).filters.hiddenNodes], [1], "a slash in front changes nothing");
+  assert.deepEqual([...parseViewQuery("?hidden=/lib", vocabulary).filters.hiddenNodes], [2]);
 });
 
 test("a link names at most HIDDEN_NODES_MAX hidden paths; the rest are not read", () => {

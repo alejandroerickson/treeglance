@@ -29,7 +29,13 @@ test("with changes to show, an empty map is the filters' doing", () => {
 
 test("without changes, it says so and how to see the repository anyway", () => {
   assert.equal(emptyMapText(branch, 0, DEFAULT_FILTERS), "No changes compared with origin/main. Switch Size to Context to see the whole repository.");
-  assert.match(emptyMapText(pullRequest, 0, DEFAULT_FILTERS), /^This pull request changes no files\./);
+  const unchanged = { ...pullRequest, pullRequest: { ...pullRequest.pullRequest, changedFiles: 0 } };
+  assert.match(emptyMapText(unchanged, 0, DEFAULT_FILTERS), /^This pull request changes no files\./);
+});
+
+test("changed files GitHub counts but does not list are not called no changes", () => {
+  const unlisted = { ...pullRequest, truncatedFiles: true, pullRequest: { ...pullRequest.pullRequest, changedFiles: 5000 } };
+  assert.match(emptyMapText(unlisted, 0, DEFAULT_FILTERS), /^GitHub did not list the changed files\./);
 });
 
 test("Context draws unchanged files, so there only filters can empty the map", () => {

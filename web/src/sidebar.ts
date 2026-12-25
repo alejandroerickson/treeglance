@@ -327,7 +327,7 @@ export function renderChangedFiles(sidebar: Sidebar, input: ChangedFilesInput): 
     resetVirtualRows(sidebar.listRows, 0);
     matching = renderFileTree(sidebar, input);
   }
-  const footer = total === 0 ? "No changed files." : matching === 0 ? "No changed files match these filters." : "";
+  const footer = total === 0 ? "No changed files to list." : matching === 0 ? "No changed files match these filters." : "";
   sidebar.count.textContent = matching === total ? formatCount(total) : `${formatCount(matching)} of ${formatCount(total)}`;
   sidebar.footer.hidden = footer === "";
   sidebar.footer.textContent = footer;

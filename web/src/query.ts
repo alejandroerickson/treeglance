@@ -128,6 +128,10 @@ function parseZoomPath(value: string | null): string {
   return trimSlashes(value);
 }
 
+function trimLeadingSlashes(path: string): string {
+  return path.replace(/^\/+/, "");
+}
+
 /** "/docs/" and "docs" name the same folder. */
 function trimSlashes(path: string): string {
   return path.replace(/^\/+|\/+$/g, "");
@@ -142,8 +146,8 @@ function parseHiddenNodes(values: readonly string[], nodeByPath: ReadonlyMap<str
   const hidden = new Set<number>();
   for (const value of values.slice(0, HIDDEN_NODES_MAX)) {
     if (value.length > HIDDEN_PATH_LENGTH_MAX) continue;
-    // As written first: a "/" at the end can be what tells a folder from a file.
-    const node = nodeByPath.get(value) ?? nodeByPath.get(trimSlashes(value));
+    // With its trailing "/" first: that can be what tells a folder from a file.
+    const node = nodeByPath.get(trimLeadingSlashes(value)) ?? nodeByPath.get(trimSlashes(value));
     if (node !== undefined) hidden.add(node);
   }
   assert(hidden.size <= HIDDEN_NODES_MAX, "the hidden set is bounded");
