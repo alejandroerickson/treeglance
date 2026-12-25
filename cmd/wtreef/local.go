@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"time"
 
@@ -39,6 +40,8 @@ type localOptions struct {
 	base           string
 	open           bool
 	webDirectory   string
+	// version asks for the build's version instead of a page.
+	version bool
 }
 
 // runLocal shows the current branch of the checkout in a browser.
@@ -50,6 +53,11 @@ func runLocal(arguments []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 2
+	}
+	if parsed.version {
+		buildInfo, _ := debug.ReadBuildInfo()
+		fmt.Fprintln(os.Stdout, versionText(version, buildInfo))
+		return 0
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	startupContext, cancel := context.WithTimeout(context.Background(), startupTimeout)
@@ -108,6 +116,7 @@ func parseLocalOptions(arguments []string, output io.Writer) (localOptions, erro
 	flags.StringVar(&parsed.base, "base", "", "branch or commit to compare against (default: origin/HEAD, then origin/main, origin/master, main, master)")
 	flags.BoolVar(&parsed.open, "open", true, "open the page in the browser")
 	flags.StringVar(&parsed.webDirectory, "web-dir", "", "serve the frontend from this directory instead of the embedded build")
+	flags.BoolVar(&parsed.version, "version", false, "print the version and exit")
 	if err := flags.Parse(arguments); err != nil {
 		return localOptions{}, err
 	}

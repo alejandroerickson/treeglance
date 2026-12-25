@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,40 @@ func TestParseLocalOptions(t *testing.T) {
 	}
 	if _, err := parseLocalOptions([]string{"a", "b"}, io.Discard); err == nil || !strings.Contains(err.Error(), "at most one directory") {
 		t.Fatalf("two directories: error = %v", err)
+	}
+}
+
+func TestParseLocalOptionsVersion(t *testing.T) {
+	for _, argument := range []string{"-version", "--version"} {
+		if parsed, err := parseLocalOptions([]string{argument}, io.Discard); err != nil || !parsed.version {
+			t.Fatalf("%s: %+v, error %v", argument, parsed, err)
+		}
+	}
+}
+
+func TestVersionText(t *testing.T) {
+	stamped := func(modified string) *debug.BuildInfo {
+		return &debug.BuildInfo{Settings: []debug.BuildSetting{
+			{Key: "vcs.revision", Value: "2d1ad8dab432a131ae8c50432e25848d4ffb4e9a"},
+			{Key: "vcs.time", Value: "2026-12-25T20:39:00Z"},
+			{Key: "vcs.modified", Value: modified},
+		}}
+	}
+	testCases := []struct {
+		release   string
+		buildInfo *debug.BuildInfo
+		want      string
+	}{
+		{"0.1.2", stamped("false"), "wtreef 0.1.2 (2d1ad8dab432, 2026-12-25)"},
+		{"", stamped("false"), "wtreef development build (2d1ad8dab432, 2026-12-25)"},
+		{"", stamped("true"), "wtreef development build (2d1ad8dab432, 2026-12-25, with uncommitted changes)"},
+		{"", &debug.BuildInfo{}, "wtreef development build"},
+		{"0.1.2", nil, "wtreef 0.1.2"},
+	}
+	for _, testCase := range testCases {
+		if got := versionText(testCase.release, testCase.buildInfo); got != testCase.want {
+			t.Errorf("versionText(%q) = %q, want %q", testCase.release, got, testCase.want)
+		}
 	}
 }
 

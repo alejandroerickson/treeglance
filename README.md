@@ -36,6 +36,7 @@ npx wtreef@latest [flags] [directory]
 -listen ADDR   address to serve on (default 127.0.0.1:3753; if the port is
                taken, another is picked)
 -open=false    don't open the browser
+-version       print the version and exit
 ```
 
 Needs `git` and Node 18+. The binary itself is native: Linux, macOS and

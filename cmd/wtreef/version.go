@@ -1,0 +1,40 @@
+package main
+
+import (
+	"runtime/debug"
+	"strings"
+)
+
+// version is the npm release this binary was built for. npm/build.mjs sets
+// it through the linker; other builds leave it empty.
+var version = ""
+
+const shortRevisionLength = 12
+
+// versionText names the release, if any, and the commit the go command
+// stamped into the binary. buildInfo may be nil.
+func versionText(release string, buildInfo *debug.BuildInfo) string {
+	text := "wtreef development build"
+	if release != "" {
+		text = "wtreef " + release
+	}
+	if buildInfo == nil {
+		return text
+	}
+	settings := make(map[string]string, len(buildInfo.Settings))
+	for _, setting := range buildInfo.Settings {
+		settings[setting.Key] = setting.Value
+	}
+	revision := settings["vcs.revision"]
+	if revision == "" {
+		return text
+	}
+	details := []string{revision[:min(len(revision), shortRevisionLength)]}
+	if date, _, found := strings.Cut(settings["vcs.time"], "T"); found {
+		details = append(details, date)
+	}
+	if settings["vcs.modified"] == "true" {
+		details = append(details, "with uncommitted changes")
+	}
+	return text + " (" + strings.Join(details, ", ") + ")"
+}
