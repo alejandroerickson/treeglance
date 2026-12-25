@@ -250,6 +250,12 @@ test("recognizes lockfiles and generated paths", () => {
     "package-lock.json",
     "web/yarn.lock",
     "Cargo.lock",
+    "uv.lock",
+    "deno.lock",
+    "ios/Podfile.lock",
+    "Package.resolved",
+    "npm-shrinkwrap.json",
+    "infra/.terraform.lock.hcl",
     "go.sum",
     "app.min.js",
     "app.MIN.CSS",
@@ -261,7 +267,7 @@ test("recognizes lockfiles and generated paths", () => {
     "api.generated.ts",
   ];
   for (const path of generated) assert.ok(isGeneratedPath(path, false), path);
-  const handwritten = ["src/build.ts", "distance.ts", "lock.json", "generated.md", "src/mapper.ts"];
+  const handwritten = ["src/build.ts", "distance.ts", "lock.json", "src/lock.ts", "block", "generated.md", "src/mapper.ts"];
   for (const path of handwritten) assert.ok(!isGeneratedPath(path, false), path);
   assert.ok(isGeneratedPath("packages/a/dist", true));
   assert.ok(!isGeneratedPath("packages/a/src", true));

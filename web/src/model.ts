@@ -18,17 +18,20 @@ const TYPE_BUCKET_NONE = 255;
 
 const GENERATED_FILE_NAMES: ReadonlySet<string> = new Set([
   "package-lock.json",
-  "yarn.lock",
+  "npm-shrinkwrap.json",
   "pnpm-lock.yaml",
-  "bun.lock",
   "bun.lockb",
-  "Cargo.lock",
   "go.sum",
-  "poetry.lock",
-  "composer.lock",
-  "Gemfile.lock",
+  "go.work.sum",
+  "pylock.toml",
+  "conda-lock.yml",
+  "gradle.lockfile",
+  "packages.lock.json",
+  "Package.resolved",
+  ".terraform.lock.hcl",
 ]);
-const GENERATED_FILE_SUFFIXES: readonly string[] = [".min.js", ".min.css", ".map", ".snap"];
+/** ".lock" covers the lockfiles most package managers write: yarn.lock, Cargo.lock, uv.lock, deno.lock, Podfile.lock. */
+const GENERATED_FILE_SUFFIXES: readonly string[] = [".lock", ".min.js", ".min.css", ".map", ".snap"];
 const GENERATED_DIRECTORY_NAMES: ReadonlySet<string> = new Set(["dist", "build", "vendor", "__generated__", "generated"]);
 const GENERATED_NAME_INFIX = ".generated.";
 
