@@ -68,10 +68,14 @@ func TestParseLocalOptions(t *testing.T) {
 	}
 }
 
-func TestParseLocalOptionsVersion(t *testing.T) {
+func TestParseVersionFlag(t *testing.T) {
 	for _, argument := range []string{"-version", "--version"} {
 		if parsed, err := parseLocalOptions([]string{argument}, io.Discard); err != nil || !parsed.version {
 			t.Fatalf("%s: %+v, error %v", argument, parsed, err)
+		}
+		// Without the token and cache directory that serving needs.
+		if parsed, err := parseOptions([]string{argument}, ""); err != nil || !parsed.version {
+			t.Fatalf("serve %s: %+v, error %v", argument, parsed, err)
 		}
 	}
 }

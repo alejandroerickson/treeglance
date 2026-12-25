@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"os"
 	"runtime/debug"
 	"strings"
 )
@@ -10,6 +12,11 @@ import (
 var version = ""
 
 const shortRevisionLength = 12
+
+func printVersion() {
+	buildInfo, _ := debug.ReadBuildInfo()
+	fmt.Fprintln(os.Stdout, versionText(version, buildInfo))
+}
 
 // versionText names the release, if any, and the commit the go command
 // stamped into the binary. buildInfo may be nil.

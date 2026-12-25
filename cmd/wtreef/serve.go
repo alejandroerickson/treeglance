@@ -39,6 +39,8 @@ type options struct {
 	clientIPHeader    string
 	githubConcurrency int
 	token             string
+	// version asks for the build's version instead of a server.
+	version bool
 }
 
 // runServe runs the website: the API fetches pull requests from GitHub.
@@ -50,6 +52,10 @@ func runServe(arguments []string, token string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 2
+	}
+	if parsed.version {
+		printVersion()
+		return 0
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	handler, err := newHandler(parsed, logger)
@@ -69,11 +75,15 @@ func parseOptions(arguments []string, token string) (options, error) {
 	flags.StringVar(&parsed.webDirectory, "web-dir", "", "serve the frontend from this directory instead of the embedded build")
 	flags.StringVar(&parsed.clientIPHeader, "client-ip-header", "", "trusted proxy header holding the client IP, e.g. CF-Connecting-IP")
 	flags.IntVar(&parsed.githubConcurrency, "github-concurrency", defaultGitHubConcurrency, "maximum concurrent requests to GitHub")
+	flags.BoolVar(&parsed.version, "version", false, "print the version and exit")
 	if err := flags.Parse(arguments); err != nil {
 		return options{}, err
 	}
 	if flags.NArg() != 0 {
 		return options{}, fmt.Errorf("unexpected arguments: %v", flags.Args())
+	}
+	if parsed.version {
+		return parsed, nil
 	}
 	return parsed, validateOptions(parsed)
 }

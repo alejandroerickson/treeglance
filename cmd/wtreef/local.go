@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"runtime/debug"
 	"strconv"
 	"time"
 
@@ -55,8 +54,7 @@ func runLocal(arguments []string) int {
 		return 2
 	}
 	if parsed.version {
-		buildInfo, _ := debug.ReadBuildInfo()
-		fmt.Fprintln(os.Stdout, versionText(version, buildInfo))
+		printVersion()
 		return 0
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
