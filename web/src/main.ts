@@ -1,15 +1,25 @@
 // Entry point: the server says which app this is. The website routes on the
 // path to the landing page or a pull request; the local server only ever
-// serves its one branch, at "/".
+// serves its one branch, at "/". The same script is also the worker that
+// tries out path patterns (see pattern-check.ts), so there is one file to
+// build, version and cache.
 
 import { fetchBranchData, fetchPullRequestData, watchPullRequestProgress } from "./api.ts";
 import { assert } from "./assert.ts";
 import { mountLanding } from "./landing.ts";
 import { parseRoute, type PullRequestReference } from "./route.ts";
+import { servePatternChecks } from "./pattern-check.ts";
 import { renderBranchFailure, renderBranchLoading, renderFailure, renderLoading, renderNotFoundPage } from "./states.ts";
 import { mountTreemapView } from "./view.ts";
 
 type Mode = "web" | "local";
+
+/** This script's own address; known only while it first runs, and "" in the worker. */
+const SCRIPT_URL = typeof document !== "undefined" && document.currentScript instanceof HTMLScriptElement ? document.currentScript.src : "";
+
+function startPatternWorker(): Worker {
+  return new Worker(SCRIPT_URL);
+}
 
 /** index.html carries `<meta name="wtreef-mode">`, filled in by the server. */
 function readMode(): Mode {
@@ -40,7 +50,7 @@ async function showPullRequest(root: HTMLElement, reference: PullRequestReferenc
   const result = await fetchPullRequestData(reference);
   stopWatching();
   if (result.kind === "loaded") {
-    mountTreemapView(root, result.data, window.location.search);
+    await mountTreemapView(root, result.data, window.location.search, startPatternWorker);
   } else {
     renderFailure(root, result, reference, () => void showPullRequest(root, reference));
   }
@@ -50,10 +60,15 @@ async function showBranch(root: HTMLElement): Promise<void> {
   renderBranchLoading(root);
   const result = await fetchBranchData();
   if (result.kind === "loaded") {
-    mountTreemapView(root, result.data, window.location.search);
+    await mountTreemapView(root, result.data, window.location.search, startPatternWorker);
   } else {
     renderBranchFailure(root, result, () => void showBranch(root));
   }
 }
 
-main();
+// Workers have no document.
+if (typeof document === "undefined") {
+  servePatternChecks(self);
+} else {
+  main();
+}

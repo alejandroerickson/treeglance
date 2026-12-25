@@ -40,12 +40,14 @@ import {
   filtersEqual,
   findDirectoryByPath,
   isChangedFile,
+  patternSubjects,
   presentStatusMask,
   type TreeIndex,
   withDefaultCategoryFilters,
 } from "./model.ts";
 import { displayPath, NodeAction, nodeMenuItems } from "./node-actions.ts";
-import { parsePathPattern } from "./pattern.ts";
+import type { PathPattern } from "./pattern.ts";
+import { checkPattern, type PatternWorker } from "./pattern-check.ts";
 import { altKeyLabel, currentPlatform } from "./platform.ts";
 import { parseViewQuery, serializeViewQuery } from "./query.ts";
 import { type ChartPalette, computeTileStyles, drawBase, drawHighlight, readChartPalette, type TileStyles } from "./render.ts";
@@ -136,8 +138,12 @@ export interface View {
   readonly controlTooltip: ControlTooltip;
 }
 
-export function mountTreemapView(root: HTMLElement, data: TreemapData, search: string): View {
+/** `startPatternWorker` starts the worker that tries out patterns; until those in the link are checked, `root` keeps what it shows. */
+export async function mountTreemapView(root: HTMLElement, data: TreemapData, search: string, startPatternWorker: () => PatternWorker): Promise<View> {
   const state = createState(data, search);
+  const check = (pattern: PathPattern) => checkPattern(pattern, patternSubjects(state.tree, state.index), startPatternWorker);
+  const [include, exclude] = await Promise.all([check(state.filters.include), check(state.filters.exclude)]);
+  state.filters = { ...state.filters, include, exclude };
   const map = createMapElements();
   // Control and sidebar callbacks need the view, which holds them; they
   // only run after mount, by which time `view` is assigned.
@@ -146,7 +152,7 @@ export function mountTreemapView(root: HTMLElement, data: TreemapData, search: s
     assert(view !== null, "events fire only after mount");
     return view;
   };
-  const controls = createControls(controlsCallbacks(getView));
+  const controls = createControls(controlsCallbacks(getView, check));
   const filterSection = createFilterSection(state.tree, state.index, filterCallbacks(getView), !window.matchMedia(NARROW_LAYOUT_QUERY).matches);
   const sidebar = createSidebar(filterSection, state.tree, state.index, sidebarCallbacks(getView));
   const toast = createToast();
@@ -192,12 +198,13 @@ function updateFilters(getView: () => View, change: (filters: Filters) => Filter
   applyFilters(view, change(view.state.filters));
 }
 
-function controlsCallbacks(getView: () => View): ControlsCallbacks {
+function controlsCallbacks(getView: () => View, check: (pattern: PathPattern) => Promise<PathPattern>): ControlsCallbacks {
   const update = (change: (filters: Filters) => Filters) => updateFilters(getView, change);
   return {
     onSizeMode: (mode) => update((filters) => ({ ...filters, sizeMode: mode })),
-    onInclude: (text) => update((filters) => ({ ...filters, include: parsePathPattern(text) })),
-    onExclude: (text) => update((filters) => ({ ...filters, exclude: parsePathPattern(text) })),
+    checkPattern: check,
+    onInclude: (pattern) => update((filters) => ({ ...filters, include: pattern })),
+    onExclude: (pattern) => update((filters) => ({ ...filters, exclude: pattern })),
     onZoom: (node) => zoomTo(getView(), node),
   };
 }

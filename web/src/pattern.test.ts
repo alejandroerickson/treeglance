@@ -12,6 +12,8 @@ import {
   PATH_PATTERN_LENGTH_MAX,
   parsePathPattern,
   patternSource,
+  patternsEqual,
+  repeatsOrGroups,
 } from "./pattern.ts";
 
 test("empty text is the empty pattern and filters nothing", () => {
@@ -59,4 +61,22 @@ test("syntax errors keep only the engine's reason", () => {
   assert.equal(describeSyntaxError("unterminated parenthetical"), "Unterminated parenthetical");
   assert.equal(describeSyntaxError("Invalid regular expression: missing )"), "Missing )");
   assert.equal(describeSyntaxError(""), "Not a valid regular expression");
+});
+
+test("only patterns that repeat or group can backtrack at length", () => {
+  const verdict = (text: string): boolean => {
+    const pattern = parsePathPattern(text);
+    assert.ok(pattern.kind === "valid", text);
+    return repeatsOrGroups(pattern);
+  };
+  for (const text of ["src", "^docs/|README\\.md$", "[a-z].ts"]) assert.ok(!verdict(text), text);
+  for (const text of ["(a|a)(a|a)", "a*", "a+", "a?", "a{2,9}"]) assert.ok(verdict(text), text);
+});
+
+test("a pattern is not equal to the same text once that is found unusable", () => {
+  const usable = parsePathPattern("(a+)+$");
+  assert.ok(patternsEqual(usable, parsePathPattern("(a+)+$")));
+  assert.ok(!patternsEqual(usable, parsePathPattern("a")));
+  assert.ok(!patternsEqual(usable, { kind: "invalid", source: "(a+)+$", message: "Takes too long to match" }));
+  assert.ok(patternsEqual(EMPTY_PATH_PATTERN, parsePathPattern("")));
 });

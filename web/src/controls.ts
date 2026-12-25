@@ -7,13 +7,15 @@ import { setTooltip } from "./control-tooltip.ts";
 import type { Tree } from "./decode.ts";
 import { append, button, element } from "./dom.ts";
 import { type Filters, SizeMode } from "./model.ts";
+import type { PathPattern } from "./pattern.ts";
 import { createPatternField, type PatternField, syncPatternField } from "./pattern-field.ts";
 import { createSegmented, type Segmented, type SegmentedOption, syncSegmented } from "./segmented.ts";
 
 export interface ControlsCallbacks {
   readonly onSizeMode: (mode: SizeMode) => void;
-  readonly onInclude: (text: string) => void;
-  readonly onExclude: (text: string) => void;
+  readonly checkPattern: (pattern: PathPattern) => Promise<PathPattern>;
+  readonly onInclude: (pattern: PathPattern) => void;
+  readonly onExclude: (pattern: PathPattern) => void;
   readonly onZoom: (node: number) => void;
 }
 
@@ -79,6 +81,7 @@ export function createControls(callbacks: ControlsCallbacks): Controls {
     placeholder: "e.g. src/.*\\.tsx?$",
     tooltip: PATTERN_TOOLTIP,
     tooltipNote: "Press / to jump here.",
+    check: callbacks.checkPattern,
     onCommit: callbacks.onInclude,
   });
   const exclude = createPatternField({
@@ -87,6 +90,7 @@ export function createControls(callbacks: ControlsCallbacks): Controls {
     placeholder: "e.g. test|\\.snap$",
     tooltip: PATTERN_TOOLTIP,
     tooltipNote: "",
+    check: callbacks.checkPattern,
     onCommit: callbacks.onExclude,
   });
   const patterns = append(element("div", "pattern-fields"), include.root, exclude.root);

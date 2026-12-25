@@ -5,7 +5,7 @@
 import { assert } from "./assert.ts";
 import { FileStatus, NodeKind, type Tree } from "./decode.ts";
 import { isInsideHiddenSubtree, NO_HIDDEN_NODES } from "./hidden.ts";
-import { activeRegex, EMPTY_PATH_PATTERN, type PathPattern, patternSource } from "./pattern.ts";
+import { activeRegex, EMPTY_PATH_PATTERN, type PathPattern, patternsEqual } from "./pattern.ts";
 
 /** Changed files with no head bytes (deleted, or missing from a truncated tree) are sized from their churn. */
 export const ESTIMATED_BYTES_PER_CHANGED_LINE = 40;
@@ -364,6 +364,16 @@ function patternSubject(tree: Tree, index: TreeIndex, node: number): string {
   return tree.kinds[node] === NodeKind.collapsedDirectory ? `${path}/` : path;
 }
 
+/** Every text a pattern can be tested against in this tree. */
+export function patternSubjects(tree: Tree, index: TreeIndex): string[] {
+  const subjects: string[] = [];
+  for (let node = 0; node < tree.nodeCount; node++) {
+    const kind = tree.kinds[node];
+    if (kind === NodeKind.file || kind === NodeKind.collapsedDirectory) subjects.push(patternSubject(tree, index, node));
+  }
+  return subjects;
+}
+
 /** Marks `zoomNode` and every node below it. Parents precede children, so one forward pass suffices. */
 export function computeSubtreeMembership(tree: Tree, zoomNode: number, inside: Uint8Array): void {
   assert(inside.length === tree.nodeCount, "membership must have one slot per node");
@@ -388,8 +398,8 @@ export function filtersEqual(a: Filters, b: Filters): boolean {
   if (a.hiddenStatuses !== b.hiddenStatuses) return false;
   if (a.showUnchanged !== b.showUnchanged) return false;
   if (a.showGenerated !== b.showGenerated) return false;
-  if (patternSource(a.include) !== patternSource(b.include)) return false;
-  if (patternSource(a.exclude) !== patternSource(b.exclude)) return false;
+  if (!patternsEqual(a.include, b.include)) return false;
+  if (!patternsEqual(a.exclude, b.exclude)) return false;
   if (!setsEqual(a.hiddenTypes, b.hiddenTypes)) return false;
   return setsEqual(a.hiddenNodes, b.hiddenNodes);
 }

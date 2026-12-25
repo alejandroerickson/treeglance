@@ -1,12 +1,12 @@
-// One regex input, Include or Exclude. It debounces typing and shows
-// whether the committed pattern parses. It never owns filter state: it hands
-// raw text to the controller and mirrors back whatever pattern the filters
-// hold.
+// One regex input, Include or Exclude. It debounces typing, has the pattern
+// checked, and shows whether it can be used. It never owns filter state: it
+// hands patterns to the controller and mirrors back whatever pattern the
+// filters hold.
 
 import { assert } from "./assert.ts";
 import { setTooltip } from "./control-tooltip.ts";
 import { append, element } from "./dom.ts";
-import { type PathPattern, patternSource } from "./pattern.ts";
+import { parsePathPattern, type PathPattern, patternSource } from "./pattern.ts";
 
 /** Long enough to skip intermediate keystrokes, short enough to feel live. */
 const INPUT_DEBOUNCE_MS = 120;
@@ -21,7 +21,9 @@ export interface PatternFieldOptions {
   /** What the field does, shown on hover and focus while its pattern is valid. */
   readonly tooltip: string;
   readonly tooltipNote: string;
-  readonly onCommit: (text: string) => void;
+  /** Finds out whether a parsed pattern is fit to run on this tree; see checkPattern. */
+  readonly check: (pattern: PathPattern) => Promise<PathPattern>;
+  readonly onCommit: (pattern: PathPattern) => void;
 }
 
 export interface PatternField {
@@ -30,8 +32,8 @@ export interface PatternField {
   readonly error: HTMLElement;
   readonly tooltip: string;
   readonly tooltipNote: string;
-  /** Pending debounce timer, or NO_TIMER. While pending, the input holds text the filters have not seen yet. */
-  timer: number;
+  /** Waiting for typing to pause or for the check, so the input holds text the filters have not seen yet. */
+  pending: boolean;
 }
 
 export function createPatternField(options: PatternFieldOptions): PatternField {
@@ -54,36 +56,48 @@ export function createPatternField(options: PatternFieldOptions): PatternField {
   append(root, element("span", "pattern-label", options.label), input, badge, error);
   setTooltip(root, options.tooltip, options.tooltipNote);
 
-  const field: PatternField = { root, input, error, tooltip: options.tooltip, tooltipNote: options.tooltipNote, timer: NO_TIMER };
-  attachPatternFieldEvents(field, options.onCommit);
+  const field: PatternField = { root, input, error, tooltip: options.tooltip, tooltipNote: options.tooltipNote, pending: false };
+  attachPatternFieldEvents(field, options);
   return field;
 }
 
-function attachPatternFieldEvents(field: PatternField, onCommit: (text: string) => void): void {
-  const commit = (): void => {
-    if (field.timer !== NO_TIMER) window.clearTimeout(field.timer);
-    field.timer = NO_TIMER;
-    onCommit(field.input.value);
+function attachPatternFieldEvents(field: PatternField, options: PatternFieldOptions): void {
+  let timer = NO_TIMER;
+  /** Counts edits and commits, so the check of a text that has been replaced since is dropped. */
+  let revision = 0;
+  const supersede = (): number => {
+    window.clearTimeout(timer);
+    timer = NO_TIMER;
+    field.pending = true;
+    revision++;
+    return revision;
+  };
+  const commit = async (): Promise<void> => {
+    const committed = supersede();
+    const pattern = await options.check(parsePathPattern(field.input.value));
+    if (committed !== revision) return;
+    field.pending = false;
+    options.onCommit(pattern);
   };
   field.input.addEventListener("input", () => {
-    if (field.timer !== NO_TIMER) window.clearTimeout(field.timer);
-    field.timer = window.setTimeout(commit, INPUT_DEBOUNCE_MS);
-    assert(field.timer !== NO_TIMER, "browsers never hand out timer id 0");
+    supersede();
+    timer = window.setTimeout(() => void commit(), INPUT_DEBOUNCE_MS);
+    assert(timer !== NO_TIMER, "browsers never hand out timer id 0");
   });
   // Leaving the field commits at once, so a click elsewhere never races the debounce.
   field.input.addEventListener("blur", () => {
-    if (field.timer !== NO_TIMER) commit();
+    if (timer !== NO_TIMER) void commit();
   });
   field.input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") commit();
+    if (event.key === "Enter") void commit();
     if (event.key === "Escape") field.input.blur();
   });
 }
 
-/** Mirrors `pattern` into the field: its text (unless typing is pending) and whether it is ignored. */
+/** Mirrors `pattern` into the field: its text (unless newer text is pending) and whether it is ignored. */
 export function syncPatternField(field: PatternField, pattern: PathPattern): void {
   const source = patternSource(pattern);
-  if (field.timer === NO_TIMER && field.input.value !== source) field.input.value = source;
+  if (!field.pending && field.input.value !== source) field.input.value = source;
   const invalid = pattern.kind === "invalid";
   field.root.classList.toggle("is-invalid", invalid);
   field.input.setAttribute("aria-invalid", invalid ? "true" : "false");

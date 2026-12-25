@@ -14,8 +14,14 @@ const PATH_PATTERN_FLAGS = "i";
 
 export type PathPattern =
   | { readonly kind: "empty" }
-  | { readonly kind: "valid"; readonly source: string; readonly regex: RegExp }
+  | ValidPathPattern
   | { readonly kind: "invalid"; readonly source: string; readonly message: string };
+
+export interface ValidPathPattern {
+  readonly kind: "valid";
+  readonly source: string;
+  readonly regex: RegExp;
+}
 
 export const EMPTY_PATH_PATTERN: PathPattern = { kind: "empty" };
 
@@ -38,6 +44,19 @@ export function parsePathPattern(text: string): PathPattern {
 /** The text the pattern came from; "" when empty. */
 export function patternSource(pattern: PathPattern): string {
   return pattern.kind === "empty" ? "" : pattern.source;
+}
+
+/** Same text and same standing: a pattern found too slow is not equal to that pattern while it filters. */
+export function patternsEqual(a: PathPattern, b: PathPattern): boolean {
+  return a.kind === b.kind && patternSource(a) === patternSource(b);
+}
+
+/**
+ * Whether matching can backtrack at length. Without repetition or groups
+ * each alternative is a fixed run of characters, tried once per position.
+ */
+export function repeatsOrGroups(pattern: ValidPathPattern): boolean {
+  return /[*+?{(]/.test(pattern.source);
 }
 
 /** The regex to filter with, or null: an empty pattern filters nothing and an invalid one is ignored. */
