@@ -2,7 +2,10 @@ package cache
 
 import (
 	"context"
+	"log/slog"
 	"sync"
+
+	"wtreef/internal/contain"
 )
 
 // Group coalesces concurrent calls with the same key into one execution of
@@ -11,8 +14,9 @@ import (
 // caller stops waiting when its own context ends. The number of in-flight
 // keys is bounded by the number of concurrent callers.
 type Group[V any] struct {
-	mutex sync.Mutex
-	calls map[string]*call[V]
+	logger *slog.Logger
+	mutex  sync.Mutex
+	calls  map[string]*call[V]
 }
 
 type call[V any] struct {
@@ -22,12 +26,14 @@ type call[V any] struct {
 	callers int
 }
 
-func NewGroup[V any]() *Group[V] {
-	return &Group[V]{calls: make(map[string]*call[V])}
+func NewGroup[V any](logger *slog.Logger) *Group[V] {
+	assert(logger != nil, "logger is required")
+	return &Group[V]{logger: logger, calls: make(map[string]*call[V])}
 }
 
 // Do runs work once per key at a time and hands its result to every caller
-// that joined while it ran. work must bound its own duration.
+// that joined while it ran. work must bound its own duration. If it panics,
+// they all get contain.ErrPanicked and the next call starts afresh.
 func (group *Group[V]) Do(ctx context.Context, key string, work func() (V, error)) (V, error) {
 	group.mutex.Lock()
 	current, inFlight := group.calls[key]
@@ -49,7 +55,11 @@ func (group *Group[V]) Do(ctx context.Context, key string, work func() (V, error
 }
 
 func (group *Group[V]) run(key string, current *call[V], work func() (V, error)) {
-	value, err := work()
+	var value V
+	err := contain.Run(group.logger, key, func() (err error) {
+		value, err = work()
+		return err
+	})
 	group.mutex.Lock()
 	assert(group.calls[key] == current, "only the running call is registered under its key")
 	delete(group.calls, key)

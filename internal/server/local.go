@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"wtreef/internal/cache"
+	"wtreef/internal/contain"
 	"wtreef/internal/localgit"
 	"wtreef/internal/prune"
 )
@@ -57,7 +59,7 @@ func NewLocal(config LocalConfig) (*LocalServer, error) {
 	return &LocalServer{
 		branch:       config.Branch,
 		assets:       assets,
-		flight:       cache.NewGroup[[]byte](),
+		flight:       cache.NewGroup[[]byte](config.Logger),
 		allowedHosts: config.AllowedHosts,
 		logger:       config.Logger,
 	}, nil
@@ -118,6 +120,10 @@ func (server *LocalServer) serveBranch(writer http.ResponseWriter, request *http
 		defer cancel()
 		return server.buildBranch(workContext)
 	})
+	if errors.Is(err, contain.ErrPanicked) {
+		writeAPIError(writer, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
 	if err != nil {
 		if request.Context().Err() == nil {
 			server.logger.Warn("reading the branch failed", "error", err)

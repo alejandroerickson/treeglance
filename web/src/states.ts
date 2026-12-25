@@ -150,6 +150,13 @@ function describeApiError(error: ApiError, label: string): ErrorCopy {
     case "local_error":
       // Only the local server sends this, and its message is git's own, for the person who ran it.
       return { title: "Couldn't read the repository", detail: error.message, retryable: true, retryAfterSeconds: null };
+    case "internal_error":
+      return {
+        title: "wtreef hit a bug",
+        detail: `It failed while building this map (${error.message}). Its log has the details.`,
+        retryable: true,
+        retryAfterSeconds: null,
+      };
     default:
       return unreachable(error.code, "unknown API error code");
   }

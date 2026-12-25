@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"wtreef/internal/contain"
 	"wtreef/internal/pullrequest"
 )
 
@@ -226,7 +227,15 @@ func (client *Client) prefetchFilesPages(
 					return
 				}
 				cursor := filesCursor(pageIndex * filesPageSize)
-				files, err := client.fetchFilesPage(workContext, id, headSHA, &cursor)
+				err := contain.Run(client.logger, "files page of "+id.String(), func() error {
+					files, err := client.fetchFilesPage(workContext, id, headSHA, &cursor)
+					if err != nil {
+						return err
+					}
+					pages[pageIndex] = prefetchedPage{cursor: cursor, files: files}
+					progress.addFiles(files)
+					return nil
+				})
 				if err != nil {
 					// Recorded before cancelling, so errors the cancellation
 					// causes in other workers never mask the original one.
@@ -238,8 +247,6 @@ func (client *Client) prefetchFilesPages(
 					cancel()
 					return
 				}
-				pages[pageIndex] = prefetchedPage{cursor: cursor, files: files}
-				progress.addFiles(files)
 			}
 		})
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"wtreef/internal/cache"
+	"wtreef/internal/contain"
 	"wtreef/internal/github"
 	"wtreef/internal/prune"
 	"wtreef/internal/pullrequest"
@@ -145,7 +146,7 @@ func (server *Server) loadTree(
 	})
 }
 
-// writeLoadError maps GitHub failures onto the contract's error codes. Not
+// writeLoadError maps failures onto the contract's error codes. Not
 // found and private repositories share one code path, so their responses
 // are byte-for-byte identical.
 func (server *Server) writeLoadError(writer http.ResponseWriter, request *http.Request, id pullrequest.ID, err error) {
@@ -157,6 +158,9 @@ func (server *Server) writeLoadError(writer http.ResponseWriter, request *http.R
 		writer.Header().Set("Retry-After", strconv.Itoa(rateLimit.RetryAfterSeconds))
 		writeAPIError(writer, http.StatusServiceUnavailable, "github_rate_limited",
 			"the server's GitHub API budget is exhausted, retry later")
+	case errors.Is(err, contain.ErrPanicked):
+		// Already logged, with the details visitors are not shown.
+		writeAPIError(writer, http.StatusInternalServerError, "internal_error", contain.ErrPanicked.Error())
 	default:
 		if request.Context().Err() == nil {
 			server.logger.Warn("pull request load failed", "pull_request", id.String(), "error", err)

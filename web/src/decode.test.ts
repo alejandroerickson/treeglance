@@ -171,6 +171,7 @@ test("decodes error responses and pairs codes with HTTP statuses", () => {
   assert.equal(rateLimited.retryAfterSeconds, 30);
   const notFound = decodeApiError(404, { error: "not_found", message: "nope" }, null, nowMs);
   assert.equal(notFound.retryAfterSeconds, null);
+  assert.equal(decodeApiError(500, { error: "internal_error", message: "internal error" }, null, nowMs).code, "internal_error");
   assert.throws(() => decodeApiError(500, { error: "not_found", message: "x" }, null, nowMs), /HTTP 404/);
   assert.throws(() => decodeApiError(404, { error: "teapot", message: "x" }, null, nowMs), /known code/);
 });

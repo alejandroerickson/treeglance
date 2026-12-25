@@ -117,6 +117,38 @@ func TestAPIErrorMapping(t *testing.T) {
 	}
 }
 
+// A bug one pull request triggers must cost that request, not the server.
+func TestAPIContainsPanics(t *testing.T) {
+	testCases := map[string]func(*fakeGitHub, string){
+		"pull request": func(fake *fakeGitHub, message string) { fake.pullRequestPanic = message },
+		"tree":         func(fake *fakeGitHub, message string) { fake.treePanic = message },
+	}
+	for name, setPanic := range testCases {
+		t.Run(name, func(t *testing.T) {
+			logs := &bytes.Buffer{}
+			fake := newFakeGitHub(t)
+			setPanic(fake, "assertion failed: a bug")
+			server := newTestServer(t, testServerOptions{github: fake, logs: logs})
+			response := serve(server, "GET", "/api/pr/l2beat/l2beat/13157", nil)
+			var body apiError
+			check(t, json.Unmarshal(response.Body.Bytes(), &body))
+			if response.Code != 500 || body.Error != "internal_error" || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("response = %d %v %+v", response.Code, response.Header(), body)
+			}
+			if strings.Contains(response.Body.String(), "a bug") {
+				t.Fatalf("visitors see the panic: %s", response.Body)
+			}
+			if count := strings.Count(logs.String(), "work panicked"); count != 1 {
+				t.Fatalf("logged %d times, want 1: %s", count, logs)
+			}
+			setPanic(fake, "")
+			if response := serve(server, "GET", "/api/pr/l2beat/l2beat/13157", nil); response.Code != 200 {
+				t.Fatalf("status %d after the bug is gone", response.Code)
+			}
+		})
+	}
+}
+
 func TestAPICoalescesConcurrentRequests(t *testing.T) {
 	fake := newFakeGitHub(t)
 	fake.release = make(chan struct{})

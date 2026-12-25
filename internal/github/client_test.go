@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"wtreef/internal/contain"
 	"wtreef/internal/pullrequest"
 )
 
@@ -571,6 +572,37 @@ func TestFetchPullRequestPrefetchesOffsetPages(t *testing.T) {
 				t.Fatalf("offset cursors fell back to sequential: %s", logs.String())
 			}
 		})
+	}
+}
+
+type panickingBody struct{}
+
+func (panickingBody) Read([]byte) (int, error) { panic("assertion failed: a bug") }
+func (panickingBody) Close() error             { return nil }
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (send roundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	return send(request)
+}
+
+// Pages are fetched in goroutines of their own, so a bug in reading one would
+// end the process however carefully the caller guards itself.
+func TestFetchPullRequestContainsPanicsInPrefetchedPages(t *testing.T) {
+	pages := &offsetPages{fileCount: 500, changedFiles: 500, pageSize: fullPages}
+	client, _ := newTestClient(t, newOffsetGitHub(t, pages), 2)
+	requests := atomic.Int32{}
+	transport := client.httpClient.Transport
+	client.httpClient.Transport = roundTripper(func(request *http.Request) (*http.Response, error) {
+		response, err := transport.RoundTrip(request)
+		if err == nil && requests.Add(1) > 1 {
+			response.Body.Close()
+			response.Body = panickingBody{}
+		}
+		return response, err
+	})
+	if _, err := client.FetchPullRequest(context.Background(), testID(t), nil); !errors.Is(err, contain.ErrPanicked) {
+		t.Fatalf("error = %v, want ErrPanicked", err)
 	}
 }
 

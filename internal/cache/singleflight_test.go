@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"wtreef/internal/contain"
 )
 
 // callersOf reports how many callers joined the in-flight call for key.
@@ -36,7 +38,7 @@ func waitForCallers[V any](t *testing.T, group *Group[V], key string, want int) 
 // test cannot pass by callers arriving one after another.
 func TestGroupCoalescesConcurrentCallers(t *testing.T) {
 	const callers = 64
-	group := NewGroup[int]()
+	group := NewGroup[int](testLogger())
 	release := make(chan struct{})
 	workCalls := atomic.Int32{}
 	work := func() (int, error) {
@@ -74,7 +76,7 @@ func TestGroupCoalescesConcurrentCallers(t *testing.T) {
 }
 
 func TestGroupCallerCancellationDoesNotCancelWork(t *testing.T) {
-	group := NewGroup[string]()
+	group := NewGroup[string](testLogger())
 	release := make(chan struct{})
 	work := func() (string, error) {
 		<-release
@@ -107,7 +109,7 @@ func TestGroupCallerCancellationDoesNotCancelWork(t *testing.T) {
 }
 
 func TestGroupSharesErrorsAndKeepsKeysIndependent(t *testing.T) {
-	group := NewGroup[int]()
+	group := NewGroup[int](testLogger())
 	failure := errors.New("upstream down")
 	if _, err := group.Do(context.Background(), "a", func() (int, error) { return 0, failure }); !errors.Is(err, failure) {
 		t.Fatalf("error = %v", err)
@@ -121,5 +123,34 @@ func TestGroupSharesErrorsAndKeepsKeysIndependent(t *testing.T) {
 	close(release)
 	if err != nil || value != 2 {
 		t.Fatalf("an unrelated key waited on another: %d, %v", value, err)
+	}
+}
+
+// Work runs in a goroutine of its own, where a panic nobody recovers ends the
+// process: every tab and every visitor, for one repository's bug.
+func TestGroupContainsPanics(t *testing.T) {
+	const callers = 3
+	group := NewGroup[int](testLogger())
+	release := make(chan struct{})
+	errs := make(chan error, callers)
+	for range callers {
+		go func() {
+			_, err := group.Do(context.Background(), "tree", func() (int, error) {
+				<-release
+				panic("assertion failed: sizes match")
+			})
+			errs <- err
+		}()
+	}
+	waitForCallers(t, group, "tree", callers)
+	close(release)
+	for range callers {
+		if err := <-errs; !errors.Is(err, contain.ErrPanicked) {
+			t.Fatalf("error = %v, want every caller told of the panic", err)
+		}
+	}
+	value, err := group.Do(context.Background(), "tree", func() (int, error) { return 7, nil })
+	if err != nil || value != 7 {
+		t.Fatalf("a call after a panic must run fresh work, got %d, %v", value, err)
 	}
 }

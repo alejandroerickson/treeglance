@@ -160,6 +160,7 @@ All errors are JSON: `{ "error": "<code>", "message": "<human readable>" }`.
 | 502    | `upstream_error`      | GitHub failed or returned something unexpected               |
 | 503    | `github_rate_limited` | the server's GitHub token is out of budget; `Retry-After` set |
 | 500    | `local_error`         | local mode only: git failed; `message` is git's error, for the person who ran wtreef |
+| 500    | `internal_error`      | a bug in wtreef: building the response panicked. The server logs the stack and keeps running |
 
 ## `GET /api/progress/{owner}/{repo}/{number}`
 

@@ -98,18 +98,13 @@ func OpenTreeStore(directory string, bytesMax int64, logger *slog.Logger) (*Tree
 // reported as misses so the caller refetches.
 func (store *TreeStore) Get(sha pullrequest.CommitSHA) (pullrequest.Tree, bool) {
 	path := store.pathOf(sha.String())
-	store.mutex.Lock()
-	_, present := store.index.Get(sha.String())
-	store.mutex.Unlock()
-	if !present {
+	if !store.markUsed(sha.String()) {
 		return pullrequest.Tree{}, false
 	}
 	tree, err := readTreeFile(path)
 	if err != nil {
 		store.logger.Warn("tree store entry unreadable, discarding", "sha", sha.String(), "error", err)
-		store.mutex.Lock()
-		store.index.Remove(sha.String())
-		store.mutex.Unlock()
+		store.forget(sha.String())
 		removeLogged(store.logger, path)
 		return pullrequest.Tree{}, false
 	}
@@ -118,6 +113,22 @@ func (store *TreeStore) Get(sha pullrequest.CommitSHA) (pullrequest.Tree, bool) 
 		store.logger.Warn("tree store could not record access time", "sha", sha.String(), "error", err)
 	}
 	return tree, true
+}
+
+// markUsed makes sha the most recently used tree and reports whether it is
+// stored. Like forget, it unlocks even if the index panics: a lock left held
+// would stop every later request.
+func (store *TreeStore) markUsed(sha string) bool {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	_, present := store.index.Get(sha)
+	return present
+}
+
+func (store *TreeStore) forget(sha string) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	store.index.Remove(sha)
 }
 
 // Put writes the tree to a temporary file and renames it into place, so a

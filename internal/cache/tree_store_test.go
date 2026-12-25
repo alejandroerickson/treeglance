@@ -227,3 +227,28 @@ func TestTreeStorePathAssertsOnTraversal(t *testing.T) {
 	}()
 	_ = store.pathOf("../../../../../../../../../../../etc/passwd")
 }
+
+// A panic while the index is locked is recovered further up, so the lock must
+// be released on the way: held, it would hang every later request.
+func TestTreeStoreUnlocksWhenTheIndexPanics(t *testing.T) {
+	store, err := OpenTreeStore(t.TempDir(), 1<<30, testLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := shaFor(t, 1)
+	if err := store.Put(sha, sampleTree(t)); err != nil {
+		t.Fatal(err)
+	}
+	store.index.newest = lruNone // Breaks the recency list, as a bug would.
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("reading through a broken index did not panic")
+			}
+		}()
+		store.Get(sha)
+	}()
+	if !store.mutex.TryLock() {
+		t.Fatal("the lock is still held")
+	}
+}

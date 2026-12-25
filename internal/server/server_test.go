@@ -32,6 +32,9 @@ type fakeGitHub struct {
 	pullRequestCalls atomic.Int32
 	treeCalls        atomic.Int32
 	pullRequestError error
+	// pullRequestPanic and treePanic, when set, are bugs in the build.
+	pullRequestPanic string
+	treePanic        string
 	// release, when set, blocks FetchPullRequest until it is closed.
 	release chan struct{}
 	// treeRelease, when set, blocks FetchTree until it is closed.
@@ -47,6 +50,9 @@ func (fake *fakeGitHub) FetchPullRequest(
 	if fake.release != nil {
 		<-fake.release
 	}
+	if fake.pullRequestPanic != "" {
+		panic(fake.pullRequestPanic)
+	}
 	if fake.pullRequestError != nil {
 		return pullrequest.PullRequest{}, fake.pullRequestError
 	}
@@ -59,6 +65,9 @@ func (fake *fakeGitHub) FetchTree(
 	fake.treeCalls.Add(1)
 	if fake.treeRelease != nil {
 		<-fake.treeRelease
+	}
+	if fake.treePanic != "" {
+		panic(fake.treePanic)
 	}
 	return fake.tree, nil
 }

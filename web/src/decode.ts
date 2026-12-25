@@ -23,6 +23,7 @@ export const API_ERROR_CODES = [
   "upstream_error",
   "github_rate_limited",
   "local_error",
+  "internal_error",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
@@ -33,6 +34,7 @@ const HTTP_STATUS_BY_ERROR_CODE: Readonly<Record<ApiErrorCode, number>> = {
   upstream_error: 502,
   github_rate_limited: 503,
   local_error: 500,
+  internal_error: 500,
 };
 
 export interface PullRequest {

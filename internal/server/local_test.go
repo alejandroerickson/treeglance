@@ -17,9 +17,14 @@ import (
 type fakeBranch struct {
 	snapshot localgit.Snapshot
 	err      error
+	// panics, when set, is a bug in reading the branch.
+	panics string
 }
 
 func (fake *fakeBranch) Snapshot(ctx context.Context) (localgit.Snapshot, error) {
+	if fake.panics != "" {
+		panic(fake.panics)
+	}
 	return fake.snapshot, fake.err
 }
 
@@ -126,6 +131,17 @@ func TestLocalErrorIsReported(t *testing.T) {
 	check(t, json.Unmarshal(response.Body.Bytes(), &body))
 	if response.Code != http.StatusInternalServerError || body.Error != "local_error" ||
 		!strings.Contains(body.Message, "base branch") {
+		t.Fatalf("status %d, body %+v", response.Code, body)
+	}
+}
+
+func TestLocalContainsPanics(t *testing.T) {
+	server := newTestLocalServer(t, &fakeBranch{panics: "assertion failed: a bug"})
+	response := serve(server, http.MethodGet, "http://localhost/api/local", nil)
+	var body apiError
+	check(t, json.Unmarshal(response.Body.Bytes(), &body))
+	// The reader is the person who ran wtreef, so unlike on the website the message says what broke.
+	if response.Code != http.StatusInternalServerError || body.Error != "internal_error" || !strings.Contains(body.Message, "a bug") {
 		t.Fatalf("status %d, body %+v", response.Code, body)
 	}
 }
