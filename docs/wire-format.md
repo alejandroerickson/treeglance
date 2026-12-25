@@ -227,6 +227,7 @@ Every request reads the checkout again; there is no cache.
 ```
 
 The changes are `git diff -M <merge base>` against the working tree (staged
-and unstaged alike) plus untracked, non-ignored files as added. The tree is
+and unstaged alike) plus untracked, non-ignored files as added. A file that
+`git rm --cached` left on disk counts as deleted, not as both. The tree is
 the index plus those untracked files, with `bytes` taken from the files on
 disk now; files deleted from disk are absent, and submodules weigh `0`.

@@ -27,6 +27,8 @@ const (
 	binarySniffBytes = 8000
 	gitlinkMode      = "160000"
 	errorOutputMax   = 512
+	// notRepositoryMessage is git's, which runGit keeps in English.
+	notRepositoryMessage = "not a git repository"
 )
 
 // baseCandidates are tried in order when no base is given and origin/HEAD
@@ -68,8 +70,15 @@ func Open(ctx context.Context, directory string, base string) (*Repository, erro
 		return nil, err
 	}
 	output, err := runGit(ctx, absolute, "rev-parse", "--show-toplevel")
-	if err != nil {
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, errors.New("git is not installed, or not on the PATH")
+	}
+	if err != nil && strings.Contains(err.Error(), notRepositoryMessage) {
 		return nil, fmt.Errorf("%s is not inside a git repository", absolute)
+	}
+	if err != nil {
+		// Git's own words: for a repository another user owns, they include the fix.
+		return nil, fmt.Errorf("opening %s: %w", absolute, err)
 	}
 	root := strings.TrimSuffix(string(output), "\n")
 	if root == "" {
@@ -189,7 +198,10 @@ func (repository *Repository) revParse(ctx context.Context, revision string) (st
 }
 
 // changedFiles diffs the merge base against the working tree, staged or
-// not, with renames detected, then adds untracked files as added.
+// not, with renames detected, then adds untracked files as added. A file
+// the base has but the index does not (`git rm --cached`) is both in the
+// diff, as deleted, and untracked; it stays deleted, which is what the
+// branch does to it.
 func (repository *Repository) changedFiles(ctx context.Context, mergeBase string, untracked []string) ([]pullrequest.ChangedFile, error) {
 	statusOutput, err := repository.git(ctx, "diff", "--no-color", "--no-ext-diff", "-M", "--name-status", "-z", mergeBase, "--")
 	if err != nil {
@@ -208,7 +220,9 @@ func (repository *Repository) changedFiles(ctx context.Context, mergeBase string
 		return nil, err
 	}
 	files := make([]pullrequest.ChangedFile, 0, len(statuses)+len(untracked))
+	inDiff := make(map[string]struct{}, len(statuses))
 	for _, entry := range statuses {
+		inDiff[entry.path] = struct{}{}
 		counts := lineCounts[entry.path]
 		file, err := pullrequest.NewChangedFile(entry.path, entry.status, counts.additions, counts.deletions)
 		if err != nil {
@@ -217,6 +231,9 @@ func (repository *Repository) changedFiles(ctx context.Context, mergeBase string
 		files = append(files, file)
 	}
 	for _, path := range untracked {
+		if _, listed := inDiff[path]; listed {
+			continue
+		}
 		additions, err := countLines(filepath.Join(repository.root, filepath.FromSlash(path)))
 		if err != nil {
 			return nil, err
@@ -439,7 +456,9 @@ func parseLineCount(text string) (int64, error) {
 }
 
 // countLines counts an untracked file's lines as git would show them added:
-// zero for binaries and anything that is not a regular file.
+// zero for binaries and anything that is not a regular file. A file that is
+// gone or unreadable by now also counts zero: one such file must not keep
+// the rest of the branch from showing.
 func countLines(path string) (int64, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -452,6 +471,9 @@ func countLines(path string) (int64, error) {
 		return 0, nil
 	}
 	file, err := os.Open(path)
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
 	if err != nil {
 		return 0, err
 	}

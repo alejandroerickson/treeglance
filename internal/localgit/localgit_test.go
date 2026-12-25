@@ -169,8 +169,86 @@ func TestSnapshotUnrelatedHistory(t *testing.T) {
 
 func TestOpenRejectsDirectoryOutsideRepository(t *testing.T) {
 	requireGit(t)
-	if _, err := Open(context.Background(), t.TempDir(), ""); err == nil {
-		t.Fatal("a plain directory opened as a repository")
+	if _, err := Open(context.Background(), t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "is not inside a git repository") {
+		t.Fatalf("a plain directory: error = %v", err)
+	}
+}
+
+// Every failure used to read "is not inside a git repository", which sent
+// people looking for the wrong problem.
+func TestOpenSaysWhyItFailed(t *testing.T) {
+	root := newRepository(t)
+
+	t.Run("missing directory", func(t *testing.T) {
+		_, err := Open(context.Background(), filepath.Join(root, "nope"), "")
+		if err == nil || !strings.Contains(err.Error(), "No such file or directory") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("another user's repository", func(t *testing.T) {
+		// The switch git's own tests use to act as if someone else owned the repository.
+		t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+		t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+		_, err := Open(context.Background(), root, "")
+		if err == nil || !strings.Contains(err.Error(), "safe.directory") {
+			t.Fatalf("error = %v, want git's advice on safe.directory", err)
+		}
+	})
+	t.Run("git not installed", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		_, err := Open(context.Background(), root, "")
+		if err == nil || !strings.Contains(err.Error(), "git is not installed") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+}
+
+// `git rm --cached` leaves the file on disk, where it is untracked again:
+// git lists it both as deleted and as untracked. The branch deletes it.
+func TestSnapshotListsFileRemovedFromIndexOnce(t *testing.T) {
+	root := newRepository(t)
+	writeFile(t, root, "keep.txt", "a\n")
+	writeFile(t, root, "local.cfg", "x\ny\n")
+	gitCommand(t, root, "add", ".")
+	gitCommand(t, root, "commit", "-q", "-m", "base")
+	gitCommand(t, root, "switch", "-q", "-c", "feature")
+	gitCommand(t, root, "rm", "-q", "--cached", "local.cfg")
+
+	repository, err := Open(context.Background(), root, "")
+	check(t, err)
+	for _, state := range []string{"staged", "committed"} {
+		snapshot, err := repository.Snapshot(context.Background())
+		check(t, err)
+		if got := describeFiles(snapshot.Files); !slices.Equal(got, []string{"local.cfg D +0 -2"}) {
+			t.Fatalf("%s: files = %v", state, got)
+		}
+		if snapshot.Additions != 0 || snapshot.Deletions != 2 || !snapshot.Uncommitted {
+			t.Fatalf("%s: +%d -%d, uncommitted %v", state, snapshot.Additions, snapshot.Deletions, snapshot.Uncommitted)
+		}
+		gitCommand(t, root, "commit", "-q", "--allow-empty", "-m", "stop tracking local.cfg")
+	}
+}
+
+func TestSnapshotToleratesUnreadableUntrackedFile(t *testing.T) {
+	root := newRepository(t)
+	writeFile(t, root, "a.txt", "a\n")
+	gitCommand(t, root, "add", ".")
+	gitCommand(t, root, "commit", "-q", "-m", "base")
+	writeFile(t, root, "private.key", "secret\n")
+	unreadable := filepath.Join(root, "private.key")
+	check(t, os.Chmod(unreadable, 0))
+	if file, err := os.Open(unreadable); err == nil {
+		file.Close()
+		t.Skip("this user can read files without permission")
+	}
+
+	repository, err := Open(context.Background(), root, "")
+	check(t, err)
+	snapshot, err := repository.Snapshot(context.Background())
+	check(t, err)
+	if got := describeFiles(snapshot.Files); !slices.Equal(got, []string{"private.key A +0 -0"}) {
+		t.Fatalf("files = %v", got)
 	}
 }
 
