@@ -15,16 +15,20 @@ export function formatCount(count: number): string {
   return INTEGER_FORMAT.format(count);
 }
 
-/** 1024-based, one decimal below 10 units: "0 B", "812 B", "1.8 KB", "12 KB", "3.4 MB". */
+/**
+ * 1024-based, one decimal below 10 units: "0 B", "812 B", "1.8 KB", "12 KB",
+ * "3.4 MB". Both limits apply to the rounded value, which is what is read:
+ * one byte short of a megabyte is "1.0 MB", not "1024 KB".
+ */
 export function formatBytes(bytes: number): string {
   assert(bytes >= 0, "byte counts are non-negative");
   let value = bytes;
   let unit = 0;
-  while (value >= BYTES_PER_KILOBYTE && unit < BYTE_UNITS.length - 1) {
+  while (Math.round(value) >= BYTES_PER_KILOBYTE && unit < BYTE_UNITS.length - 1) {
     value /= BYTES_PER_KILOBYTE;
     unit++;
   }
-  const digits = unit > 0 && value < 10 ? 1 : 0;
+  const digits = unit > 0 && Number(value.toFixed(1)) < 10 ? 1 : 0;
   return `${value.toFixed(digits)} ${BYTE_UNITS[unit] ?? "B"}`;
 }
 

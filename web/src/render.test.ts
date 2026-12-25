@@ -12,7 +12,7 @@ import { decodePullRequestData, NodeKind } from "./decode.ts";
 import { chainTop, computeLayout, createLayout, LAYOUT, type Layout, LayoutFlag } from "./layout.ts";
 import { buildTreeIndex, computeWeights, DEFAULT_FILTERS, isChangedFile, SizeMode } from "./model.ts";
 import { computeTileStyles, drawBase, drawHighlight, readChartPalette, type Scene } from "./render.ts";
-import { loadFixtureJson, REAL_FIXTURE } from "./test-support.ts";
+import { loadFixtureJson, REAL_FIXTURE, TINY_FIXTURE } from "./test-support.ts";
 
 interface Painted {
   readonly operation: "fillRect" | "strokeRect" | "fillText";
@@ -70,11 +70,11 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--font-mono": "mono",
 };
 
-function setup(): { scene: Scene; context: RecordingContext; drawing: CanvasRenderingContext2D } {
-  const tree = decodePullRequestData(loadFixtureJson(REAL_FIXTURE)).tree;
+function setup(json: Record<string, unknown> = loadFixtureJson(REAL_FIXTURE), sizeMode: SizeMode = SizeMode.churn): { scene: Scene; context: RecordingContext; drawing: CanvasRenderingContext2D } {
+  const tree = decodePullRequestData(json).tree;
   const index = buildTreeIndex(tree);
   const weights = new Float64Array(tree.nodeCount);
-  computeWeights(tree, index, { ...DEFAULT_FILTERS, sizeMode: SizeMode.churn }, weights);
+  computeWeights(tree, index, { ...DEFAULT_FILTERS, sizeMode }, weights);
   const layout = createLayout(tree.nodeCount);
   computeLayout(tree, index, weights, 0, 1280, 800, layout);
   const palette = readChartPalette((name) => TOKENS[name] ?? "#202020");
@@ -116,6 +116,23 @@ test("folder headers emphasize the final name inside a compact band, with no str
   }
   const strips = context.painted.filter((paint) => paint.operation === "fillRect" && paint.height === LAYOUT.headerHeight);
   assert.deepEqual(strips, [], "header text sits on the frame background");
+});
+
+test("tiles that stand for several files count them, one included", () => {
+  const labels = (fileCount: number): string[] => {
+    const json = loadFixtureJson(TINY_FIXTURE);
+    const tree = json["tree"] as { kinds: number[]; fileCounts: number[]; bytes: number[] };
+    tree.kinds.forEach((kind, node) => {
+      if (kind !== NodeKind.rest && kind !== NodeKind.collapsedDirectory) return;
+      tree.fileCounts[node] = fileCount;
+      tree.bytes[node] = 1_000_000;
+    });
+    const { scene, context, drawing } = setup(json, SizeMode.context);
+    drawBase(drawing, scene, 1);
+    return context.painted.flatMap(({ text }) => (/\bfiles?$/.test(text) ? [text] : []));
+  };
+  assert.deepEqual(new Set(labels(1)), new Set(["1 file", "1 more file"]));
+  assert.deepEqual(new Set(labels(2)), new Set(["2 files", "2 more files"]));
 });
 
 test("highlighting a folder outlines its chain's whole frame and brightens its header", () => {

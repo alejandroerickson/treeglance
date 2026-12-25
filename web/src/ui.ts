@@ -5,7 +5,7 @@
 import { setTooltip } from "./control-tooltip.ts";
 import type { Branch, PullRequest, TreemapData } from "./decode.ts";
 import { append, element, link } from "./dom.ts";
-import { formatAdditions, formatCount, formatDeletions } from "./format.ts";
+import { formatAdditions, formatCount, formatDeletions, plural } from "./format.ts";
 import type { HeaderTotals } from "./totals.ts";
 
 export interface Header {
@@ -107,7 +107,7 @@ export function createTruncationBanner(data: TreemapData, shownChangedFiles: num
     const total = data.pullRequest.changedFiles;
     notes.push(
       shownChangedFiles < total
-        ? `GitHub listed ${formatCount(shownChangedFiles)} of ${formatCount(total)} changed files; the rest are not shown.`
+        ? `GitHub listed ${formatCount(shownChangedFiles)} of ${plural(total, "changed file", "changed files")}; the rest are not shown.`
         : "GitHub's list of changed files for this pull request is incomplete; some files may be missing.",
     );
   }

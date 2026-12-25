@@ -5,7 +5,7 @@
 import { assert } from "./assert.ts";
 import { type DiffScale, diffColor, pickInk, parseHexColor, type Rgb, rgbToHex, rgbToOklab } from "./color.ts";
 import { FileStatus, NodeKind, type Tree } from "./decode.ts";
-import { formatChurnNonZero, formatCount } from "./format.ts";
+import { formatChurnNonZero, plural } from "./format.ts";
 import { chainEnd, chainTop, LAYOUT, type Layout, LayoutFlag } from "./layout.ts";
 import { churnOf, isChangedFile, type TreeIndex } from "./model.ts";
 
@@ -241,9 +241,9 @@ function tileLabelLines(scene: Scene, node: number): readonly [string, string] {
   const { tree, index } = scene;
   const kind = tree.kinds[node];
   const fileCount = index.subtreeFiles[node] ?? 0;
-  if (kind === NodeKind.rest) return [`${formatCount(fileCount)} more files`, ""];
+  if (kind === NodeKind.rest) return [plural(fileCount, "more file", "more files"), ""];
   const name = tree.names[node] ?? "";
-  if (kind === NodeKind.collapsedDirectory) return [`${name}/`, `${formatCount(fileCount)} files`];
+  if (kind === NodeKind.collapsedDirectory) return [`${name}/`, plural(fileCount, "file", "files")];
   if (kind === NodeKind.directory) {
     return [`${name}/`, formatChurnNonZero(index.subtreeAdditions[node] ?? 0, index.subtreeDeletions[node] ?? 0)];
   }

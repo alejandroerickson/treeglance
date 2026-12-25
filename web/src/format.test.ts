@@ -17,6 +17,12 @@ test("formats bytes at unit boundaries", () => {
   assert.equal(formatBytes(10 * 1024), "10 KB");
   assert.equal(formatBytes(454023), "443 KB");
   assert.equal(formatBytes(2190495), "2.1 MB");
+  // Just under a unit, where the rounded value is what crosses over.
+  assert.equal(formatBytes(1024 * 1024 - 1), "1.0 MB");
+  assert.equal(formatBytes(1023.4 * 1024), "1023 KB");
+  assert.equal(formatBytes(10 * 1024 - 1), "10 KB");
+  assert.equal(formatBytes(9.9 * 1024), "9.9 KB");
+  assert.equal(formatBytes(5000 * 1024 ** 4), "5000 TB");
 });
 
 test("formats churn with a real minus sign", () => {
