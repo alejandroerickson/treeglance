@@ -142,7 +142,8 @@ function parseHiddenNodes(values: readonly string[], nodeByPath: ReadonlyMap<str
   const hidden = new Set<number>();
   for (const value of values.slice(0, HIDDEN_NODES_MAX)) {
     if (value.length > HIDDEN_PATH_LENGTH_MAX) continue;
-    const node = nodeByPath.get(trimSlashes(value));
+    // As written first: a "/" at the end can be what tells a folder from a file.
+    const node = nodeByPath.get(value) ?? nodeByPath.get(trimSlashes(value));
     if (node !== undefined) hidden.add(node);
   }
   assert(hidden.size <= HIDDEN_NODES_MAX, "the hidden set is bounded");
@@ -150,8 +151,8 @@ function parseHiddenNodes(values: readonly string[], nodeByPath: ReadonlyMap<str
   return hidden;
 }
 
-/** Returns "" for the default view, otherwise "?..." with only non-default values. `paths` names hidden nodes. */
-export function serializeViewQuery(query: ViewQuery, paths: readonly string[]): string {
+/** Returns "" for the default view, otherwise "?..." with only non-default values. `linkPaths` names hidden nodes; see buildLinkPaths. */
+export function serializeViewQuery(query: ViewQuery, linkPaths: readonly string[]): string {
   const { filters } = query;
   const parameters = new URLSearchParams();
   if (filters.sizeMode !== DEFAULT_FILTERS.sizeMode) parameters.set(PARAMETER.size, filters.sizeMode);
@@ -170,7 +171,7 @@ export function serializeViewQuery(query: ViewQuery, paths: readonly string[]): 
   if (exclude !== "") parameters.set(PARAMETER.exclude, exclude);
   assert(filters.hiddenNodes.size <= HIDDEN_NODES_MAX, "a link can carry every hidden node");
   for (const node of filters.hiddenNodes) {
-    const path = paths[node] ?? "";
+    const path = linkPaths[node] ?? "";
     assert(path !== "", "hidden nodes have a path");
     parameters.append(PARAMETER.hidden, path);
   }

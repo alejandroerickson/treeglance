@@ -1,6 +1,7 @@
 package prune
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -99,14 +100,22 @@ func (layout *layout) sortedChildren(directoryIndex int32, children []child) []c
 	}
 	sortChildrenByName(children)
 	for index := 1; index < len(children); index++ {
-		assert(children[index-1].name < children[index].name, "sibling names are unique")
+		assert(compareChildren(children[index-1], children[index]) < 0, "sibling names are unique, but for a file and a directory that replace each other")
+		assert(children[index-1].name != children[index].name || children[index].source == sourceChangedFile, "only a changed file shares a directory's name")
 	}
 	return children
 }
 
 func sortChildrenByName(children []child) {
-	compare := func(left child, right child) int { return strings.Compare(left.name, right.name) }
-	slices.SortFunc(children, compare)
+	slices.SortFunc(children, compareChildren)
+}
+
+// compareChildren puts a directory before the changed file of the same name.
+func compareChildren(left child, right child) int {
+	if comparison := strings.Compare(left.name, right.name); comparison != 0 {
+		return comparison
+	}
+	return cmp.Compare(left.source, right.source)
 }
 
 // pushChildren pushes in reverse so the first child pops first; the rest

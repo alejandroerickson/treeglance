@@ -115,6 +115,15 @@ test("unknown, over-long and repeated hidden paths are dropped; slashes at the e
   assert.equal(parseViewQuery("?hidden=nope", KNOWN).filters.hiddenNodes.size, 0);
 });
 
+test("a folder and a file with the same path are told apart by the folder's trailing slash", () => {
+  const linkPaths = ["", "lib/", "lib"];
+  const vocabulary: FilterVocabulary = { ...KNOWN, nodeByPath: new Map([["lib/", 1], ["lib", 2]]) };
+  for (const node of [1, 2]) {
+    const text = serializeViewQuery({ filters: withHidden([node]), zoomPath: "", fileView: DEFAULT_FILE_VIEW }, linkPaths);
+    assert.deepEqual([...parseViewQuery(text, vocabulary).filters.hiddenNodes], [node], text);
+  }
+});
+
 test("a link names at most HIDDEN_NODES_MAX hidden paths; the rest are not read", () => {
   const paths = ["", ...Array.from({ length: HIDDEN_NODES_MAX + 5 }, (_, item) => `file-${item}.ts`)];
   const vocabulary: FilterVocabulary = { ...KNOWN, nodeByPath: new Map(paths.map((path, node) => [path, node] as const).slice(1)) };

@@ -237,7 +237,7 @@ func TestBuildSubmodulesAreZeroByteFiles(t *testing.T) {
 }
 
 // A path can be a file on one side of the diff and a directory on the other.
-// Names must stay unique among siblings, so the directory wins.
+// Both hold changes, so both get a node, whichever replaced the other.
 func TestBuildResolvesFileDirectoryCollisions(t *testing.T) {
 	tree := newTree(t, false,
 		entry{"lib/index.ts", 10},
@@ -251,8 +251,14 @@ func TestBuildResolvesFileDirectoryCollisions(t *testing.T) {
 		change{"docs", pullrequest.StatusAdded, 1, 0},
 	))
 	checkInvariants(t, nodes)
-	if nodes.Kinds[findNode(t, nodes, "lib")] != KindDirectory {
+	// The directory comes first, then the deleted file it replaced.
+	lib := findNode(t, nodes, "lib")
+	if nodes.Kinds[lib] != KindDirectory {
 		t.Fatal("lib must be an expanded directory")
+	}
+	deletedLib := slices.Index(nodes.Statuses, pullrequest.StatusDeleted)
+	if deletedLib <= lib || nodes.Names[deletedLib] != "lib" || nodes.Parents[deletedLib] != 0 || nodes.Deletions[deletedLib] != 5 {
+		t.Fatalf("the deleted file lib is missing: %v, statuses %v", fullPaths(nodes), nodes.Statuses)
 	}
 	if nodes.Statuses[findNode(t, nodes, "lib/util.ts")] != pullrequest.StatusUnchanged {
 		t.Fatal("lib/util.ts must be an unchanged sibling")
@@ -266,6 +272,21 @@ func TestBuildResolvesFileDirectoryCollisions(t *testing.T) {
 	rest := findNode(t, nodes, "*rest*")
 	if nodes.Bytes[rest] != 70 || nodes.FileCounts[rest] != 2 {
 		t.Fatalf("rest bytes %d files %d", nodes.Bytes[rest], nodes.FileCounts[rest])
+	}
+}
+
+func TestBuildShowsFileThatReplacedDirectory(t *testing.T) {
+	nodes := Build(newTree(t, false, entry{"lib", 12}, entry{"a.ts", 1}), newFiles(t,
+		change{"lib/index.ts", pullrequest.StatusDeleted, 0, 10},
+		change{"lib", pullrequest.StatusAdded, 3, 0},
+	))
+	checkInvariants(t, nodes)
+	added := slices.Index(nodes.Statuses, pullrequest.StatusAdded)
+	if added < 0 || nodes.Names[added] != "lib" || nodes.Kinds[added] != KindFile || nodes.Bytes[added] != 12 || nodes.Additions[added] != 3 {
+		t.Fatalf("the added file lib is missing: %v, statuses %v", fullPaths(nodes), nodes.Statuses)
+	}
+	if nodes.Deletions[findNode(t, nodes, "lib/index.ts")] != 10 || hasNode(nodes, "*rest*") {
+		t.Fatalf("nodes = %v", fullPaths(nodes))
 	}
 }
 

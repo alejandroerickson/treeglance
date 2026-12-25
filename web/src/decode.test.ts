@@ -6,6 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeApiError, decodeBranchData, decodeLoadProgress, decodePullRequestData, FileStatus, NodeKind, parseRetryAfter } from "./decode.ts";
+import { buildHideableNodeByPath, buildLinkPaths } from "./hidden.ts";
+import { buildTreeIndex } from "./model.ts";
 import { loadFixtureJson, REAL_FIXTURE, TINY_FIXTURE } from "./test-support.ts";
 
 type TreeJson = Record<string, unknown[]>;
@@ -110,6 +112,21 @@ for (const [name, mutate, message] of violations) {
     assert.throws(() => decodePullRequestData(tinyWithTree(mutate)), message);
   });
 }
+
+// Node 9 is the expanded folder src/util, and 7 the deleted file src/old.ts beside it.
+test("a changed file may have the name of a folder it replaced or was replaced by, once", () => {
+  const { tree } = decodePullRequestData(tinyWithTree((columns) => (columns["names"]![7] = "util")));
+  const index = buildTreeIndex(tree);
+  assert.deepEqual([index.paths[7], index.paths[9]], ["src/util", "src/util"]);
+  assert.equal(index.changedFiles.length, 7, "neither is dropped");
+  const linkPaths = buildLinkPaths(tree, index.paths);
+  assert.deepEqual([linkPaths[7], linkPaths[9]], ["src/util", "src/util/"]);
+  assert.equal(buildHideableNodeByPath(tree, linkPaths).get("src/util/"), 9);
+  const twice = tinyWithTree((columns) => (columns["names"]![6] = columns["names"]![7] = "util"));
+  assert.throws(() => decodePullRequestData(twice), /duplicates a sibling/);
+  const unchanged = tinyWithTree((columns) => (columns["names"]![11] = "util"));
+  assert.throws(() => decodePullRequestData(unchanged), /duplicates a sibling/, "an unchanged folder may not");
+});
 
 test("rejects a second rest node in one directory", () => {
   const json = tinyWithTree((tree) => {

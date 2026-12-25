@@ -136,11 +136,7 @@ func (layout *layout) addAncestorDirectories(path string) {
 func (layout *layout) addChangedFile(file pullrequest.ChangedFile) {
 	path := file.Path()
 	// A path that is a file on one side of the diff and a directory on the
-	// other cannot be both in one tree; the directory wins because it holds
-	// other changed files. Names stay unique among siblings.
-	if _, isDirectory := layout.directoryIndexByPath[path]; isDirectory {
-		return
-	}
+	// other is both here: each holds changes, so each gets a node.
 	_, duplicate := layout.changedFileIndexByPath[path]
 	assert(!duplicate, "changed file paths are unique")
 	directoryPath, name := splitPath(path)

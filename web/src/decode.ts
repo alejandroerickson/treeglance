@@ -319,9 +319,9 @@ function checkNodeValues(tree: Tree, index: number): void {
 }
 
 function checkParentsAndNames(tree: Tree): void {
-  // Sibling names by parent. Rest nodes have empty names, so the same sets
-  // also enforce at most one rest node per directory.
-  const siblingNames = new Map<number, Set<string>>();
+  // Siblings by name, by parent. Rest nodes have empty names, so the same
+  // maps also enforce at most one rest node per directory.
+  const siblingsByParent = new Map<number, Map<string, number>>();
   for (let index = 1; index < tree.nodeCount; index++) {
     const parent = tree.parents[index] ?? -1;
     const name = tree.names[index] ?? "";
@@ -334,14 +334,28 @@ function checkParentsAndNames(tree: Tree): void {
       assert(name !== "", () => `node ${index} must have a name`);
       assert(!name.includes("/"), () => `name of node ${index} must not contain "/"`);
     }
-    let names = siblingNames.get(parent);
-    if (names === undefined) {
-      names = new Set();
-      siblingNames.set(parent, names);
+    let siblings = siblingsByParent.get(parent);
+    if (siblings === undefined) {
+      siblings = new Map();
+      siblingsByParent.set(parent, siblings);
     }
-    assert(!names.has(name), () => `node ${index} duplicates a sibling`);
-    names.add(name);
+    const namesake = siblings.get(name);
+    if (namesake === undefined) {
+      siblings.set(name, index);
+      continue;
+    }
+    // No name has a "/", so this key marks a name as taken twice.
+    const pairKey = `${name}/`;
+    assert(replacesDirectory(tree, namesake, index) && !siblings.has(pairKey), () => `node ${index} duplicates a sibling`);
+    siblings.set(pairKey, index);
   }
+}
+
+/** A changed file and an expanded directory may share a name, in either order: one replaced the other. */
+function replacesDirectory(tree: Tree, a: number, b: number): boolean {
+  const isDirectory = (node: number) => tree.kinds[node] === NodeKind.directory;
+  const isChanged = (node: number) => tree.kinds[node] === NodeKind.file && tree.statuses[node] !== FileStatus.unchanged;
+  return (isDirectory(a) && isChanged(b)) || (isChanged(a) && isDirectory(b));
 }
 
 function checkDirectoriesContainChanges(tree: Tree): void {

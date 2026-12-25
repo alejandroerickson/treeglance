@@ -115,7 +115,9 @@ GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
   `additions == deletions == 0`, `fileCounts ≥ 1`, `bytes` is the sum of the
   files they represent.
 - Rest nodes have `names == ""`. At most one rest node per directory.
-- Every other node has a non-empty name without `/`, unique among its siblings.
+- Every other node has a non-empty name without `/`, unique among its siblings,
+  with one exception: a changed file may have the name of an expanded
+  directory (see *File/directory replacement* below).
 - `bytes` of a file is its blob size in the head commit. It is `0` for deleted
   files, submodules, and changed files missing from a truncated tree.
 - The full path of a node is its ancestors' names joined with `/`, excluding
@@ -135,11 +137,11 @@ So the node count is bounded by `changedFiles + expandedDirectories × 34`.
 
 **Edge cases**
 
-- *File/directory collision*: a path can be a file on one side of the diff
-  and a directory on the other (`lib` deleted, `lib/x.ts` added). The
-  directory wins and the colliding changed file is dropped. An unchanged entry
-  whose name is taken is merged into its parent's rest node, so byte totals
-  stay correct.
+- *File/directory replacement*: a path can be a file on one side of the diff
+  and a directory on the other (`lib` deleted, `lib/x.ts` added, or the
+  reverse). Both hold changes, so both are nodes, with the same parent and
+  name. An unchanged entry whose name is taken is merged into its parent's
+  rest node, so byte totals stay correct.
 - *Sibling order* is unspecified. The server happens to emit depth-first with
   children sorted by name and the rest node last; clients must not rely on it.
 - *Zero-byte leaves*: deleted files and submodules have `bytes == 0`. A client

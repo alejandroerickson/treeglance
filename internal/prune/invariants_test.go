@@ -98,9 +98,11 @@ func checkName(t *testing.T, nodes Nodes, index int) {
 
 func checkSiblings(t *testing.T, nodes Nodes) {
 	t.Helper()
+	// A changed file may share its name with an expanded directory: one replaced the other.
 	type siblingKey struct {
-		parent int32
-		name   string
+		parent      int32
+		name        string
+		isDirectory bool
 	}
 	seen := map[siblingKey]bool{}
 	restCountByParent := map[int32]int{}
@@ -112,7 +114,7 @@ func checkSiblings(t *testing.T, nodes Nodes) {
 			}
 			continue
 		}
-		key := siblingKey{parent: nodes.Parents[index], name: nodes.Names[index]}
+		key := siblingKey{parent: nodes.Parents[index], name: nodes.Names[index], isDirectory: nodes.Kinds[index] == KindDirectory}
 		if seen[key] {
 			t.Fatalf("directory %d has two children named %q", key.parent, key.name)
 		}

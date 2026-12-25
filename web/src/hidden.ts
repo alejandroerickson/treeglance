@@ -71,15 +71,34 @@ export function nearestShownAncestor(tree: Tree, hidden: ReadonlySet<number>, no
   assert(false, "ancestors are bounded by the tree depth");
 }
 
-/** Full path to node, for every node that can be hidden. Built once per pull request to read links. */
-export function buildHideableNodeByPath(tree: Tree, paths: readonly string[]): ReadonlyMap<string, number> {
+/**
+ * How a link names each node: by its path. A folder and a changed file can
+ * share one, when one replaced the other; the folder's then ends in "/".
+ */
+export function buildLinkPaths(tree: Tree, paths: readonly string[]): readonly string[] {
   assert(paths.length === tree.nodeCount, "one path per node");
+  const folderByPath = new Map<string, number>();
+  for (let node = 1; node < tree.nodeCount; node++) {
+    if (tree.kinds[node] === NodeKind.directory) folderByPath.set(paths[node] ?? "", node);
+  }
+  const linkPaths = [...paths];
+  for (let node = 1; node < tree.nodeCount; node++) {
+    if (tree.kinds[node] !== NodeKind.file) continue;
+    const folder = folderByPath.get(paths[node] ?? "");
+    if (folder !== undefined) linkPaths[folder] = `${paths[folder] ?? ""}/`;
+  }
+  return linkPaths;
+}
+
+/** Link path to node, for every node that can be hidden. Built once per pull request to read links. */
+export function buildHideableNodeByPath(tree: Tree, linkPaths: readonly string[]): ReadonlyMap<string, number> {
+  assert(linkPaths.length === tree.nodeCount, "one path per node");
   const nodeByPath = new Map<string, number>();
   for (let node = 1; node < tree.nodeCount; node++) {
     if (!isHideableNode(tree, node)) continue;
-    const path = paths[node] ?? "";
+    const path = linkPaths[node] ?? "";
     assert(path !== "", "hideable nodes have a path");
-    assert(!nodeByPath.has(path), "sibling names are unique, so paths are too");
+    assert(!nodeByPath.has(path), "link paths are unique");
     nodeByPath.set(path, node);
   }
   return nodeByPath;

@@ -19,6 +19,7 @@ import { type FileView, withFolderExpanded } from "./file-tree.ts";
 import { createFilterSection, type FilterSectionCallbacks, syncFilterSection } from "./filter-section.ts";
 import {
   buildHideableNodeByPath,
+  buildLinkPaths,
   HIDDEN_NODES_MAX,
   isHideableNode,
   isInsideHiddenSubtree,
@@ -75,6 +76,8 @@ export interface ViewState {
   /** "⌥" or "Alt", as hints name the hide modifier on this platform. */
   readonly altKey: string;
   readonly diffUrls: DiffUrls;
+  /** How the URL names each node; see buildLinkPaths. */
+  readonly linkPaths: readonly string[];
   filters: Filters;
   zoomNode: number;
   fileView: FileView;
@@ -236,10 +239,11 @@ function createState(data: TreemapData, search: string): ViewState {
   const { tree } = data;
   const index = buildTreeIndex(tree);
   const palette = readChartPalette(readCssToken);
+  const linkPaths = buildLinkPaths(tree, index.paths);
   const query = parseViewQuery(search, {
     typeKeys: new Set(index.typeBuckets.map((bucket) => bucket.key)),
     statusMask: presentStatusMask(index),
-    nodeByPath: buildHideableNodeByPath(tree, index.paths),
+    nodeByPath: buildHideableNodeByPath(tree, linkPaths),
   });
   // A link can zoom into a folder it also hides; the view opens on the deepest folder still shown.
   const zoomNode = nearestShownAncestor(tree, query.filters.hiddenNodes, Math.max(0, findDirectoryByPath(tree, index, query.zoomPath)));
@@ -249,6 +253,7 @@ function createState(data: TreemapData, search: string): ViewState {
     index,
     altKey: altKeyLabel(currentPlatform()),
     diffUrls: createDiffUrls(data.kind === "pullRequest" ? data.pullRequest : null, index.paths),
+    linkPaths,
     filters: query.filters,
     zoomNode,
     fileView: query.fileView,
@@ -374,7 +379,7 @@ function runDomUpdates(view: View): void {
   }
   if (state.urlDirty) {
     const zoomPath = state.index.paths[state.zoomNode] ?? "";
-    const query = serializeViewQuery({ filters: state.filters, zoomPath, fileView: state.fileView }, state.index.paths);
+    const query = serializeViewQuery({ filters: state.filters, zoomPath, fileView: state.fileView }, state.linkPaths);
     history.replaceState(history.state, "", `${window.location.pathname}${query}`);
     state.urlDirty = false;
   }

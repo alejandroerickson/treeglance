@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { decodePullRequestData, NodeKind } from "./decode.ts";
 import {
   buildHideableNodeByPath,
+  buildLinkPaths,
   isHideableNode,
   isInsideHiddenSubtree,
   nearestShownAncestor,
@@ -71,7 +72,9 @@ test("hiding and showing return new sets and keep nested entries apart", () => {
 test("the path table names exactly the nodes that can be hidden, on the real fixture", () => {
   const real = decodePullRequestData(loadFixtureJson(REAL_FIXTURE)).tree;
   const index = buildTreeIndex(real);
-  const nodeByPath = buildHideableNodeByPath(real, index.paths);
+  const linkPaths = buildLinkPaths(real, index.paths);
+  assert.deepEqual(linkPaths, index.paths, "with no replaced folder, links name nodes by their plain path");
+  const nodeByPath = buildHideableNodeByPath(real, linkPaths);
   let hideable = 0;
   for (let node = 0; node < real.nodeCount; node++) {
     if (!isHideableNode(real, node)) {
