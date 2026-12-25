@@ -45,7 +45,7 @@ const SIZE_MODE_OPTIONS: readonly SegmentedOption<SizeMode>[] = [
   {
     value: SizeMode.churn,
     label: "Churn",
-    description: "Tile size = lines added + removed. Shows where the PR does the most work. Unchanged files are left out.",
+    description: "Tile size = lines added + removed. Shows where most of the work went. Unchanged files are left out.",
   },
   {
     value: SizeMode.context,

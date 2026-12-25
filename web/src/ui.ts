@@ -136,7 +136,7 @@ export function createLegend(): HTMLElement {
     legend,
     ramp,
     swatch("legend-swatch-renamed", "renamed", "A file moved or renamed with no lines changed.", ""),
-    swatch("legend-swatch-file", "unchanged", "A file this PR does not touch.", CONTEXT_ONLY),
+    swatch("legend-swatch-file", "unchanged", "A file with no changes.", CONTEXT_ONLY),
     swatch("legend-swatch-folder", "folder", "An unchanged folder, drawn as one tile.", CONTEXT_ONLY),
     swatch("legend-swatch-rest", "more files", "The rest of a folder's unchanged files, too small to draw one by one.", CONTEXT_ONLY),
   );
