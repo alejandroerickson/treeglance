@@ -60,6 +60,16 @@ test("round-trips every non-default value", () => {
   assert.equal(parsed.fileView, FileView.list);
 });
 
+test("a type with a comma or a percent sign in it round-trips, and links without one read as before", () => {
+  const vocabulary: FilterVocabulary = { ...KNOWN, typeKeys: new Set(["a", "b", "a,b", "50%", "%2c", "%2C", "%25", "md"]) };
+  for (const types of [["a,b"], ["a", "b"], ["a,b", "md"], ["50%"], ["%2c"], ["%2C"], ["%25", "a,b"]]) {
+    const filters = { ...DEFAULT_FILTERS, hiddenTypes: new Set(types) };
+    const text = serialize({ filters, zoomPath: "", fileView: DEFAULT_FILE_VIEW });
+    assert.deepEqual([...parseViewQuery(text, vocabulary).filters.hiddenTypes].sort(), [...types].sort(), text);
+  }
+  assert.deepEqual([...parseViewQuery("?hideType=a,md", vocabulary).filters.hiddenTypes], ["a", "md"]);
+});
+
 test("ignores unknown and invalid values", () => {
   const parsed = parseViewQuery("?size=huge&hide=added,bogus&hideType=rs,ts&unchanged=maybe&zoom=/a/b/&files=grid&extra=1", KNOWN);
   assert.equal(parsed.filters.sizeMode, DEFAULT_FILTERS.sizeMode);

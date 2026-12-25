@@ -106,9 +106,19 @@ function parseHiddenStatuses(value: string | null): number {
 function parseHiddenTypes(value: string | null, knownTypeKeys: ReadonlySet<string>): ReadonlySet<string> {
   const hidden = new Set<string>();
   for (const item of splitList(value)) {
-    if (knownTypeKeys.has(item)) hidden.add(item);
+    const key = unescapeListItem(item);
+    if (knownTypeKeys.has(key)) hidden.add(key);
   }
   return hidden;
+}
+
+/** An extension can hold a comma ("notes.a,b"), which would split it in two. "%" is escaped too, so that unescaping is exact. */
+function escapeListItem(item: string): string {
+  return item.replace(/%/g, "%25").replace(/,/g, "%2C");
+}
+
+function unescapeListItem(item: string): string {
+  return item.replace(/%2C/g, LIST_SEPARATOR).replace(/%25/g, "%");
 }
 
 /**
@@ -165,7 +175,7 @@ export function serializeViewQuery(query: ViewQuery, linkPaths: readonly string[
     parameters.set(PARAMETER.hiddenStatuses, hiddenStatusNames.map(([, name]) => name).join(LIST_SEPARATOR));
   }
   if (filters.hiddenTypes.size > 0) {
-    parameters.set(PARAMETER.hiddenTypes, [...filters.hiddenTypes].sort().join(LIST_SEPARATOR));
+    parameters.set(PARAMETER.hiddenTypes, [...filters.hiddenTypes].sort().map(escapeListItem).join(LIST_SEPARATOR));
   }
   if (!filters.showUnchanged) parameters.set(PARAMETER.unchanged, "0");
   if (!filters.showGenerated) parameters.set(PARAMETER.generated, "0");
