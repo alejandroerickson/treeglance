@@ -41,6 +41,40 @@ func newFakeBranch(t *testing.T) *fakeBranch {
 	}}
 }
 
+type fakePullRequest struct{ fake *fakeGitHub }
+
+func (source fakePullRequest) Load(ctx context.Context) (pullrequest.PullRequest, pullrequest.Tree, error) {
+	return source.fake.pull, source.fake.tree, source.fake.pullRequestError
+}
+
+func TestLocalServesPullRequest(t *testing.T) {
+	fake := newFakeGitHub(t)
+	server, err := NewLocal(LocalConfig{
+		PullRequest: fakePullRequest{fake}, Assets: testAssets(), AllowedHosts: []string{"localhost"},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	check(t, err)
+	response := serve(server, http.MethodGet, "http://localhost:3753/api/local", nil)
+	var body struct {
+		PullRequest struct {
+			Title        string `json:"title"`
+			ChangedFiles int64  `json:"changedFiles"`
+		} `json:"pullRequest"`
+	}
+	check(t, json.Unmarshal(response.Body.Bytes(), &body))
+	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" ||
+		body.PullRequest.Title != "Blobs page" || body.PullRequest.ChangedFiles != 1 {
+		t.Fatalf("status %d, body %+v", response.Code, body)
+	}
+	if response := serve(server, http.MethodGet, "http://attacker.example/api/local", nil); response.Code != http.StatusForbidden {
+		t.Fatalf("other host: status %d", response.Code)
+	}
+	fake.pullRequestError = errors.New("git could not fetch")
+	if response := serve(server, http.MethodGet, "http://localhost/api/local", nil); !strings.Contains(response.Body.String(), "could not fetch") {
+		t.Fatalf("failure: %s", response.Body.String())
+	}
+}
+
 func newTestLocalServer(t *testing.T, branch LocalBranch) *LocalServer {
 	t.Helper()
 	server, err := NewLocal(LocalConfig{

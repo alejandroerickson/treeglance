@@ -14,6 +14,7 @@ import (
 	"wtreef/internal/contain"
 	"wtreef/internal/localgit"
 	"wtreef/internal/prune"
+	"wtreef/internal/pullrequest"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 	// localBuildTimeout bounds one read of the checkout; git on a large
 	// repository takes seconds, not minutes.
 	localBuildTimeout = 60 * time.Second
-	localFlightKey    = "branch"
+	localFlightKey    = "treemap"
 )
 
 // LocalBranch is the subset of localgit.Repository the local server needs.
@@ -29,8 +30,15 @@ type LocalBranch interface {
 	Snapshot(ctx context.Context) (localgit.Snapshot, error)
 }
 
+// LocalPullRequest is a pull request read with git, so it is never truncated.
+type LocalPullRequest interface {
+	Load(ctx context.Context) (pullrequest.PullRequest, pullrequest.Tree, error)
+}
+
+// LocalConfig takes either a Branch or a PullRequest to show.
 type LocalConfig struct {
 	Branch       LocalBranch
+	PullRequest  LocalPullRequest
 	Assets       fs.FS
 	ReloadAssets bool
 	// AllowedHosts are the host names (no port) the server answers to.
@@ -39,10 +47,11 @@ type LocalConfig struct {
 	Logger       *slog.Logger
 }
 
-// LocalServer serves one checkout's current branch to a browser on the
-// same machine. There is no cache: every page load reads the working tree.
+// LocalServer serves one checkout's current branch, or one pull request, to
+// a browser on the same machine. There is no cache: every page load reads the
+// working tree, or asks GitHub where the pull request is now.
 type LocalServer struct {
-	branch       LocalBranch
+	build        func(ctx context.Context) ([]byte, error)
 	assets       *assetServer
 	flight       *cache.Group[[]byte]
 	allowedHosts []string
@@ -50,19 +59,24 @@ type LocalServer struct {
 }
 
 func NewLocal(config LocalConfig) (*LocalServer, error) {
-	assert(config.Branch != nil, "branch is required")
+	assert((config.Branch != nil) != (config.PullRequest != nil), "either a branch or a pull request is required")
 	assert(config.Logger != nil, "logger is required")
 	assets, err := newAssetServer(config.Assets, config.ReloadAssets, ModeLocal, config.Logger)
 	if err != nil {
 		return nil, err
 	}
-	return &LocalServer{
-		branch:       config.Branch,
+	server := &LocalServer{
 		assets:       assets,
 		flight:       cache.NewGroup[[]byte](config.Logger),
 		allowedHosts: config.AllowedHosts,
 		logger:       config.Logger,
-	}, nil
+	}
+	if config.PullRequest != nil {
+		server.build = func(ctx context.Context) ([]byte, error) { return server.buildPullRequest(ctx, config.PullRequest) }
+	} else {
+		server.build = func(ctx context.Context) ([]byte, error) { return server.buildBranch(ctx, config.Branch) }
+	}
+	return server, nil
 }
 
 func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
@@ -84,7 +98,7 @@ func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.R
 	}
 	switch {
 	case path == localAPIPath:
-		server.serveBranch(writer, request)
+		server.serveTreemap(writer, request)
 	case path == "/":
 		server.assets.servePage(writer)
 	case path == healthPath:
@@ -112,13 +126,13 @@ func (server *LocalServer) isAllowedHost(hostHeader string) bool {
 	return false
 }
 
-// serveBranch coalesces concurrent loads, e.g. several open tabs reloading
-// at once, into one read of the checkout.
-func (server *LocalServer) serveBranch(writer http.ResponseWriter, request *http.Request) {
+// serveTreemap coalesces concurrent loads, e.g. several open tabs reloading
+// at once, into one read.
+func (server *LocalServer) serveTreemap(writer http.ResponseWriter, request *http.Request) {
 	body, err := server.flight.Do(request.Context(), localFlightKey, func() ([]byte, error) {
 		workContext, cancel := context.WithTimeout(context.Background(), localBuildTimeout)
 		defer cancel()
-		return server.buildBranch(workContext)
+		return server.build(workContext)
 	})
 	if errors.Is(err, contain.ErrPanicked) {
 		writeAPIError(writer, http.StatusInternalServerError, "internal_error", err.Error())
@@ -126,7 +140,7 @@ func (server *LocalServer) serveBranch(writer http.ResponseWriter, request *http
 	}
 	if err != nil {
 		if request.Context().Err() == nil {
-			server.logger.Warn("reading the branch failed", "error", err)
+			server.logger.Warn("reading the changes failed", "error", err)
 		}
 		writeAPIError(writer, http.StatusInternalServerError, "local_error", err.Error())
 		return
@@ -136,9 +150,18 @@ func (server *LocalServer) serveBranch(writer http.ResponseWriter, request *http
 	writeBody(writer, http.StatusOK, body)
 }
 
-func (server *LocalServer) buildBranch(ctx context.Context) ([]byte, error) {
+func (server *LocalServer) buildPullRequest(ctx context.Context, source LocalPullRequest) ([]byte, error) {
+	pull, tree, err := source.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	assert(!tree.Truncated() && !pull.FilesTruncated(), "git lists everything")
+	return prune.Marshal(prune.NewResponse(pull, tree, time.Now())), nil
+}
+
+func (server *LocalServer) buildBranch(ctx context.Context, branch LocalBranch) ([]byte, error) {
 	started := time.Now()
-	snapshot, err := server.branch.Snapshot(ctx)
+	snapshot, err := branch.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}

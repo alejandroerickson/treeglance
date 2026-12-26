@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeApiError, decodeBranchData, decodeLoadProgress, decodePullRequestData, FileStatus, NodeKind, parseRetryAfter } from "./decode.ts";
+import { decodeApiError, decodeBranchData, decodeLoadProgress, decodeLocalData, decodePullRequestData, FileStatus, NodeKind, parseRetryAfter } from "./decode.ts";
 import { buildHideableNodeByPath, buildLinkPaths } from "./hidden.ts";
 import { buildTreeIndex } from "./model.ts";
 import { loadFixtureJson, REAL_FIXTURE, TINY_FIXTURE } from "./test-support.ts";
@@ -68,6 +68,11 @@ test("decodes a local branch", () => {
   assert.equal(data.branch.headRef, "local-mode");
   assert.equal(data.branch.uncommitted, true);
   assert.equal(data.tree.nodeCount, 15);
+});
+
+test("the local server shows a branch or a pull request", () => {
+  assert.equal(decodeLocalData(tinyBranchJson()).kind, "branch");
+  assert.equal(decodeLocalData(loadFixtureJson(TINY_FIXTURE)).kind, "pullRequest");
 });
 
 test("a local branch must be whole and name its base", () => {

@@ -352,7 +352,7 @@ func (client *Client) fetchRepositoryPage(
 	}
 	// Checked before errors are classified or logged, so nothing about a
 	// private repository leaves this function and its 404 matches a missing one.
-	if repository != nil && repository.IsPrivate != nil && *repository.IsPrivate {
+	if !client.allowPrivate && repository != nil && repository.IsPrivate != nil && *repository.IsPrivate {
 		return nil, ErrNotFound
 	}
 	if err := classifyGraphQLErrors(decoded.Errors, header, time.Now()); err != nil {

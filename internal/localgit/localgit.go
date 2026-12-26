@@ -218,32 +218,13 @@ func (repository *Repository) revParse(ctx context.Context, revision string) (st
 // diff, as deleted, and untracked; it stays deleted, which is what the
 // branch does to it.
 func (repository *Repository) changedFiles(ctx context.Context, mergeBase string, untracked []string) ([]pullrequest.ChangedFile, error) {
-	statusOutput, err := repository.git(ctx, "diff", "--no-color", "--no-ext-diff", "-M", "--name-status", "-z", mergeBase, "--")
+	files, err := diffFiles(ctx, repository.git, mergeBase)
 	if err != nil {
 		return nil, err
 	}
-	statuses, err := parseNameStatus(statusOutput)
-	if err != nil {
-		return nil, err
-	}
-	numstatOutput, err := repository.git(ctx, "diff", "--no-color", "--no-ext-diff", "-M", "--numstat", "-z", mergeBase, "--")
-	if err != nil {
-		return nil, err
-	}
-	lineCounts, err := parseNumstat(numstatOutput)
-	if err != nil {
-		return nil, err
-	}
-	files := make([]pullrequest.ChangedFile, 0, len(statuses)+len(untracked))
-	inDiff := make(map[string]struct{}, len(statuses))
-	for _, entry := range statuses {
-		inDiff[entry.path] = struct{}{}
-		counts := lineCounts[entry.path]
-		file, err := pullrequest.NewChangedFile(entry.path, entry.status, counts.additions, counts.deletions)
-		if err != nil {
-			return nil, fmt.Errorf("changed file %q: %w", entry.path, err)
-		}
-		files = append(files, file)
+	inDiff := make(map[string]struct{}, len(files))
+	for _, file := range files {
+		inDiff[file.Path()] = struct{}{}
 	}
 	for _, path := range untracked {
 		if _, listed := inDiff[path]; listed {
@@ -253,6 +234,43 @@ func (repository *Repository) changedFiles(ctx context.Context, mergeBase string
 		file, err := pullrequest.NewChangedFile(path, pullrequest.StatusAdded, additions, 0)
 		if err != nil {
 			return nil, fmt.Errorf("untracked file %q: %w", path, err)
+		}
+		files = append(files, file)
+	}
+	return files, nil
+}
+
+// diffFiles lists what `git diff` with the given options and revisions
+// changes, with renames detected.
+func diffFiles(
+	ctx context.Context, git func(ctx context.Context, arguments ...string) ([]byte, error), optionsAndRevisions ...string,
+) ([]pullrequest.ChangedFile, error) {
+	diff := func(format string) ([]byte, error) {
+		arguments := append([]string{"diff", "--no-color", "--no-ext-diff", "-M", format, "-z"}, optionsAndRevisions...)
+		return git(ctx, append(arguments, "--")...)
+	}
+	statusOutput, err := diff("--name-status")
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := parseNameStatus(statusOutput)
+	if err != nil {
+		return nil, err
+	}
+	numstatOutput, err := diff("--numstat")
+	if err != nil {
+		return nil, err
+	}
+	lineCounts, err := parseNumstat(numstatOutput)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]pullrequest.ChangedFile, 0, len(statuses))
+	for _, entry := range statuses {
+		counts := lineCounts[entry.path]
+		file, err := pullrequest.NewChangedFile(entry.path, entry.status, counts.additions, counts.deletions)
+		if err != nil {
+			return nil, fmt.Errorf("changed file %q: %w", entry.path, err)
 		}
 		files = append(files, file)
 	}
@@ -351,11 +369,25 @@ func (repository *Repository) git(ctx context.Context, arguments ...string) ([]b
 // runGit pins the settings that change porcelain output so a user's config
 // cannot reshape what is parsed here.
 func runGit(ctx context.Context, directory string, arguments ...string) ([]byte, error) {
+	return runGitWith(ctx, directory, gitOptions{}, arguments...)
+}
+
+type gitOptions struct {
+	// environment is added to this process's own.
+	environment []string
+	// progress, unless nil, also gets what git prints on stderr as it comes.
+	progress io.Writer
+}
+
+func runGitWith(ctx context.Context, directory string, options gitOptions, arguments ...string) ([]byte, error) {
 	fullArguments := append([]string{"-C", directory, "-c", "core.quotePath=false", "-c", "color.ui=never"}, arguments...)
 	command := exec.CommandContext(ctx, "git", fullArguments...)
-	command.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	command.Env = append(append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C"), options.environment...)
 	stderr := bytes.Buffer{}
 	command.Stderr = &stderr
+	if options.progress != nil {
+		command.Stderr = io.MultiWriter(&stderr, options.progress)
+	}
 	output, err := command.Output()
 	if err != nil {
 		message := strings.TrimSpace(stderr.String())

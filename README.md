@@ -29,7 +29,7 @@ Click a folder to zoom in, `Esc` to zoom out. `/` filters paths by regex.
 ## Flags
 
 ```
-npx wtreef@latest [flags] [directory]
+npx wtreef@latest [flags] [directory or pull request]
 
 -base REF      compare against REF (default: origin/HEAD, then origin/main,
                origin/master, main, master)
@@ -44,6 +44,21 @@ Needs `git` and Node 18+. The binary itself is native: Linux, macOS and
 Windows, x64 and arm64.
 
 ## Pull requests
+
+Give it a pull request instead of a directory, by URL or as `owner/repo#123`:
+
+```sh
+npx wtreef@latest https://github.com/owner/repo/pull/123
+```
+
+Private repositories work too, with your `gh auth login` or `GITHUB_TOKEN`.
+Nothing is checked out: git fetches the pull request's head and the commit it
+branched from into your user cache folder, under `wtreef/pull-requests`, which
+is safe to delete. Every changed file is shown, however many there are:
+GitHub's API stops at 3,000. The terminal says whether the totals match
+GitHub's. Reload the page to see new pushes.
+
+### As a website
 
 The same binary can serve GitHub pull requests as a website. Host it
 yourself:

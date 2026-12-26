@@ -160,6 +160,12 @@ export function decodePullRequestData(json: unknown): PullRequestData {
   };
 }
 
+/** The local server shows a branch, or a pull request that it read with git. */
+export function decodeLocalData(json: unknown): TreemapData {
+  const object = expectObject(json, "response");
+  return "pullRequest" in object ? decodePullRequestData(object) : decodeBranchData(object);
+}
+
 export function decodeBranchData(json: unknown): BranchData {
   const object = expectObject(json, "response");
   assert(object["version"] === WIRE_FORMAT_VERSION, `response.version must be ${WIRE_FORMAT_VERSION}`);

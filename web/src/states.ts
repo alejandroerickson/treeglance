@@ -64,9 +64,9 @@ export function renderLoading(root: HTMLElement, reference: PullRequestReference
   };
 }
 
-export function renderBranchLoading(root: HTMLElement): void {
+export function renderLocalLoading(root: HTMLElement): void {
   document.title = "wtreef";
-  const page = statePage("Reading your branch…", loadingBar());
+  const page = statePage("Reading the changes…", loadingBar());
   page.setAttribute("aria-busy", "true");
   root.replaceChildren(page);
 }
@@ -148,8 +148,8 @@ function describeApiError(error: ApiError, label: string): ErrorCopy {
         retryAfterSeconds: null,
       };
     case "local_error":
-      // Only the local server sends this, and its message is git's own, for the person who ran it.
-      return { title: "Couldn't read the repository", detail: error.message, retryable: true, retryAfterSeconds: null };
+      // Only the local server sends this, and its message is git's or GitHub's own, for the person who ran it.
+      return { title: "Couldn't read the changes", detail: error.message, retryable: true, retryAfterSeconds: null };
     case "internal_error":
       return {
         title: "wtreef hit a bug",
@@ -162,12 +162,12 @@ function describeApiError(error: ApiError, label: string): ErrorCopy {
   }
 }
 
-/** The local server has no pull request to link to; the terminal running it is the place to look. */
-export function renderBranchFailure(root: HTMLElement, result: FetchFailure, onRetry: () => void): void {
+/** The terminal running the local server is the place to look. */
+export function renderLocalFailure(root: HTMLElement, result: FetchFailure, onRetry: () => void): void {
   const copy: ErrorCopy =
     result.kind === "unreachable"
       ? { title: "Couldn't reach wtreef", detail: "Is wtreef still running in your terminal? Start it again, then try again.", retryable: true, retryAfterSeconds: null }
-      : describeFailure(result, "the branch");
+      : describeFailure(result, "the changes");
   document.title = `${copy.title} · wtreef`;
   const detail = element("p", "state-detail", copy.detail);
   const page = statePage(copy.title, detail, actions(createRetryButton(copy.retryAfterSeconds, onRetry)));

@@ -1,15 +1,15 @@
 // Entry point: the server says which app this is. The website routes on the
 // path to the landing page or a pull request; the local server only ever
-// serves its one branch, at "/". The same script is also the worker that
+// serves its one branch or pull request, at "/". The same script is also the worker that
 // tries out path patterns (see pattern-check.ts), so there is one file to
 // build, version and cache.
 
-import { fetchBranchData, fetchPullRequestData, watchPullRequestProgress } from "./api.ts";
+import { fetchLocalData, fetchPullRequestData, watchPullRequestProgress } from "./api.ts";
 import { assert } from "./assert.ts";
 import { mountLanding } from "./landing.ts";
 import { parseRoute, type PullRequestReference } from "./route.ts";
 import { servePatternChecks } from "./pattern-check.ts";
-import { renderBranchFailure, renderBranchLoading, renderFailure, renderLoading, renderNotFoundPage } from "./states.ts";
+import { renderLocalFailure, renderLocalLoading, renderFailure, renderLoading, renderNotFoundPage } from "./states.ts";
 import { mountTreemapView } from "./view.ts";
 
 type Mode = "web" | "local";
@@ -31,7 +31,7 @@ function main(): void {
   const root = document.getElementById("app");
   assert(root !== null, "index.html must contain #app");
   if (readMode() === "local") {
-    void showBranch(root);
+    void showLocal(root);
     return;
   }
   const route = parseRoute(window.location.pathname);
@@ -56,13 +56,13 @@ async function showPullRequest(root: HTMLElement, reference: PullRequestReferenc
   }
 }
 
-async function showBranch(root: HTMLElement): Promise<void> {
-  renderBranchLoading(root);
-  const result = await fetchBranchData();
+async function showLocal(root: HTMLElement): Promise<void> {
+  renderLocalLoading(root);
+  const result = await fetchLocalData();
   if (result.kind === "loaded") {
     await mountTreemapView(root, result.data, window.location.search, startPatternWorker);
   } else {
-    renderBranchFailure(root, result, () => void showBranch(root));
+    renderLocalFailure(root, result, () => void showLocal(root));
   }
 }
 

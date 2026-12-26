@@ -10,7 +10,7 @@ One binary serves the page in two modes. `index.html` carries
 `{{MODE}}` with `web` or `local`, and the client picks its app from it.
 
 - **web** (`wtreef serve`): the routes below, pull requests from GitHub.
-- **local** (`wtreef [directory]`): see [Local mode](#local-mode).
+- **local** (`wtreef [directory or pull request]`): see [Local mode](#local-mode).
 
 ## Routes (web)
 
@@ -159,7 +159,7 @@ All errors are JSON: `{ "error": "<code>", "message": "<human readable>" }`.
 | 429    | `too_many_requests`   | per-client rate limit hit; `Retry-After` header is set       |
 | 502    | `upstream_error`      | GitHub failed or returned something unexpected               |
 | 503    | `github_rate_limited` | the server's GitHub token is out of budget; `Retry-After` set |
-| 500    | `local_error`         | local mode only: git failed; `message` is git's error, for the person who ran wtreef |
+| 500    | `local_error`         | local mode only: git or GitHub failed; `message` is the error, for the person who ran wtreef |
 | 500    | `internal_error`      | a bug in wtreef: building the response panicked. The server logs the stack and keeps running |
 
 ## `GET /api/progress/{owner}/{repo}/{number}`
@@ -194,7 +194,7 @@ progress never shows more than `pullRequest`. A path that does not parse is
 
 | Route            | Response                                    |
 |------------------|---------------------------------------------|
-| `GET /`          | `index.html` (treemap of the branch)        |
+| `GET /`          | `index.html` (treemap of the branch or pull request) |
 | `GET /assets/…`  | as in web mode                              |
 | `GET /api/local` | JSON, see below; `Cache-Control: no-store`  |
 | `GET /healthz`   | `200 ok`                                    |
@@ -234,3 +234,10 @@ and unstaged alike) plus untracked, non-ignored files as added. A file that
 `git rm --cached` left on disk counts as deleted, not as both. The tree is
 the index plus those untracked files, with `bytes` taken from the files on
 disk now; files deleted from disk are absent, and submodules weigh `0`.
+
+Started for a pull request, the body is that of
+[`GET /api/pr/…`](#get-apiprownerreponumber) instead, private repositories
+included. The client tells them apart by the `pullRequest` key. Every request
+asks GitHub for the pull request's current head and merge base, fetches them
+with git if they are new, and lists the files with `git diff -M`, so
+`truncated` is always false and the counts are git's, not GitHub's.

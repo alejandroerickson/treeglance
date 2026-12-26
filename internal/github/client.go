@@ -55,7 +55,10 @@ type Config struct {
 	RESTBaseURL    string
 	ConcurrencyMax int
 	RequestTimeout time.Duration
-	Logger         *slog.Logger
+	// AllowPrivate reads private repositories too. Only for a client that
+	// answers to the token's owner alone: the website must never set it.
+	AllowPrivate bool
+	Logger       *slog.Logger
 }
 
 type Client struct {
@@ -65,8 +68,9 @@ type Client struct {
 	restBaseURL string
 	// semaphore caps concurrent outbound requests so a burst of visitors
 	// cannot spend the token's budget or open unbounded connections.
-	semaphore chan struct{}
-	logger    *slog.Logger
+	semaphore    chan struct{}
+	allowPrivate bool
+	logger       *slog.Logger
 }
 
 func NewClient(config Config) *Client {
@@ -103,11 +107,12 @@ func NewClient(config Config) *Client {
 			// Redirects would mean a renamed resource; treat them as unexpected.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		token:       config.Token,
-		graphqlURL:  config.GraphQLURL,
-		restBaseURL: strings.TrimSuffix(config.RESTBaseURL, "/"),
-		semaphore:   make(chan struct{}, config.ConcurrencyMax),
-		logger:      config.Logger,
+		token:        config.Token,
+		graphqlURL:   config.GraphQLURL,
+		restBaseURL:  strings.TrimSuffix(config.RESTBaseURL, "/"),
+		semaphore:    make(chan struct{}, config.ConcurrencyMax),
+		allowPrivate: config.AllowPrivate,
+		logger:       config.Logger,
 	}
 }
 

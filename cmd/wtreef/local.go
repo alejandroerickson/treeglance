@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"wtreef/internal/localgit"
+	"wtreef/internal/pullrequest"
 	"wtreef/internal/server"
 )
 
@@ -36,14 +37,17 @@ type localOptions struct {
 	// an error instead of a reason to pick another.
 	listenExplicit bool
 	directory      string
-	base           string
-	open           bool
-	webDirectory   string
+	// pullRequest is shown instead of directory when it is set.
+	pullRequest  *pullrequest.ID
+	base         string
+	open         bool
+	webDirectory string
 	// version asks for the build's version instead of a page.
 	version bool
 }
 
-// runLocal shows the current branch of the checkout in a browser.
+// runLocal shows the current branch of the checkout, or a pull request, in a
+// browser.
 func runLocal(arguments []string) int {
 	parsed, err := parseLocalOptions(arguments, os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
@@ -58,16 +62,13 @@ func runLocal(arguments []string) int {
 		return 0
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	startupContext, cancel := context.WithTimeout(context.Background(), startupTimeout)
-	defer cancel()
-	repository, err := localgit.Open(startupContext, parsed.directory, parsed.base)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
-		return 1
+	config := server.LocalConfig{ReloadAssets: parsed.webDirectory != "", Logger: logger}
+	description := ""
+	if parsed.pullRequest != nil {
+		description, err = openPullRequest(&config, *parsed.pullRequest)
+	} else {
+		description, err = openBranch(&config, parsed)
 	}
-	// Read once up front so a missing base branch is reported here, in the
-	// terminal, rather than on a page.
-	snapshot, err := repository.Snapshot(startupContext)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 1
@@ -82,19 +83,15 @@ func runLocal(arguments []string) int {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 1
 	}
-	handler, err := server.NewLocal(server.LocalConfig{
-		Branch:       repository,
-		Assets:       assets,
-		ReloadAssets: parsed.webDirectory != "",
-		AllowedHosts: allowedHosts(listener.Addr()),
-		Logger:       logger,
-	})
+	config.Assets = assets
+	config.AllowedHosts = allowedHosts(listener.Addr())
+	handler, err := server.NewLocal(config)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 1
 	}
 	url := pageURL(listener.Addr())
-	fmt.Fprintf(os.Stdout, "wtreef: %s, %s\n  %s\n", describeBranch(snapshot), plural(len(snapshot.Files), "file", "files"), url)
+	fmt.Fprintf(os.Stdout, "wtreef: %s\n  %s\n", description, url)
 	if warning := exposureWarning(listener.Addr()); warning != "" {
 		fmt.Fprintln(os.Stderr, "wtreef:", warning)
 	}
@@ -105,11 +102,28 @@ func runLocal(arguments []string) int {
 	return serveUntilSignal(listener, handler, localConnectionsMax, 0, logger)
 }
 
+// openBranch reads the branch once up front, so a missing base branch is
+// reported in the terminal rather than on a page.
+func openBranch(config *server.LocalConfig, parsed localOptions) (string, error) {
+	startupContext, cancel := context.WithTimeout(context.Background(), startupTimeout)
+	defer cancel()
+	repository, err := localgit.Open(startupContext, parsed.directory, parsed.base)
+	if err != nil {
+		return "", err
+	}
+	snapshot, err := repository.Snapshot(startupContext)
+	if err != nil {
+		return "", err
+	}
+	config.Branch = repository
+	return describeBranch(snapshot) + ", " + plural(len(snapshot.Files), "file", "files"), nil
+}
+
 func parseLocalOptions(arguments []string, output io.Writer) (localOptions, error) {
 	flags := flag.NewFlagSet("wtreef", flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
-		fmt.Fprint(output, usage, "\nFlags of 'wtreef [flags] [directory]':\n")
+		fmt.Fprint(output, usage, "\nFlags of 'wtreef [flags] [directory or pull request]':\n")
 		flags.PrintDefaults()
 	}
 	parsed := localOptions{}
@@ -130,9 +144,20 @@ func parseLocalOptions(arguments []string, output io.Writer) (localOptions, erro
 	case 0:
 		parsed.directory = "."
 	case 1:
-		parsed.directory = flags.Arg(0)
+		id, isPullRequest, err := parsePullRequestArgument(flags.Arg(0))
+		if err != nil {
+			return localOptions{}, err
+		}
+		if isPullRequest {
+			parsed.pullRequest = &id
+		} else {
+			parsed.directory = flags.Arg(0)
+		}
 	default:
-		return localOptions{}, fmt.Errorf("expected at most one directory, got %v", flags.Args())
+		return localOptions{}, fmt.Errorf("expected at most one directory or pull request, got %v", flags.Args())
+	}
+	if parsed.pullRequest != nil && parsed.base != "" {
+		return localOptions{}, errors.New("-base is for a directory: a pull request has its own base")
 	}
 	if parsed.listenAddress == "" {
 		return localOptions{}, errors.New("-listen must not be empty")
@@ -173,7 +198,7 @@ func exposureWarning(address net.Addr) string {
 		return ""
 	}
 	return "warning: listening on " + address.String() + ", so anyone who can reach this machine on the network " +
-		"can see this checkout's branch, file names and sizes. Leave out -listen to keep it to yourself."
+		"can see the branch or pull request, its file names and sizes. Leave out -listen to keep it to yourself."
 }
 
 func pageURL(address net.Addr) string {

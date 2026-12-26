@@ -1,12 +1,13 @@
-// The network calls: a pull request on the website, the branch locally.
+// The network calls: a pull request on the website, the branch or
+// pull request that wtreef was started for locally.
 // Every outcome becomes a tagged result, so the view can render a specific
 // state for each and never sees a raw exception.
 
 import {
   type ApiError,
   decodeApiError,
-  decodeBranchData,
   decodeLoadProgress,
+  decodeLocalData,
   decodePullRequestData,
   type LoadProgress,
   type TreemapData,
@@ -70,9 +71,9 @@ async function fetchProgress(path: string): Promise<LoadProgress | null> {
   }
 }
 
-/** The working tree changes under the page, so the answer is never cached. */
-export function fetchBranchData(): Promise<FetchResult> {
-  return fetchTreemapData("/api/local", "no-store", decodeBranchData);
+/** The changes move on under the page, so the answer is never cached. */
+export function fetchLocalData(): Promise<FetchResult> {
+  return fetchTreemapData("/api/local", "no-store", decodeLocalData);
 }
 
 async function fetchTreemapData(path: string, cache: RequestCache, decode: (json: unknown) => TreemapData): Promise<FetchResult> {

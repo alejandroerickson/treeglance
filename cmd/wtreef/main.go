@@ -1,5 +1,6 @@
 // Command wtreef draws a treemap of a repository with the changes lit up.
-// With no subcommand it shows the current branch of a local checkout;
+// With no subcommand it shows the current branch of a local checkout, or one
+// pull request, private ones included, fetched with git;
 // `wtreef serve` runs the website, which shows GitHub pull requests.
 package main
 
@@ -23,8 +24,9 @@ import (
 const serveDrainTimeout = 20 * time.Second
 
 const usage = `Usage:
-  wtreef [flags] [directory]   show the checkout's current branch against its base (default: .)
-  wtreef serve [flags]         run the website, which shows GitHub pull requests
+  wtreef [flags] [directory]      show the checkout's current branch against its base (default: .)
+  wtreef [flags] <pull request>   show a GitHub pull request, given as its URL or as owner/repo#123
+  wtreef serve [flags]            run the website, which shows GitHub pull requests
 
 Run 'wtreef -h' or 'wtreef serve -h' for the flags of each.
 `
