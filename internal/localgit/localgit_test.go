@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"wtreef/internal/pullrequest"
 )
@@ -62,6 +63,14 @@ func TestSnapshotComparesWorkingTreeWithMergeBase(t *testing.T) {
 	}
 	if got := describeFiles(snapshot.Files); !slices.Equal(got, want) {
 		t.Fatalf("files =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, file := range snapshot.Files {
+		if want := map[string]int64{"src/keep.ts": 4, "src/new-name.ts": 20}[file.Path()]; file.Lines() != want {
+			t.Errorf("%s has %d lines, want %d", file.Path(), file.Lines(), want)
+		}
+	}
+	if head, used := repository.Head(context.Background()); head != "feature" || time.Since(used) > time.Hour {
+		t.Fatalf("head %q, last used %v", head, used)
 	}
 	if snapshot.Additions != 8 || snapshot.Deletions != 3 {
 		t.Fatalf("totals = +%d -%d", snapshot.Additions, snapshot.Deletions)

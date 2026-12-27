@@ -1,155 +1,394 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"wtreef/internal/desktop"
 	"wtreef/internal/localgit"
 	"wtreef/internal/pullrequest"
+	"wtreef/internal/recent"
 )
 
-type fakeBranch struct {
+// fakeFolder stands in for a checkout.
+type fakeFolder struct {
 	snapshot localgit.Snapshot
 	err      error
-	// panics, when set, is a bug in reading the branch.
+	// panics, when set, is a bug in reading the folder.
 	panics string
 }
 
-func (fake *fakeBranch) Snapshot(ctx context.Context) (localgit.Snapshot, error) {
+func (fake *fakeFolder) Root() string { return fake.snapshot.Root }
+
+func (fake *fakeFolder) Head(context.Context) (string, time.Time) {
+	return fake.snapshot.HeadRef, time.Unix(1_000_000, 0)
+}
+
+func (fake *fakeFolder) Snapshot(context.Context) (localgit.Snapshot, error) {
 	if fake.panics != "" {
 		panic(fake.panics)
 	}
 	return fake.snapshot, fake.err
 }
 
-func newFakeBranch(t *testing.T) *fakeBranch {
+type fakePullRequests struct {
+	fake *fakeGitHub
+	// release, unless nil, holds Load back until it is closed.
+	release   chan struct{}
+	forgotten chan string
+}
+
+func (source *fakePullRequests) Load(ctx context.Context, _ pullrequest.ID, progress *LoadProgress) (pullrequest.PullRequest, pullrequest.Tree, error) {
+	progress.Fetching(source.fake.pull.ChangedFiles)
+	progress.Received(10, 20)
+	if source.release != nil {
+		select {
+		case <-source.release:
+		case <-ctx.Done():
+			return pullrequest.PullRequest{}, pullrequest.Tree{}, ctx.Err()
+		}
+	}
+	return source.fake.pull, source.fake.tree, source.fake.pullRequestError
+}
+
+func (source *fakePullRequests) Forget(_ context.Context, id pullrequest.ID) error {
+	source.forgotten <- id.String()
+	return nil
+}
+
+type fakeDesktop struct {
+	chosen string
+	opened []string
+}
+
+func (fake *fakeDesktop) Folder(_ context.Context, text string) (string, error) {
+	if !filepath.IsAbs(text) {
+		return "", desktop.ErrRelativePath
+	}
+	return filepath.Clean(text), nil
+}
+func (fake *fakeDesktop) Place(path string) string                     { return "~/" + filepath.Base(path) }
+func (fake *fakeDesktop) CanChooseFolder() bool                        { return true }
+func (fake *fakeDesktop) ChooseFolder(context.Context) (string, error) { return fake.chosen, nil }
+func (fake *fakeDesktop) OpenInEditor(path string) error {
+	fake.opened = append(fake.opened, path)
+	return nil
+}
+
+// localWorld is a local server with a real folder on disk, whose git is fake.
+type localWorld struct {
+	*LocalServer
+	folder  string
+	branch  *fakeFolder
+	pulls   *fakePullRequests
+	desktop *fakeDesktop
+	found   []string
+}
+
+func newLocalWorld(t *testing.T, change func(config *LocalConfig)) *localWorld {
 	t.Helper()
+	folder := t.TempDir()
+	check(t, os.MkdirAll(filepath.Join(folder, "src"), 0o700))
+	check(t, os.WriteFile(filepath.Join(folder, "src", "index.ts"), []byte("1\n"), 0o600))
 	file, err := pullrequest.NewChangedFile("src/index.ts", pullrequest.StatusModified, 4, 1)
 	check(t, err)
 	tree, err := pullrequest.ParseTree(false, []string{"README.md", "src/index.ts"}, []int64{100, 1820})
 	check(t, err)
-	return &fakeBranch{snapshot: localgit.Snapshot{
-		Name: "wtreef", HeadRef: "local-mode", BaseRef: "origin/main",
-		BaseSHA: testHeadSHA, HeadSHA: testHeadSHA, Uncommitted: true, Additions: 4, Deletions: 1,
-		Files: []pullrequest.ChangedFile{file}, Tree: tree,
-	}}
-}
-
-type fakePullRequest struct{ fake *fakeGitHub }
-
-func (source fakePullRequest) Load(ctx context.Context) (pullrequest.PullRequest, pullrequest.Tree, error) {
-	return source.fake.pull, source.fake.tree, source.fake.pullRequestError
-}
-
-func TestLocalServesPullRequest(t *testing.T) {
-	fake := newFakeGitHub(t)
-	server, err := NewLocal(LocalConfig{
-		PullRequest: fakePullRequest{fake}, Assets: testAssets(), AllowedHosts: []string{"localhost"},
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
+	world := &localWorld{
+		folder: folder,
+		branch: &fakeFolder{snapshot: localgit.Snapshot{
+			Name: "wtreef", Root: folder, HeadRef: "local-mode", BaseRef: "origin/main",
+			BaseSHA: testHeadSHA, HeadSHA: testHeadSHA, Uncommitted: true, Additions: 4, Deletions: 1,
+			Files: []pullrequest.ChangedFile{file.WithLines(50)}, Tree: tree,
+		}},
+		pulls:   &fakePullRequests{fake: newFakeGitHub(t), forgotten: make(chan string, 8)},
+		desktop: &fakeDesktop{chosen: folder},
+	}
+	config := LocalConfig{
+		PullRequests: world.pulls,
+		OpenFolder: func(_ context.Context, directory string, _ string) (LocalFolder, error) {
+			if directory != folder && directory != filepath.Join(folder, "src") {
+				return nil, localgit.ErrNotRepository
+			}
+			return world.branch, nil
+		},
+		FindFolders:  func(context.Context, string, []string) []string { return world.found },
+		Desktop:      world.desktop,
+		Recent:       recent.NewStore(filepath.Join(t.TempDir(), "recent.json")),
+		Assets:       testAssets(),
+		AllowedHosts: []string{"localhost", "127.0.0.1", "::1"},
+		Status:       LocalStatus{App: LocalAppName, API: LocalAPIVersion, Version: "test", PID: 1},
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	if change != nil {
+		change(&config)
+	}
+	world.LocalServer, err = NewLocal(config)
 	check(t, err)
-	response := serve(server, http.MethodGet, "http://localhost:3753/api/local", nil)
-	var body struct {
-		PullRequest struct {
-			Title        string `json:"title"`
-			ChangedFiles int64  `json:"changedFiles"`
-		} `json:"pullRequest"`
-	}
-	check(t, json.Unmarshal(response.Body.Bytes(), &body))
-	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" ||
-		body.PullRequest.Title != "Blobs page" || body.PullRequest.ChangedFiles != 1 {
-		t.Fatalf("status %d, body %+v", response.Code, body)
-	}
-	if response := serve(server, http.MethodGet, "http://attacker.example/api/local", nil); response.Code != http.StatusForbidden {
-		t.Fatalf("other host: status %d", response.Code)
-	}
-	fake.pullRequestError = errors.New("git could not fetch")
-	if response := serve(server, http.MethodGet, "http://localhost/api/local", nil); !strings.Contains(response.Body.String(), "could not fetch") {
-		t.Fatalf("failure: %s", response.Body.String())
-	}
+	t.Cleanup(world.Close)
+	return world
 }
 
-func newTestLocalServer(t *testing.T, branch LocalBranch) *LocalServer {
+// ask sends a request as the page does, from this computer.
+func (world *localWorld) ask(method string, path string, body any, headers ...string) *httptest.ResponseRecorder {
+	content := []byte{}
+	if body != nil {
+		content, _ = json.Marshal(body)
+	}
+	request := httptest.NewRequest(method, "http://localhost:3753"+path, bytes.NewReader(content))
+	request.RemoteAddr = "127.0.0.1:50000"
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	for index := 0; index < len(headers); index += 2 {
+		if headers[index] == "RemoteAddr" {
+			request.RemoteAddr = headers[index+1]
+		}
+		request.Header.Set(headers[index], headers[index+1])
+	}
+	response := httptest.NewRecorder()
+	world.ServeHTTP(response, request)
+	return response
+}
+
+func answer[Body any](t *testing.T, response *httptest.ResponseRecorder, status int) Body {
 	t.Helper()
-	server, err := NewLocal(LocalConfig{
-		Branch: branch, Assets: testAssets(), AllowedHosts: []string{"localhost", "127.0.0.1", "::1"},
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
-	check(t, err)
-	return server
+	var body Body
+	if response.Code != status {
+		t.Fatalf("status %d, want %d: %s", response.Code, status, response.Body.String())
+	}
+	if status != http.StatusNoContent {
+		check(t, json.Unmarshal(response.Body.Bytes(), &body))
+	}
+	return body
 }
 
-func TestLocalServesBranch(t *testing.T) {
-	server := newTestLocalServer(t, newFakeBranch(t))
-	response := serve(server, http.MethodGet, "http://localhost:3753/api/local", nil)
-	if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("status %d, headers %v", response.Code, response.Header())
+type problemBody struct {
+	Error   string `json:"error"`
+	Message string `json:"message"`
+	Advice  string `json:"advice"`
+}
+
+type jobBody struct {
+	ID string `json:"id"`
+}
+
+func pullKey(number int32) recent.Key {
+	return recent.Key{PullRequest: &recent.PullRequest{Owner: "l2beat", Repo: "l2beat", Number: number}}
+}
+
+func (world *localWorld) read(t *testing.T, key recent.Key) *httptest.ResponseRecorder {
+	t.Helper()
+	started := answer[jobBody](t, world.ask("POST", "/api/changes", key), http.StatusOK)
+	for range 20 {
+		if response := world.ask("GET", "/api/changes/"+started.ID, nil); response.Code != http.StatusAccepted {
+			return response
+		}
 	}
-	var body struct {
+	t.Fatal("it never finished")
+	return nil
+}
+
+func TestLocalOpensAndShowsAFolder(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	// A folder inside the checkout leads to all of it.
+	opened := answer[LocalFolderRequest](t, world.ask("POST", "/api/folders/open", LocalFolderRequest{Folder: filepath.Join(world.folder, "src")}), http.StatusOK)
+	if opened.Folder != world.folder {
+		t.Fatalf("opened %q, want %q", opened.Folder, world.folder)
+	}
+	body := answer[struct {
 		Version int `json:"version"`
 		Branch  struct {
-			Repo         string `json:"repo"`
-			HeadRef      string `json:"headRef"`
+			Folder       string `json:"folder"`
+			Place        string `json:"place"`
 			BaseRef      string `json:"baseRef"`
 			Uncommitted  bool   `json:"uncommitted"`
 			ChangedFiles int64  `json:"changedFiles"`
 		} `json:"branch"`
 		Tree struct {
 			Names []string `json:"names"`
+			Lines []int64  `json:"lines"`
 		} `json:"tree"`
-	}
-	check(t, json.Unmarshal(response.Body.Bytes(), &body))
-	if body.Version != 1 || body.Branch.Repo != "wtreef" || body.Branch.HeadRef != "local-mode" ||
-		body.Branch.BaseRef != "origin/main" || !body.Branch.Uncommitted || body.Branch.ChangedFiles != 1 {
+	}](t, world.read(t, recent.Key{Folder: world.folder}), http.StatusOK)
+	if body.Version != 1 || body.Branch.Folder != world.folder || !strings.HasPrefix(body.Branch.Place, "~/") ||
+		body.Branch.BaseRef != "origin/main" || !body.Branch.Uncommitted || body.Branch.ChangedFiles != 1 ||
+		!slices.Contains(body.Tree.Names, "index.ts") || !slices.Contains(body.Tree.Lines, 50) {
 		t.Fatalf("body = %+v", body)
 	}
-	if !strings.Contains(strings.Join(body.Tree.Names, "/"), "index.ts") {
-		t.Fatalf("tree names = %v", body.Tree.Names)
+	home := answer[homeResponse](t, world.ask("GET", "/api/home", nil), http.StatusOK)
+	if len(home.Recent) != 1 || home.Recent[0].Folder != world.folder || home.Recent[0].Title != "local-mode, compared with origin/main" ||
+		home.Recent[0].ChangedFiles != 1 || !home.CanChooseFolder || home.Recent[0].Preview.Paths[0] != "src/index.ts" {
+		t.Fatalf("home = %+v", home)
+	}
+}
+
+func TestLocalReadsOnlyFoldersThatWereOpened(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	problem := answer[problemBody](t, world.ask("POST", "/api/changes", recent.Key{Folder: world.folder}), http.StatusForbidden)
+	if problem.Error != "folder_not_opened" {
+		t.Fatalf("problem = %+v", problem)
+	}
+	file := map[string]string{"folder": world.folder, "path": "src/index.ts"}
+	answer[problemBody](t, world.ask("POST", "/api/editor", file), http.StatusBadRequest)
+	world.opened.add(world.folder)
+	answer[struct{}](t, world.ask("POST", "/api/editor", file), http.StatusNoContent)
+	if want := filepath.Join(world.folder, "src", "index.ts"); !slices.Equal(world.desktop.opened, []string{want}) {
+		t.Fatalf("opened %q, want %q", world.desktop.opened, want)
+	}
+	for _, path := range []string{"../secret", "/etc/passwd", "src", "gone.ts"} {
+		if response := world.ask("POST", "/api/editor", map[string]string{"folder": world.folder, "path": path}); response.Code < 400 {
+			t.Errorf("%s: status %d", path, response.Code)
+		}
+	}
+}
+
+func TestLocalSaysWhatIsWrongWithAFolder(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	other := t.TempDir()
+	testCases := map[string]struct {
+		folder string
+		code   string
+		title  string
+	}{
+		"no repository": {other, "not_a_repository", "There is no git repository in " + filepath.Base(other) + "."},
+		"not there":     {filepath.Join(other, "nowhere"), "not_found", "There is no folder at that path."},
+		"a file":        {filepath.Join(world.folder, "src", "index.ts"), "not_a_folder", "That is a file."},
+		"not a path":    {"hello", "bad_request", "That is neither"},
+	}
+	for name, testCase := range testCases {
+		response := world.ask("POST", "/api/folders/open", LocalFolderRequest{Folder: testCase.folder})
+		var problem problemBody
+		check(t, json.Unmarshal(response.Body.Bytes(), &problem))
+		if response.Code < 400 || problem.Error != testCase.code || !strings.HasPrefix(problem.Message, testCase.title) || problem.Advice == "" {
+			t.Errorf("%s: status %d, %+v", name, response.Code, problem)
+		}
+	}
+	world.opened.add(world.folder)
+	world.branch.err = localgit.ErrNoBase
+	if problem := answer[problemBody](t, world.read(t, recent.Key{Folder: world.folder}), http.StatusConflict); problem.Error != "nothing_to_compare" {
+		t.Fatalf("no base: %+v", problem)
+	}
+	// The reader is the person who ran wtreef, so unlike on the website the message says what broke.
+	world.branch.panics = "assertion failed: a bug"
+	if problem := answer[problemBody](t, world.read(t, recent.Key{Folder: world.folder}), http.StatusInternalServerError); problem.Error != "internal_error" || !strings.Contains(problem.Advice, "a bug") {
+		t.Fatalf("a bug: %+v", problem)
+	}
+}
+
+func TestLocalReportsProgressAndStopsWhenAsked(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	world.pulls.release = make(chan struct{})
+	started := answer[jobBody](t, world.ask("POST", "/api/changes", pullKey(13157)), http.StatusOK)
+	// A second tab joins the first.
+	if again := answer[jobBody](t, world.ask("POST", "/api/changes", pullKey(13157)), http.StatusOK); again.ID != started.ID {
+		t.Fatal("the same pull request is fetched twice at once")
+	}
+	progress := answer[progressSnapshot](t, world.ask("GET", "/api/changes/"+started.ID, nil), http.StatusAccepted)
+	if progress != (progressSnapshot{Stage: StageFetching, ChangedFiles: 1, Objects: 10, ObjectsTotal: 20}) {
+		t.Fatalf("progress = %+v", progress)
+	}
+	answer[struct{}](t, world.ask("DELETE", "/api/changes/"+started.ID, nil), http.StatusNoContent)
+	if problem := answer[problemBody](t, world.ask("GET", "/api/changes/"+started.ID, nil), http.StatusConflict); problem.Error != "cancelled" {
+		t.Fatalf("stopped: %+v", problem)
+	}
+	close(world.pulls.release)
+	body := answer[struct {
+		PullRequest struct {
+			Title string `json:"title"`
+		} `json:"pullRequest"`
+	}](t, world.read(t, pullKey(13157)), http.StatusOK)
+	if body.PullRequest.Title != "Blobs page" {
+		t.Fatalf("body = %+v", body)
+	}
+	world.pulls.fake.pullRequestError = errors.New("fatal: early EOF")
+	if problem := answer[problemBody](t, world.read(t, pullKey(13157)), http.StatusInternalServerError); !strings.Contains(problem.Advice, "early EOF") {
+		t.Fatalf("failed: %+v", problem)
+	}
+	home := answer[homeResponse](t, world.ask("GET", "/api/home", nil), http.StatusOK)
+	answer[struct{}](t, world.ask("POST", "/api/recent/remove", home.Recent[0].Key), http.StatusNoContent)
+	if home := answer[homeResponse](t, world.ask("GET", "/api/home", nil), http.StatusOK); len(home.Recent) != 0 {
+		t.Fatalf("still there: %+v", home.Recent)
+	}
+	if forgotten := <-world.pulls.forgotten; forgotten != "L2Beat/l2beat#13157" {
+		t.Fatalf("freed %s", forgotten)
+	}
+}
+
+func TestLocalFindsADroppedFolder(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	dropped := map[string]any{"name": "wtreef", "entries": []string{"src"}}
+	if problem := answer[problemBody](t, world.ask("POST", "/api/folders/find", dropped), http.StatusNotFound); !strings.Contains(problem.Message, "wtreef") {
+		t.Fatalf("nothing found: %+v", problem)
+	}
+	other := t.TempDir()
+	world.found = []string{other}
+	if problem := answer[problemBody](t, world.ask("POST", "/api/folders/find", dropped), http.StatusNotFound); problem.Error != "not_a_repository" {
+		t.Fatalf("no repository: %+v", problem)
+	}
+	// Two folders of one checkout are one answer, and the one without git is none.
+	world.found = []string{world.folder, filepath.Join(world.folder, "src"), other}
+	found := answer[struct {
+		Folders []foundFolder `json:"folders"`
+	}](t, world.ask("POST", "/api/folders/find", dropped), http.StatusOK)
+	if len(found.Folders) != 1 || found.Folders[0].Folder != world.folder || found.Folders[0].HeadRef != "local-mode" || found.Folders[0].UsedAt != "1970-01-12T13:46:40Z" {
+		t.Fatalf("found %+v", found.Folders)
+	}
+	chosen := answer[LocalFolderRequest](t, world.ask("POST", "/api/folders/choose", map[string]string{}), http.StatusOK)
+	if chosen.Folder != world.folder {
+		t.Fatalf("chosen %q", chosen.Folder)
 	}
 }
 
 func TestLocalRoutes(t *testing.T) {
-	server := newTestLocalServer(t, newFakeBranch(t))
+	world := newLocalWorld(t, nil)
 	testCases := []struct {
 		target string
 		status int
 	}{
 		{"http://localhost:3753/", http.StatusOK},
 		{"http://localhost:3753/healthz", http.StatusOK},
+		{"http://localhost:3753/api/status", http.StatusOK},
 		{"http://localhost:3753/assets/app.js", http.StatusOK},
-		{"http://localhost:3753/l2beat/l2beat/pull/1", http.StatusNotFound},
+		{"http://localhost:3753/folder?path=/code", http.StatusOK},
+		{"http://localhost:3753/l2beat/l2beat/pull/1", http.StatusOK},
+		{"http://localhost:3753/l2beat/l2beat/pull/1/files", http.StatusOK},
+		{"http://localhost:3753/l2beat/l2beat/issues/1", http.StatusNotFound},
 		{"http://localhost:3753/api/pr/l2beat/l2beat/1", http.StatusNotFound},
+		{"http://localhost:3753/api/changes/unknown", http.StatusNotFound},
 		{"http://127.0.0.1:3753/", http.StatusOK},
 		{"http://[::1]:3753/", http.StatusOK},
 		{"http://LOCALHOST/", http.StatusOK},
-		{"http://attacker.example:3753/api/local", http.StatusForbidden},
+		{"http://attacker.example:3753/api/status", http.StatusForbidden},
 		{"http://localhost.attacker.example/", http.StatusForbidden},
 	}
 	for _, testCase := range testCases {
-		response := serve(server, http.MethodGet, testCase.target, nil)
+		request := httptest.NewRequest(http.MethodGet, testCase.target, nil)
+		request.RemoteAddr = "[::1]:50000"
+		response := httptest.NewRecorder()
+		world.ServeHTTP(response, request)
 		if response.Code != testCase.status {
 			t.Errorf("GET %s = %d, want %d", testCase.target, response.Code, testCase.status)
 		}
-	}
-	page := serve(server, http.MethodGet, "http://localhost:3753/", nil)
-	if strings.Contains(page.Body.String(), modePlaceholder) {
-		t.Fatal("mode placeholder left in the page")
 	}
 }
 
 func TestLocalPageCarriesMode(t *testing.T) {
 	assets := testAssets()
 	assets["index.html"].Data = []byte(`<meta name="wtreef-mode" content="{{MODE}}"><script src="/assets/app.js?v={{VERSION}}"></script>`)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	local, err := NewLocal(LocalConfig{Branch: newFakeBranch(t), Assets: assets, Logger: logger})
-	check(t, err)
-	if body := serve(local, http.MethodGet, "/", nil).Body.String(); !strings.Contains(body, `content="local"`) {
+	world := newLocalWorld(t, func(config *LocalConfig) { config.Assets = assets })
+	if body := world.ask("GET", "/", nil).Body.String(); !strings.Contains(body, `content="local"`) {
 		t.Fatalf("local page = %s", body)
 	}
 	web := newTestServer(t, testServerOptions{github: newFakeGitHub(t), assets: assets})
@@ -158,24 +397,67 @@ func TestLocalPageCarriesMode(t *testing.T) {
 	}
 }
 
-func TestLocalErrorIsReported(t *testing.T) {
-	server := newTestLocalServer(t, &fakeBranch{err: errors.New("could not find a base branch")})
-	response := serve(server, http.MethodGet, "http://localhost/api/local", nil)
-	var body apiError
-	check(t, json.Unmarshal(response.Body.Bytes(), &body))
-	if response.Code != http.StatusInternalServerError || body.Error != "local_error" ||
-		!strings.Contains(body.Message, "base branch") {
-		t.Fatalf("status %d, body %+v", response.Code, body)
+// Methodology: every request here is one that a page of another website can
+// make a browser send. None may reach a handler.
+func TestLocalIgnoresOtherWebsites(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	folder := LocalFolderRequest{Folder: world.folder}
+	for name, headers := range map[string][]string{
+		"fetched":    {"Sec-Fetch-Site", "cross-site", "Origin", "https://attacker.example"},
+		"other port": {"Sec-Fetch-Site", "same-site", "Origin", "http://localhost:8000"},
+		"old":        {"Origin", "https://attacker.example"},
+		"sandboxed":  {"Origin", "null"},
+	} {
+		if response := world.ask("POST", "/api/folders/open", folder, headers...); response.Code != http.StatusForbidden {
+			t.Errorf("%s: status %d", name, response.Code)
+		}
+	}
+	// A form needs no permission to post, but cannot call its body JSON.
+	if response := world.ask("POST", "/api/folders/open", folder, "Content-Type", "text/plain"); response.Code != http.StatusBadRequest {
+		t.Errorf("a form: status %d", response.Code)
+	}
+	if world.opened.has(world.folder) {
+		t.Fatal("another website opened a folder")
+	}
+	if response := world.ask("POST", "/api/folders/open", folder, "Sec-Fetch-Site", "same-origin", "Origin", "http://localhost:3753"); response.Code != http.StatusOK {
+		t.Fatalf("its own page: status %d", response.Code)
 	}
 }
 
-func TestLocalContainsPanics(t *testing.T) {
-	server := newTestLocalServer(t, &fakeBranch{panics: "assertion failed: a bug"})
-	response := serve(server, http.MethodGet, "http://localhost/api/local", nil)
-	var body apiError
-	check(t, json.Unmarshal(response.Body.Bytes(), &body))
-	// The reader is the person who ran wtreef, so unlike on the website the message says what broke.
-	if response.Code != http.StatusInternalServerError || body.Error != "internal_error" || !strings.Contains(body.Message, "a bug") {
-		t.Fatalf("status %d, body %+v", response.Code, body)
+func TestLocalShowsOtherComputersOnlyWhatWasNamed(t *testing.T) {
+	shown := pullKey(13157)
+	world := newLocalWorld(t, func(config *LocalConfig) { config.Shown = &shown })
+	remote := []string{"RemoteAddr", "192.168.1.9:50000"}
+	home := world.ask("GET", "/", nil, remote...)
+	if home.Code != http.StatusFound || home.Header().Get("Location") != "/l2beat/l2beat/pull/13157" {
+		t.Fatalf("status %d to %q", home.Code, home.Header().Get("Location"))
+	}
+	answer[jobBody](t, world.ask("POST", "/api/changes", shown, remote...), http.StatusOK)
+	answer[problemBody](t, world.ask("POST", "/api/changes", pullKey(1), remote...), http.StatusForbidden)
+	for _, path := range []string{"/api/home", "/api/folders/open", "/api/folders/find", "/api/folders/choose", "/api/recent/remove", "/api/editor"} {
+		method := "POST"
+		if path == "/api/home" {
+			method = "GET"
+		}
+		if response := world.ask(method, path, map[string]string{}, remote...); response.Code != http.StatusForbidden {
+			t.Errorf("%s: status %d", path, response.Code)
+		}
+	}
+	private := newLocalWorld(t, nil)
+	if response := private.ask("GET", "/", nil, remote...); response.Code != http.StatusForbidden {
+		t.Fatalf("nothing named: status %d", response.Code)
+	}
+}
+
+func TestPagePath(t *testing.T) {
+	for want, key := range map[string]recent.Key{
+		"/l2beat/l2beat/pull/7":                          pullKey(7),
+		"/folder?path=/code/my+app%26b":                  {Folder: "/code/my app&b"},
+		"/folder?base=origin/develop&path=C%3A%5Ccode":   {Folder: `C:\code`, Base: "origin/develop"},
+		"/folder?base=release%231&path=/code/%E2%9C%93x": {Folder: "/code/✓x", Base: "release#1"},
+	} {
+		if got := PagePath(key); got != want {
+			t.Errorf("PagePath = %s, want %s", got, want)
+		}
 	}
 }

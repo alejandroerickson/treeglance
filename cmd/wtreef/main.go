@@ -1,6 +1,7 @@
 // Command wtreef draws a treemap of a repository with the changes lit up.
 // With no subcommand it shows the current branch of a local checkout, or one
-// pull request, private ones included, fetched with git;
+// pull request, private ones included, fetched with git. `wtreef home` opens
+// the page where either is chosen, `wtreef service` keeps that running, and
 // `wtreef serve` runs the website, which shows GitHub pull requests.
 package main
 
@@ -26,17 +27,28 @@ const serveDrainTimeout = 20 * time.Second
 const usage = `Usage:
   wtreef [flags] [directory]      show the checkout's current branch against its base (default: .)
   wtreef [flags] <pull request>   show a GitHub pull request, given as its URL or as owner/repo#123
-  wtreef serve [flags]            run the website, which shows GitHub pull requests
+  wtreef home [flags]             open the page where you choose a pull request or a folder
+  wtreef service install          keep that page running, now and whenever you sign in
+  wtreef serve [flags]            run a website that shows public GitHub pull requests
 
-Run 'wtreef -h' or 'wtreef serve -h' for the flags of each.
+Run 'wtreef -h', 'wtreef service -h' or 'wtreef serve -h' for more about each.
 `
 
 func main() {
 	arguments := os.Args[1:]
-	if len(arguments) > 0 && arguments[0] == "serve" {
-		os.Exit(runServe(arguments[1:], os.Getenv("GITHUB_TOKEN")))
+	command := ""
+	if len(arguments) > 0 {
+		command = arguments[0]
 	}
-	os.Exit(runLocal(arguments))
+	switch command {
+	case "serve":
+		os.Exit(runServe(arguments[1:], os.Getenv("GITHUB_TOKEN")))
+	case "home":
+		os.Exit(runLocal(arguments[1:], true))
+	case "service":
+		os.Exit(runService(arguments[1:]))
+	}
+	os.Exit(runLocal(arguments, false))
 }
 
 // openAssets uses os.Root for -web-dir so a symlink in the directory cannot

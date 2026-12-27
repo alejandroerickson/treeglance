@@ -40,6 +40,8 @@ type Nodes struct {
 	Additions  []int64              `json:"additions"`
 	Deletions  []int64              `json:"deletions"`
 	FileCounts []int64              `json:"fileCounts"`
+	Lines      []int64              `json:"lines"`
+	MovedFrom  []string             `json:"movedFrom"`
 }
 
 // layout is the intermediate form between the inputs and Nodes: expanded
@@ -67,6 +69,8 @@ type changedFile struct {
 	status    pullrequest.Status
 	additions int64
 	deletions int64
+	lines     int64
+	movedFrom string
 	// headBytes stays 0 when the tree lacks the file (deleted or truncated).
 	headBytes int64
 }
@@ -148,6 +152,8 @@ func (layout *layout) addChangedFile(file pullrequest.ChangedFile) {
 		status:    file.Status(),
 		additions: file.Additions(),
 		deletions: file.Deletions(),
+		lines:     file.Lines(),
+		movedFrom: file.MovedFrom(),
 	})
 	layout.changedFileIndexByPath[path] = fileIndex
 	layout.directories[directoryIndex].changedFileIndexes = append(

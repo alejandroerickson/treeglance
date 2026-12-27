@@ -48,6 +48,17 @@ type ChangedFile struct {
 	status    Status
 	additions int64
 	deletions int64
+	// lines is how long the file is at head, 0 when that is not known.
+	lines int64
+	// movedFrom is a renamed file's path at base, "" when not known.
+	movedFrom string
+}
+
+// Counts are a change's totals.
+type Counts struct {
+	ChangedFiles int64
+	Additions    int64
+	Deletions    int64
 }
 
 // Tree is the head commit's file listing: blobs with their sizes and
@@ -74,6 +85,8 @@ type PullRequest struct {
 	Deletions    int64
 	ChangedFiles int64
 	Files        []ChangedFile
+	// OnGitHub are GitHub's own counts, when the ones above are git's.
+	OnGitHub *Counts
 }
 
 func ParseCommitSHA(hexadecimal string) (CommitSHA, error) {
@@ -151,6 +164,21 @@ func NewChangedFile(path string, status Status, additions int64, deletions int64
 	return ChangedFile{path: path, status: status, additions: additions, deletions: deletions}, nil
 }
 
+// WithLines adds how long the file is at head.
+func (file ChangedFile) WithLines(lines int64) ChangedFile {
+	assert(lines >= 0, "line counts are not negative")
+	file.lines = lines
+	return file
+}
+
+// WithMovedFrom adds where a renamed file was.
+func (file ChangedFile) WithMovedFrom(path string) ChangedFile {
+	assert(file.status == StatusRenamed, "only renamed files moved")
+	assert(IsPath(path), "the old path is a path")
+	file.movedFrom = path
+	return file
+}
+
 func (file ChangedFile) Path() string {
 	assert(file.path != "", "ChangedFile must come from NewChangedFile")
 	return file.path
@@ -159,6 +187,10 @@ func (file ChangedFile) Path() string {
 func (file ChangedFile) Status() Status   { return file.status }
 func (file ChangedFile) Additions() int64 { return file.additions }
 func (file ChangedFile) Deletions() int64 { return file.deletions }
+func (file ChangedFile) Lines() int64     { return file.lines }
+func (file ChangedFile) MovedFrom() string {
+	return file.movedFrom
+}
 
 // ParseTree takes ownership of paths and sizes.
 func ParseTree(truncated bool, paths []string, sizes []int64) (Tree, error) {

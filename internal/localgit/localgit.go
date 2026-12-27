@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"wtreef/internal/pullrequest"
 )
@@ -31,13 +32,20 @@ const (
 	// when no parent directory is a repository either. Without the "(or any",
 	// a .git file is there and points nowhere, which only git's words explain.
 	notRepositoryPrefix = "fatal: not a git repository (or any"
+	// stopDelay is how long a git that was asked to stop gets to clean up.
+	stopDelay = 5 * time.Second
 )
 
 // baseCandidates are tried in order when no base is given and origin/HEAD
 // is not set.
 var baseCandidates = []string{"origin/main", "origin/master", "main", "master"}
 
-var ErrNoCommits = errors.New("the repository has no commits yet")
+var (
+	ErrNoCommits     = errors.New("the repository has no commits yet")
+	ErrGitMissing    = errors.New("git is not installed, or not on the PATH")
+	ErrNotRepository = errors.New("not inside a git repository")
+	ErrNoBase        = errors.New("could not find a base branch (tried origin/HEAD, origin/main, origin/master, main, master); pass -base")
+)
 
 // Repository is a checkout opened by Open. Base is re-resolved on every
 // Snapshot, so switching branches is picked up on the next page load.
@@ -87,20 +95,37 @@ func Open(ctx context.Context, directory string, base string) (*Repository, erro
 // message includes the fix.
 func describeOpenError(directory string, err error) error {
 	if errors.Is(err, exec.ErrNotFound) {
-		return errors.New("git is not installed, or not on the PATH")
+		return ErrGitMissing
 	}
 	var failure *gitError
 	if errors.As(err, &failure) && strings.HasPrefix(failure.stderr, notRepositoryPrefix) {
 		// Past the first line, git may say why it stopped looking.
 		if _, advice, found := strings.Cut(failure.stderr, "\n"); found {
-			return fmt.Errorf("%s is not inside a git repository: %s", directory, advice)
+			return fmt.Errorf("%s is %w: %s", directory, ErrNotRepository, advice)
 		}
-		return fmt.Errorf("%s is not inside a git repository", directory)
+		return fmt.Errorf("%s is %w", directory, ErrNotRepository)
 	}
 	return fmt.Errorf("opening %s: %w", directory, err)
 }
 
 func (repository *Repository) Root() string { return repository.root }
+
+// Head says what is checked out, "" when HEAD is detached or has no commit,
+// and when somebody last did something with git here: a rough sign of which
+// of two checkouts is the one in use.
+func (repository *Repository) Head(ctx context.Context) (string, time.Time) {
+	used := time.Time{}
+	if output, err := repository.git(ctx, "rev-parse", "--absolute-git-dir"); err == nil {
+		directory := strings.TrimSuffix(string(output), "\n")
+		for _, name := range []string{"HEAD", "index", "logs/HEAD"} {
+			info, err := os.Stat(filepath.Join(directory, filepath.FromSlash(name)))
+			if err == nil && info.ModTime().After(used) {
+				used = info.ModTime()
+			}
+		}
+	}
+	return repository.headRef(ctx), used
+}
 
 func (repository *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 	headSHA, err := repository.revParse(ctx, "HEAD")
@@ -172,7 +197,7 @@ func (repository *Repository) resolveBase(ctx context.Context) (string, error) {
 			return candidate, nil
 		}
 	}
-	return "", errors.New("could not find a base branch (tried origin/HEAD, origin/main, origin/master, main, master); pass -base")
+	return "", ErrNoBase
 }
 
 // mergeBase tells unrelated histories (exit status 1, nothing printed) apart
@@ -223,8 +248,11 @@ func (repository *Repository) changedFiles(ctx context.Context, mergeBase string
 		return nil, err
 	}
 	inDiff := make(map[string]struct{}, len(files))
-	for _, file := range files {
+	for index, file := range files {
 		inDiff[file.Path()] = struct{}{}
+		if hasLinesLeft(file) {
+			files[index] = file.WithLines(countLines(filepath.Join(repository.root, filepath.FromSlash(file.Path()))))
+		}
 	}
 	for _, path := range untracked {
 		if _, listed := inDiff[path]; listed {
@@ -238,6 +266,12 @@ func (repository *Repository) changedFiles(ctx context.Context, mergeBase string
 		files = append(files, file)
 	}
 	return files, nil
+}
+
+// hasLinesLeft picks the files whose length says how much of them changed: a
+// new or deleted file changed as a whole.
+func hasLinesLeft(file pullrequest.ChangedFile) bool {
+	return file.Status() == pullrequest.StatusModified || file.Status() == pullrequest.StatusRenamed
 }
 
 // diffFiles lists what `git diff` with the given options and revisions
@@ -271,6 +305,9 @@ func diffFiles(
 		file, err := pullrequest.NewChangedFile(entry.path, entry.status, counts.additions, counts.deletions)
 		if err != nil {
 			return nil, fmt.Errorf("changed file %q: %w", entry.path, err)
+		}
+		if entry.status == pullrequest.StatusRenamed {
+			file = file.WithMovedFrom(entry.from)
 		}
 		files = append(files, file)
 	}
@@ -377,26 +414,70 @@ type gitOptions struct {
 	environment []string
 	// progress, unless nil, also gets what git prints on stderr as it comes.
 	progress io.Writer
+	input    io.Reader
+	// output, unless nil, reads what git prints as it comes, instead of all of
+	// it being kept and returned.
+	output func(output io.Reader) error
 }
 
 func runGitWith(ctx context.Context, directory string, options gitOptions, arguments ...string) ([]byte, error) {
 	fullArguments := append([]string{"-C", directory, "-c", "core.quotePath=false", "-c", "color.ui=never"}, arguments...)
 	command := exec.CommandContext(ctx, "git", fullArguments...)
 	command.Env = append(append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C"), options.environment...)
+	command.Stdin = options.input
+	// Asked to stop, git removes its lock files and half-written packs;
+	// killed, it leaves them.
+	command.Cancel = func() error {
+		if err := command.Process.Signal(syscall.SIGTERM); err != nil {
+			return command.Process.Kill()
+		}
+		return nil
+	}
+	command.WaitDelay = stopDelay
 	stderr := bytes.Buffer{}
 	command.Stderr = &stderr
 	if options.progress != nil {
 		command.Stderr = io.MultiWriter(&stderr, options.progress)
 	}
-	output, err := command.Output()
+	var output []byte
+	var err error
+	if options.output == nil {
+		output, err = command.Output()
+	} else {
+		err = runStreaming(command, options.output)
+	}
 	if err != nil {
 		message := strings.TrimSpace(stderr.String())
+		if options.progress != nil {
+			message = withoutProgress(message)
+		}
 		if len(message) > errorOutputMax {
 			message = message[:errorOutputMax]
 		}
 		return nil, &gitError{arguments: arguments, cause: err, stderr: message}
 	}
 	return output, nil
+}
+
+// runStreaming hands what command prints to read as it comes, and stops the
+// command when read gives up on it.
+func runStreaming(command *exec.Cmd, read func(output io.Reader) error) error {
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := command.Start(); err != nil {
+		return err
+	}
+	readErr := read(stdout)
+	if readErr != nil {
+		_ = command.Process.Kill()
+	}
+	waitErr := command.Wait()
+	if readErr != nil {
+		return readErr
+	}
+	return waitErr
 }
 
 // gitError is a git command that failed to run or exited with an error.
@@ -423,6 +504,8 @@ func exitedWithOne(err error) bool {
 type statusEntry struct {
 	path   string
 	status pullrequest.Status
+	// from is a renamed or copied file's source, "" for the others.
+	from string
 }
 
 type lineCount struct {
@@ -447,13 +530,16 @@ func parseNameStatus(output []byte) ([]statusEntry, error) {
 		if index+pathCount >= len(fields) {
 			return nil, fmt.Errorf("git diff --name-status ended inside entry %q", code)
 		}
-		path := fields[index+pathCount]
+		path, from := fields[index+pathCount], ""
+		if pathCount == 2 {
+			from = fields[index+1]
+		}
 		index += 1 + pathCount
 		status, known := statusByCode(code[0])
 		if !known {
 			continue
 		}
-		entries = append(entries, statusEntry{path: path, status: status})
+		entries = append(entries, statusEntry{path: path, status: status, from: from})
 	}
 	return entries, nil
 }
@@ -520,11 +606,11 @@ func parseLineCount(text string) (int64, error) {
 	return value, nil
 }
 
-// countLines counts an untracked file's lines as git would show them added:
-// zero for binaries and anything that is not a regular file. A file that
-// cannot be read, whatever the reason (gone by now, no permission, locked by
-// another program), counts zero too: it only costs that file its number,
-// where an error would keep the whole branch from showing.
+// countLines counts a file's lines as git would show them added: zero for
+// binaries and anything that is not a regular file. A file that cannot be
+// read, whatever the reason (gone by now, no permission, locked by another
+// program), counts zero too: it only costs that file its number, where an
+// error would keep the whole branch from showing.
 func countLines(path string) int64 {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
@@ -535,16 +621,27 @@ func countLines(path string) int64 {
 		return 0
 	}
 	defer file.Close()
-	reader := bufio.NewReaderSize(file, 64<<10)
+	lines, err := countTextLines(file)
+	if err != nil {
+		return 0
+	}
+	return lines
+}
+
+// countTextLines reads content to its end. A last line without a newline
+// counts, and binary content has no lines.
+func countTextLines(content io.Reader) (int64, error) {
+	reader := bufio.NewReaderSize(content, 64<<10)
 	head, err := reader.Peek(binarySniffBytes)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
-		return 0
+		return 0, err
 	}
 	if bytes.IndexByte(head, 0) >= 0 {
-		return 0
+		_, err := io.Copy(io.Discard, reader)
+		return 0, err
 	}
 	lines := int64(0)
-	endsWithNewline := false
+	endsWithNewline := true
 	buffer := make([]byte, 64<<10)
 	for {
 		count, err := reader.Read(buffer)
@@ -556,13 +653,13 @@ func countLines(path string) int64 {
 			break
 		}
 		if err != nil {
-			return 0
+			return 0, err
 		}
 	}
 	if !endsWithNewline {
 		lines++
 	}
-	return lines
+	return lines, nil
 }
 
 func splitNUL(output []byte) []string {

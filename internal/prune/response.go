@@ -34,6 +34,14 @@ type ResponsePullRequest struct {
 	Additions    int64  `json:"additions"`
 	Deletions    int64  `json:"deletions"`
 	ChangedFiles int64  `json:"changedFiles"`
+	// OnGitHub is left out on the website, where the counts are GitHub's.
+	OnGitHub *ResponseCounts `json:"onGitHub,omitempty"`
+}
+
+type ResponseCounts struct {
+	Additions    int64 `json:"additions"`
+	Deletions    int64 `json:"deletions"`
+	ChangedFiles int64 `json:"changedFiles"`
 }
 
 type ResponseTruncated struct {
@@ -43,6 +51,10 @@ type ResponseTruncated struct {
 
 func NewResponse(pull pullrequest.PullRequest, tree pullrequest.Tree, fetchedAt time.Time) Response {
 	assert(!fetchedAt.IsZero(), "fetch time is set")
+	var onGitHub *ResponseCounts
+	if counts := pull.OnGitHub; counts != nil {
+		onGitHub = &ResponseCounts{Additions: counts.Additions, Deletions: counts.Deletions, ChangedFiles: counts.ChangedFiles}
+	}
 	return Response{
 		Version: WireFormatVersion,
 		PullRequest: ResponsePullRequest{
@@ -60,6 +72,7 @@ func NewResponse(pull pullrequest.PullRequest, tree pullrequest.Tree, fetchedAt 
 			Additions:    pull.Additions,
 			Deletions:    pull.Deletions,
 			ChangedFiles: pull.ChangedFiles,
+			OnGitHub:     onGitHub,
 		},
 		Tree:      Build(tree, pull.Files),
 		Truncated: ResponseTruncated{Files: pull.FilesTruncated(), Tree: tree.Truncated()},
@@ -67,8 +80,8 @@ func NewResponse(pull pullrequest.PullRequest, tree pullrequest.Tree, fetchedAt 
 	}
 }
 
-// BranchResponse is the 200 body of GET /api/local: the same tree, around
-// a local branch instead of a pull request.
+// BranchResponse is the body for a local folder: the same tree, around a
+// branch instead of a pull request.
 type BranchResponse struct {
 	Version   int               `json:"version"`
 	Branch    ResponseBranch    `json:"branch"`
@@ -78,7 +91,11 @@ type BranchResponse struct {
 }
 
 type ResponseBranch struct {
-	Repo        string `json:"repo"`
+	Repo string `json:"repo"`
+	// Folder is the checkout's full path, and Place the same as people write
+	// it, with "~" for their home folder.
+	Folder      string `json:"folder"`
+	Place       string `json:"place"`
 	HeadRef     string `json:"headRef"`
 	BaseRef     string `json:"baseRef"`
 	BaseSHA     string `json:"baseSha"`

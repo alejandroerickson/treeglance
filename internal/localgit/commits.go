@@ -1,13 +1,16 @@
 package localgit
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"wtreef/internal/pullrequest"
 )
@@ -23,6 +26,27 @@ const (
 // all of its files but none of its history. It is a cache, safe to delete.
 type CommitStore struct {
 	directory string
+}
+
+// fetchSlots holds one slot per store directory. Two fetches into one
+// repository at once would fight over its shallow.lock.
+var fetchSlots sync.Map
+
+func takeFetchSlot(ctx context.Context, directory string) (release func(), err error) {
+	value, _ := fetchSlots.LoadOrStore(directory, make(chan struct{}, 1))
+	slot := value.(chan struct{})
+	release = func() { <-slot }
+	select {
+	case slot <- struct{}{}:
+		return release, nil
+	default:
+	}
+	select {
+	case slot <- struct{}{}:
+		return release, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // OpenCommitStore creates the repository when directory is not one yet.
@@ -47,6 +71,11 @@ func (store *CommitStore) Fetch(
 	if store.pointsAt(ctx, baseRef, base) && store.pointsAt(ctx, headRef, head) {
 		return nil
 	}
+	release, err := takeFetchSlot(ctx, store.directory)
+	if err != nil {
+		return err
+	}
+	defer release()
 	arguments := []string{
 		"--git-dir=.",
 		// The empty helper drops the configured ones, which may hold another account.
@@ -58,16 +87,53 @@ func (store *CommitStore) Fetch(
 	}
 	arguments = append(arguments, url, "+"+base.String()+":"+baseRef, "+"+head.String()+":"+headRef)
 	options := gitOptions{environment: []string{"GIT_TERMINAL_PROMPT=0", tokenVariable + "=" + token}, progress: progress}
-	_, err := runGitWith(ctx, store.directory, options, arguments...)
+	_, err = runGitWith(ctx, store.directory, options, arguments...)
+	if ctx.Err() != nil {
+		// Where git could only be killed, as on Windows, its lock stays behind
+		// and would stop every later fetch. The slot says nobody else holds it.
+		_ = os.Remove(filepath.Join(store.directory, "shallow.lock"))
+		return ctx.Err()
+	}
 	var failure *gitError
 	if !errors.As(err, &failure) {
 		return err
 	}
-	if progress != nil {
-		// What git had to say is already there, after its progress.
-		return fmt.Errorf("git could not fetch %s: %w", url, failure.cause)
-	}
 	return fmt.Errorf("git could not fetch %s: %w: %s", url, failure.cause, failure.stderr)
+}
+
+// withoutProgress leaves out the progress that git printed before it failed.
+func withoutProgress(stderr string) string {
+	kept := make([]string, 0, 4)
+	for _, line := range strings.FieldsFunc(stderr, func(character rune) bool { return character == '\n' || character == '\r' }) {
+		if _, _, _, isProgress := parseProgressLine(line); !isProgress && !strings.HasPrefix(line, "remote: ") {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
+
+// Forget drops what a Fetch under name kept, and the whole store when nothing
+// else is kept in it. What it held is fetched again when it is next needed.
+func (store *CommitStore) Forget(ctx context.Context, name string) error {
+	release, err := takeFetchSlot(ctx, store.directory)
+	if err != nil {
+		return err
+	}
+	defer release()
+	for _, ref := range []string{"refs/wtreef/" + name + "/base", "refs/wtreef/" + name + "/head"} {
+		if _, err := store.git(ctx, "update-ref", "-d", ref); err != nil {
+			return err
+		}
+	}
+	output, err := store.git(ctx, "for-each-ref", "--count=1", "--format=%(refname)")
+	if err != nil {
+		return err
+	}
+	if len(output) == 0 {
+		return os.RemoveAll(store.directory)
+	}
+	_, err = store.git(ctx, "gc", "--quiet", "--prune=now")
+	return err
 }
 
 func (store *CommitStore) pointsAt(ctx context.Context, ref string, sha pullrequest.CommitSHA) bool {
@@ -89,12 +155,77 @@ func (store *CommitStore) Compare(
 	if err != nil {
 		return nil, pullrequest.Tree{}, err
 	}
-	paths, sizes, err := parseTreeListing(output)
+	paths, sizes, objects, err := parseTreeListing(output)
 	if err != nil {
+		return nil, pullrequest.Tree{}, err
+	}
+	if err := store.addLines(ctx, files, paths, objects); err != nil {
 		return nil, pullrequest.Tree{}, err
 	}
 	tree, err := pullrequest.ParseTree(false, paths, sizes)
 	return files, tree, err
+}
+
+// addLines counts the lines of the edited and moved files, whose objects are
+// looked up in the listing of head.
+func (store *CommitStore) addLines(ctx context.Context, files []pullrequest.ChangedFile, paths []string, objects []string) error {
+	fileByPath := make(map[string]int, len(files))
+	for index, file := range files {
+		if hasLinesLeft(file) {
+			fileByPath[file.Path()] = index
+		}
+	}
+	wanted := make([]int, 0, len(fileByPath))
+	request := strings.Builder{}
+	for index, path := range paths {
+		if fileIndex, isWanted := fileByPath[path]; isWanted && objects[index] != "" {
+			wanted = append(wanted, fileIndex)
+			request.WriteString(objects[index] + "\n")
+		}
+	}
+	if len(wanted) == 0 {
+		return nil
+	}
+	read := func(output io.Reader) error {
+		reader := bufio.NewReaderSize(output, 64<<10)
+		for _, fileIndex := range wanted {
+			lines, err := readBlobLines(reader)
+			if err != nil {
+				return fmt.Errorf("counting the lines of %s: %w", files[fileIndex].Path(), err)
+			}
+			files[fileIndex] = files[fileIndex].WithLines(lines)
+		}
+		return nil
+	}
+	options := gitOptions{input: strings.NewReader(request.String()), output: read}
+	_, err := runGitWith(ctx, store.directory, options, "--git-dir=.", "cat-file", "--batch")
+	return err
+}
+
+// readBlobLines reads one answer of `git cat-file --batch`: "<object> <type>
+// <size>", then the content and a newline.
+func readBlobLines(reader *bufio.Reader) (int64, error) {
+	header, err := reader.ReadString('\n')
+	if err != nil {
+		return 0, err
+	}
+	fields := strings.Fields(header)
+	if len(fields) != 3 {
+		return 0, fmt.Errorf("git cat-file printed %q", header)
+	}
+	size, err := strconv.ParseInt(fields[2], 10, 64)
+	if err != nil || size < 0 {
+		return 0, fmt.Errorf("git cat-file printed %q", header)
+	}
+	content := io.LimitReader(reader, size)
+	lines, err := countTextLines(content)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := reader.Discard(1); err != nil {
+		return 0, err
+	}
+	return lines, nil
 }
 
 // git names the repository instead of letting git discover it, which
@@ -104,27 +235,30 @@ func (store *CommitStore) git(ctx context.Context, arguments ...string) ([]byte,
 }
 
 // parseTreeListing reads `git ls-tree -r -l -z`: "<mode> <type> <object>
-// <size>\t<path>", with the size padded, and "-" for submodules.
-func parseTreeListing(output []byte) ([]string, []int64, error) {
+// <size>\t<path>", with the size padded, and "-" for submodules. It returns
+// paths, sizes and objects; a submodule's object is not here, so it is "".
+func parseTreeListing(output []byte) ([]string, []int64, []string, error) {
 	entries := splitNUL(output)
 	paths := make([]string, 0, len(entries))
 	sizes := make([]int64, 0, len(entries))
+	objects := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		metadata, path, found := strings.Cut(entry, "\t")
 		fields := strings.Fields(metadata)
 		if !found || len(fields) != 4 {
-			return nil, nil, fmt.Errorf("git ls-tree printed %q", entry)
+			return nil, nil, nil, fmt.Errorf("git ls-tree printed %q", entry)
 		}
-		size := int64(0)
+		size, object := int64(0), ""
 		if fields[0] != gitlinkMode {
 			parsed, err := strconv.ParseInt(fields[3], 10, 64)
 			if err != nil {
-				return nil, nil, errors.New("git ls-tree printed size " + strconv.Quote(fields[3]) + " for " + path)
+				return nil, nil, nil, errors.New("git ls-tree printed size " + strconv.Quote(fields[3]) + " for " + path)
 			}
-			size = parsed
+			size, object = parsed, fields[2]
 		}
 		paths = append(paths, path)
 		sizes = append(sizes, size)
+		objects = append(objects, object)
 	}
-	return paths, sizes, nil
+	return paths, sizes, objects, nil
 }

@@ -9,23 +9,27 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/exec"
-	"runtime"
+	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"time"
 
+	"wtreef/internal/desktop"
+	"wtreef/internal/folders"
 	"wtreef/internal/localgit"
 	"wtreef/internal/pullrequest"
+	"wtreef/internal/recent"
 	"wtreef/internal/server"
 )
 
 const (
 	defaultLocalListenAddress = "127.0.0.1:3753"
-	// fallbackLocalListenAddress lets the OS pick a port when the default
-	// one is taken, e.g. by wtreef running for another checkout.
+	// fallbackLocalListenAddress lets the OS pick a port when something other
+	// than a wtreef of this version has the default one.
 	fallbackLocalListenAddress = "127.0.0.1:0"
 	localConnectionsMax        = 64
 	startupTimeout             = 60 * time.Second
+	editorVariable             = "WTREEF_EDITOR"
 )
 
 // loopbackHosts are the names a browser on this machine uses for us.
@@ -36,20 +40,24 @@ type localOptions struct {
 	// listenExplicit is set when -listen was given; then a taken port is
 	// an error instead of a reason to pick another.
 	listenExplicit bool
-	directory      string
+	// home opens the page where a change is chosen instead of one change.
+	home bool
+	// directory is what to show, "" when it was not named.
+	directory string
 	// pullRequest is shown instead of directory when it is set.
 	pullRequest  *pullrequest.ID
 	base         string
+	editor       string
 	open         bool
 	webDirectory string
 	// version asks for the build's version instead of a page.
 	version bool
 }
 
-// runLocal shows the current branch of the checkout, or a pull request, in a
-// browser.
-func runLocal(arguments []string) int {
-	parsed, err := parseLocalOptions(arguments, os.Stderr)
+// runLocal shows a folder's branch, a pull request, or the opening page in a
+// browser. When a wtreef is running already, that one shows it.
+func runLocal(arguments []string, home bool) int {
+	parsed, err := parseLocalOptions(arguments, home, os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
@@ -61,74 +69,163 @@ func runLocal(arguments []string) int {
 		printVersion()
 		return 0
 	}
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	config := server.LocalConfig{ReloadAssets: parsed.webDirectory != "", Logger: logger}
-	description := ""
-	if parsed.pullRequest != nil {
-		description, err = openPullRequest(&config, *parsed.pullRequest)
-	} else {
-		description, err = openBranch(&config, parsed)
-	}
-	if err != nil {
+	if err := showLocal(parsed); err != nil {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 1
 	}
+	return 0
+}
+
+func showLocal(parsed localOptions) error {
+	screen := desktop.New(parsed.editor)
+	shown, description, err := chooseChange(parsed)
+	if err != nil {
+		return err
+	}
+	page := "/"
+	if shown != nil {
+		page = server.PagePath(*shown)
+	}
+	announce := func(address string) {
+		fmt.Fprintf(os.Stdout, "wtreef: %s\n  %s\n", description, address)
+		if parsed.open {
+			screen.OpenPage(address)
+		}
+	}
+	if !parsed.listenExplicit && parsed.webDirectory == "" && handOver(shown) {
+		announce("http://localhost:" + defaultPort() + page)
+		return nil
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	assets, err := openAssets(parsed.webDirectory)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
-		return 1
+		return err
+	}
+	config, err := localConfig(screen, logger)
+	if err != nil {
+		return err
 	}
 	listener, err := listenLocal(parsed)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
-		return 1
+		return err
 	}
+	config.Shown = shown
 	config.Assets = assets
+	config.ReloadAssets = parsed.webDirectory != ""
 	config.AllowedHosts = allowedHosts(listener.Addr())
 	handler, err := server.NewLocal(config)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
-		return 1
+		return err
 	}
-	url := pageURL(listener.Addr())
-	fmt.Fprintf(os.Stdout, "wtreef: %s\n  %s\n", description, url)
+	announce(originOf(listener.Addr()) + page)
 	if warning := exposureWarning(listener.Addr()); warning != "" {
 		fmt.Fprintln(os.Stderr, "wtreef:", warning)
 	}
-	if parsed.open {
-		openBrowser(url)
-	}
 	// Nothing to drain: the only client is the page, and it can be reloaded.
-	return serveUntilSignal(listener, handler, localConnectionsMax, 0, logger)
+	code := serveUntilSignal(listener, handler, localConnectionsMax, 0, logger)
+	handler.Close()
+	if code != 0 {
+		return errors.New("the server stopped")
+	}
+	return nil
 }
 
-// openBranch reads the branch once up front, so a missing base branch is
-// reported in the terminal rather than on a page.
-func openBranch(config *server.LocalConfig, parsed localOptions) (string, error) {
-	startupContext, cancel := context.WithTimeout(context.Background(), startupTimeout)
+// chooseChange says what to show, nil for the opening page. A folder is read
+// once up front, so that a missing base branch is reported in the terminal
+// rather than on a page.
+func chooseChange(parsed localOptions) (*recent.Key, string, error) {
+	const homeDescription = "choose a pull request or a folder"
+	if parsed.home {
+		return nil, homeDescription, nil
+	}
+	if id := parsed.pullRequest; id != nil {
+		named := recent.PullRequest{Owner: id.Repository().Owner(), Repo: id.Repository().Name(), Number: id.Number()}
+		return &recent.Key{PullRequest: &named}, id.String(), nil
+	}
+	directory := parsed.directory
+	if directory == "" {
+		directory = "."
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancel()
-	repository, err := localgit.Open(startupContext, parsed.directory, parsed.base)
-	if err != nil {
-		return "", err
+	repository, err := localgit.Open(ctx, directory, parsed.base)
+	if parsed.directory == "" && parsed.base == "" && errors.Is(err, localgit.ErrNotRepository) {
+		return nil, "this folder has no git repository, so " + homeDescription, nil
 	}
-	snapshot, err := repository.Snapshot(startupContext)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	config.Branch = repository
-	return describeBranch(snapshot) + ", " + plural(len(snapshot.Files), "file", "files"), nil
+	snapshot, err := repository.Snapshot(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	description := describeBranch(snapshot) + ", " + plural(len(snapshot.Files), "file", "files")
+	return &recent.Key{Folder: repository.Root(), Base: parsed.base}, description, nil
 }
 
-func parseLocalOptions(arguments []string, output io.Writer) (localOptions, error) {
-	flags := flag.NewFlagSet("wtreef", flag.ContinueOnError)
+func localConfig(screen *desktop.Desktop, logger *slog.Logger) (server.LocalConfig, error) {
+	source, err := newPullRequests(logger)
+	if err != nil {
+		return server.LocalConfig{}, err
+	}
+	configuration, err := os.UserConfigDir()
+	if err != nil {
+		return server.LocalConfig{}, err
+	}
+	store := recent.NewStore(filepath.Join(configuration, "wtreef", "recent.json"))
+	known := func() []string {
+		entries, err := store.List()
+		if err != nil {
+			return nil
+		}
+		paths := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			if entry.Folder != "" {
+				paths = append(paths, entry.Folder)
+			}
+		}
+		return paths
+	}
+	return server.LocalConfig{
+		PullRequests: source,
+		OpenFolder: func(ctx context.Context, directory string, base string) (server.LocalFolder, error) {
+			repository, err := localgit.Open(ctx, directory, base)
+			if err != nil {
+				// Not the nil pointer: an interface that holds one is not nil.
+				return nil, err
+			}
+			return repository, nil
+		},
+		FindFolders: folders.NewFinder(known).Find,
+		Desktop:     screen,
+		Recent:      store,
+		Status:      server.LocalStatus{App: server.LocalAppName, API: server.LocalAPIVersion, Version: buildVersion(), PID: os.Getpid()},
+		Logger:      logger,
+	}, nil
+}
+
+func buildVersion() string {
+	buildInfo, _ := debug.ReadBuildInfo()
+	return versionText(version, buildInfo)
+}
+
+func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOptions, error) {
+	name := "wtreef"
+	if home {
+		name = "wtreef home"
+	}
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
-		fmt.Fprint(output, usage, "\nFlags of 'wtreef [flags] [directory or pull request]':\n")
+		fmt.Fprint(output, usage, "\nFlags of 'wtreef' and 'wtreef home':\n")
 		flags.PrintDefaults()
 	}
-	parsed := localOptions{}
-	flags.StringVar(&parsed.listenAddress, "listen", defaultLocalListenAddress, "address to listen on; if the default port is taken, another is picked")
-	flags.StringVar(&parsed.base, "base", "", "branch or commit to compare against (default: origin/HEAD, then origin/main, origin/master, main, master)")
+	parsed := localOptions{home: home}
+	flags.StringVar(&parsed.listenAddress, "listen", defaultLocalListenAddress, "address to listen on; if the default port is taken by another program, another is picked")
+	if !home {
+		flags.StringVar(&parsed.base, "base", "", "branch or commit to compare against (default: origin/HEAD, then origin/main, origin/master, main, master)")
+	}
+	flags.StringVar(&parsed.editor, "editor", os.Getenv(editorVariable), "command that opens a folder's files, for example 'code -r' (default: $"+editorVariable+", then an editor that is installed)")
 	flags.BoolVar(&parsed.open, "open", true, "open the page in the browser")
 	flags.StringVar(&parsed.webDirectory, "web-dir", "", "serve the frontend from this directory instead of the embedded build")
 	flags.BoolVar(&parsed.version, "version", false, "print the version and exit")
@@ -140,9 +237,11 @@ func parseLocalOptions(arguments []string, output io.Writer) (localOptions, erro
 			parsed.listenExplicit = true
 		}
 	})
+	if home && flags.NArg() > 0 {
+		return localOptions{}, fmt.Errorf("wtreef home takes no directory or pull request, got %v", flags.Args())
+	}
 	switch flags.NArg() {
 	case 0:
-		parsed.directory = "."
 	case 1:
 		id, isPullRequest, err := parsePullRequestArgument(flags.Arg(0))
 		if err != nil {
@@ -198,19 +297,19 @@ func exposureWarning(address net.Addr) string {
 		return ""
 	}
 	return "warning: listening on " + address.String() + ", so anyone who can reach this machine on the network " +
-		"can see the branch or pull request, its file names and sizes. Leave out -listen to keep it to yourself."
+		"can see the folder or pull request that you named, its file names and sizes. Leave out -listen to keep it to yourself."
 }
 
-func pageURL(address net.Addr) string {
+func originOf(address net.Addr) string {
 	tcpAddress, isTCP := address.(*net.TCPAddr)
 	if !isTCP {
-		return "http://" + address.String() + "/"
+		return "http://" + address.String()
 	}
 	host := "localhost"
 	if !tcpAddress.IP.IsLoopback() && !tcpAddress.IP.IsUnspecified() {
 		host = tcpAddress.IP.String()
 	}
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(tcpAddress.Port)) + "/"
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(tcpAddress.Port))
 }
 
 func describeBranch(snapshot localgit.Snapshot) string {
@@ -230,21 +329,4 @@ func plural(count int, singular string, pluralForm string) string {
 		return "1 " + singular
 	}
 	return strconv.Itoa(count) + " " + pluralForm
-}
-
-// openBrowser is best effort: the URL is printed either way.
-func openBrowser(url string) {
-	var command *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		command = exec.Command("open", url)
-	case "windows":
-		command = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	default:
-		command = exec.Command("xdg-open", url)
-	}
-	if err := command.Start(); err != nil {
-		return
-	}
-	go func() { _ = command.Wait() }()
 }

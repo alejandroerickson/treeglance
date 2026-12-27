@@ -41,6 +41,8 @@ type node struct {
 	additions int64
 	deletions int64
 	fileCount int64
+	lines     int64
+	movedFrom string
 }
 
 // emit lays the layout out in pre-order with an explicit stack: a directory,
@@ -68,6 +70,7 @@ func (layout *layout) emit() Nodes {
 			nodes.append(node{
 				name: file.name, parent: pending.parentNode, kind: KindFile, status: file.status,
 				bytes: changedFileBytes(file), additions: file.additions, deletions: file.deletions, fileCount: 1,
+				lines: file.lines, movedFrom: file.movedFrom,
 			})
 		case sourceCandidate:
 			unchanged := layout.candidates[pending.index]
@@ -148,6 +151,8 @@ func newNodes(capacity int) Nodes {
 		Additions:  make([]int64, 0, capacity),
 		Deletions:  make([]int64, 0, capacity),
 		FileCounts: make([]int64, 0, capacity),
+		Lines:      make([]int64, 0, capacity),
+		MovedFrom:  make([]string, 0, capacity),
 	}
 }
 
@@ -191,7 +196,9 @@ func (nodes *Nodes) append(value node) {
 	if value.status == pullrequest.StatusUnchanged {
 		assert(value.additions == 0, "unchanged nodes have no additions")
 		assert(value.deletions == 0, "unchanged nodes have no deletions")
+		assert(value.lines == 0, "only changed files say how long they are")
 	}
+	assert(value.movedFrom == "" || value.status == pullrequest.StatusRenamed, "only renamed files moved")
 	assert(!strings.Contains(value.name, "/"), "names are single segments")
 	assert(value.bytes >= 0, "bytes are not negative")
 	nodes.Names = append(nodes.Names, value.name)
@@ -202,4 +209,6 @@ func (nodes *Nodes) append(value node) {
 	nodes.Additions = append(nodes.Additions, value.additions)
 	nodes.Deletions = append(nodes.Deletions, value.deletions)
 	nodes.FileCounts = append(nodes.FileCounts, value.fileCount)
+	nodes.Lines = append(nodes.Lines, value.lines)
+	nodes.MovedFrom = append(nodes.MovedFrom, value.movedFrom)
 }

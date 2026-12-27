@@ -38,27 +38,22 @@ func TestParsePullRequestArgument(t *testing.T) {
 }
 
 func TestParseLocalOptionsPullRequest(t *testing.T) {
-	parsed, err := parseLocalOptions([]string{"-open=false", "cli/cli#9000"}, io.Discard)
+	parsed, err := parseLocalOptions([]string{"-open=false", "cli/cli#9000"}, false, io.Discard)
 	if err != nil || parsed.pullRequest == nil || parsed.pullRequest.String() != "cli/cli#9000" || parsed.directory != "" {
 		t.Fatalf("parsed = %+v, error %v", parsed, err)
 	}
-	if _, err := parseLocalOptions([]string{"-base", "main", "cli/cli#9000"}, io.Discard); err == nil || !strings.Contains(err.Error(), "-base") {
+	if _, err := parseLocalOptions([]string{"-base", "main", "cli/cli#9000"}, false, io.Discard); err == nil || !strings.Contains(err.Error(), "-base") {
 		t.Fatalf("-base with a pull request: error = %v", err)
 	}
 }
 
-func TestDescribePullRequestTellsWhenCountsDiffer(t *testing.T) {
-	repository, err := pullrequest.ParseRepository("cli", "cli")
+func TestWithFilesKeepsGitHubsCounts(t *testing.T) {
+	file, err := pullrequest.NewChangedFile("a.go", pullrequest.StatusModified, 5, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pull := pullrequest.PullRequest{Repository: repository, Number: 9000, BaseRef: "trunk", ChangedFiles: 4, Additions: 123, Deletions: 2}
-	if got := describePullRequest(pull, pull); got != "cli/cli#9000 against trunk, 4 files, +123 -2, the same as on GitHub" {
-		t.Fatalf("same counts: %s", got)
-	}
-	onGitHub := pull
-	onGitHub.ChangedFiles = 5
-	if got := describePullRequest(pull, onGitHub); !strings.Contains(got, "GitHub counts 5 files, +123 -2") {
-		t.Fatalf("other counts: %s", got)
+	pull := withFiles(pullrequest.PullRequest{ChangedFiles: 4, Additions: 123, Deletions: 2}, []pullrequest.ChangedFile{file})
+	if pull.ChangedFiles != 1 || pull.Additions != 5 || pull.Deletions != 2 || *pull.OnGitHub != (pullrequest.Counts{ChangedFiles: 4, Additions: 123, Deletions: 2}) {
+		t.Fatalf("pull = %+v, on GitHub %+v", pull, pull.OnGitHub)
 	}
 }

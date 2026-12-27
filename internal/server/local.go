@@ -2,123 +2,198 @@ package server
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
-	"wtreef/internal/cache"
-	"wtreef/internal/contain"
 	"wtreef/internal/localgit"
-	"wtreef/internal/prune"
 	"wtreef/internal/pullrequest"
+	"wtreef/internal/recent"
 )
 
 const (
-	localAPIPath = "/api/local"
-	// localBuildTimeout bounds one read of the checkout; git on a large
-	// repository takes seconds, not minutes.
-	localBuildTimeout = 60 * time.Second
-	localFlightKey    = "treemap"
+	// LocalAPIVersion changes when a wtreef in a terminal can no longer hand
+	// a change to one of another version that is already running.
+	LocalAPIVersion = 1
+	// StatusPath answers with LocalStatus.
+	StatusPath = "/api/status"
+	// OpenFolderPath takes a LocalFolderRequest.
+	OpenFolderPath = "/api/folders/open"
+	folderPagePath = "/folder"
+
+	// A folder takes seconds, but a slow disk should not make it fail. The
+	// first fetch of a large repository takes minutes.
+	folderTimeout      = 5 * time.Minute
+	pullRequestTimeout = time.Hour
+	requestTimeout     = 30 * time.Second
 )
 
-// LocalBranch is the subset of localgit.Repository the local server needs.
-type LocalBranch interface {
+// LocalStatus says which wtreef is running, to one that is being started.
+type LocalStatus struct {
+	App     string `json:"app"`
+	API     int    `json:"api"`
+	Version string `json:"version"`
+	PID     int    `json:"pid"`
+}
+
+// LocalAppName is LocalStatus.App.
+const LocalAppName = "wtreef"
+
+// LocalFolder is an opened checkout.
+type LocalFolder interface {
+	Root() string
+	Head(ctx context.Context) (string, time.Time)
 	Snapshot(ctx context.Context) (localgit.Snapshot, error)
 }
 
-// LocalPullRequest is a pull request read with git, so it is never truncated.
-type LocalPullRequest interface {
-	Load(ctx context.Context) (pullrequest.PullRequest, pullrequest.Tree, error)
+// LocalPullRequests reads pull requests with git, so they are never truncated.
+type LocalPullRequests interface {
+	Load(ctx context.Context, id pullrequest.ID, progress *LoadProgress) (pullrequest.PullRequest, pullrequest.Tree, error)
+	// Forget frees what was kept of one.
+	Forget(ctx context.Context, id pullrequest.ID) error
 }
 
-// LocalConfig takes either a Branch or a PullRequest to show.
+// LocalDesktop is what needs the person's own screen; see package desktop.
+type LocalDesktop interface {
+	Folder(ctx context.Context, text string) (string, error)
+	Place(path string) string
+	CanChooseFolder() bool
+	ChooseFolder(ctx context.Context) (string, error)
+	OpenInEditor(path string) error
+}
+
 type LocalConfig struct {
-	Branch       LocalBranch
-	PullRequest  LocalPullRequest
+	PullRequests LocalPullRequests
+	OpenFolder   func(ctx context.Context, directory string, base string) (LocalFolder, error)
+	// FindFolders looks for a dropped folder; see package folders.
+	FindFolders func(ctx context.Context, name string, entries []string) []string
+	Desktop     LocalDesktop
+	Recent      *recent.Store
+	// Shown is the change named on the command line, nil for none. It is the
+	// only one that other computers can see, where -listen lets them in.
+	Shown        *recent.Key
 	Assets       fs.FS
 	ReloadAssets bool
 	// AllowedHosts are the host names (no port) the server answers to.
 	// Empty allows any host.
 	AllowedHosts []string
+	Status       LocalStatus
 	Logger       *slog.Logger
 }
 
-// LocalServer serves one checkout's current branch, or one pull request, to
-// a browser on the same machine. There is no cache: every page load reads the
-// working tree, or asks GitHub where the pull request is now.
+// LocalServer shows folders and pull requests to a browser on the same
+// machine. Nothing it shows is cached: opening a page reads the folder, or
+// asks GitHub where the pull request is, again.
 type LocalServer struct {
-	build        func(ctx context.Context) ([]byte, error)
-	assets       *assetServer
-	flight       *cache.Group[[]byte]
-	allowedHosts []string
-	logger       *slog.Logger
+	config LocalConfig
+	assets *assetServer
+	jobs   *jobRegistry
+	opened *openedFolders
+	logger *slog.Logger
 }
 
 func NewLocal(config LocalConfig) (*LocalServer, error) {
-	assert((config.Branch != nil) != (config.PullRequest != nil), "either a branch or a pull request is required")
+	assert(config.PullRequests != nil && config.OpenFolder != nil && config.FindFolders != nil, "a local server reads changes")
+	assert(config.Desktop != nil && config.Recent != nil, "a local server has a desktop and a list of recent changes")
 	assert(config.Logger != nil, "logger is required")
 	assets, err := newAssetServer(config.Assets, config.ReloadAssets, ModeLocal, config.Logger)
 	if err != nil {
 		return nil, err
 	}
 	server := &LocalServer{
-		assets:       assets,
-		flight:       cache.NewGroup[[]byte](config.Logger),
-		allowedHosts: config.AllowedHosts,
-		logger:       config.Logger,
+		config: config, assets: assets, jobs: newJobRegistry(config.Logger),
+		opened: newOpenedFolders(config.Recent), logger: config.Logger,
 	}
-	if config.PullRequest != nil {
-		server.build = func(ctx context.Context) ([]byte, error) { return server.buildPullRequest(ctx, config.PullRequest) }
-	} else {
-		server.build = func(ctx context.Context) ([]byte, error) { return server.buildBranch(ctx, config.Branch) }
+	if config.Shown != nil && config.Shown.Folder != "" {
+		server.opened.add(config.Shown.Folder)
 	}
 	return server, nil
 }
+
+// Close stops the work in progress and waits a moment for it to clean up.
+func (server *LocalServer) Close() { server.jobs.close() }
 
 func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	setSecurityHeaders(writer.Header())
 	path := request.URL.EscapedPath()
 	isAPI := strings.HasPrefix(path, apiPrefix)
-	if request.Method != http.MethodGet && request.Method != http.MethodHead {
-		serveNotFound(writer, isAPI)
-		return
-	}
 	// A web page can point its own host name at 127.0.0.1 (DNS rebinding)
 	// and then read this server as same-origin. It cannot change the Host
 	// header the browser sends, so only local names are answered.
 	if !server.isAllowedHost(request.Host) {
-		writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		writer.Header().Set("Cache-Control", "no-store")
-		writeBody(writer, http.StatusForbidden, []byte("wtreef answers only to localhost\n"))
+		serveForbidden(writer, "wtreef answers only to localhost\n")
+		return
+	}
+	if isAPI {
+		server.serveAPI(writer, request, path)
+		return
+	}
+	if request.Method != http.MethodGet && request.Method != http.MethodHead {
+		serveNotFound(writer, false)
 		return
 	}
 	switch {
-	case path == localAPIPath:
-		server.serveTreemap(writer, request)
 	case path == "/":
+		server.serveHome(writer, request)
+	case path == folderPagePath, isPullRequestPagePath(path):
 		server.assets.servePage(writer)
 	case path == healthPath:
 		serveHealth(writer)
 	case strings.HasPrefix(path, assetsPrefix):
 		server.assets.serveAsset(writer, request, strings.TrimPrefix(path, assetsPrefix))
 	default:
-		serveNotFound(writer, isAPI)
+		serveNotFound(writer, false)
 	}
 }
 
+// serveHome sends another computer to the one change it may see.
+func (server *LocalServer) serveHome(writer http.ResponseWriter, request *http.Request) {
+	if isFromThisComputer(request) {
+		server.assets.servePage(writer)
+		return
+	}
+	if server.config.Shown == nil {
+		serveForbidden(writer, "wtreef shows its opening page only on the computer it runs on\n")
+		return
+	}
+	writer.Header().Set("Cache-Control", "no-store")
+	http.Redirect(writer, request, PagePath(*server.config.Shown), http.StatusFound)
+}
+
+// PagePath is where a change is shown.
+func PagePath(key recent.Key) string {
+	if pull := key.PullRequest; pull != nil {
+		id, err := pullRequestID(*pull)
+		assert(err == nil, "a key names a real pull request")
+		return "/" + id.Repository().String() + "/pull/" + numberText(id)
+	}
+	query := url.Values{"path": {key.Folder}}
+	if key.Base != "" {
+		query.Set("base", key.Base)
+	}
+	// "/" is legal in a query, and leaving it alone keeps the address readable.
+	return folderPagePath + "?" + strings.ReplaceAll(query.Encode(), "%2F", "/")
+}
+
+func serveForbidden(writer http.ResponseWriter, message string) {
+	writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	writer.Header().Set("Cache-Control", "no-store")
+	writeBody(writer, http.StatusForbidden, []byte(message))
+}
+
 func (server *LocalServer) isAllowedHost(hostHeader string) bool {
-	if len(server.allowedHosts) == 0 {
+	if len(server.config.AllowedHosts) == 0 {
 		return true
 	}
 	host, _, err := net.SplitHostPort(hostHeader)
 	if err != nil {
 		host = strings.TrimSuffix(strings.TrimPrefix(hostHeader, "["), "]")
 	}
-	for _, allowed := range server.allowedHosts {
+	for _, allowed := range server.config.AllowedHosts {
 		if strings.EqualFold(host, allowed) {
 			return true
 		}
@@ -126,58 +201,30 @@ func (server *LocalServer) isAllowedHost(hostHeader string) bool {
 	return false
 }
 
-// serveTreemap coalesces concurrent loads, e.g. several open tabs reloading
-// at once, into one read.
-func (server *LocalServer) serveTreemap(writer http.ResponseWriter, request *http.Request) {
-	body, err := server.flight.Do(request.Context(), localFlightKey, func() ([]byte, error) {
-		workContext, cancel := context.WithTimeout(context.Background(), localBuildTimeout)
-		defer cancel()
-		return server.build(workContext)
-	})
-	if errors.Is(err, contain.ErrPanicked) {
-		writeAPIError(writer, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
+// isFromThisComputer is false for a request that came over the network,
+// which -listen can let in. There is no login, so where a request comes from
+// is all there is to go by.
+func isFromThisComputer(request *http.Request) bool {
+	host, _, err := net.SplitHostPort(request.RemoteAddr)
 	if err != nil {
-		if request.Context().Err() == nil {
-			server.logger.Warn("reading the changes failed", "error", err)
-		}
-		writeAPIError(writer, http.StatusInternalServerError, "local_error", err.Error())
-		return
+		return false
 	}
-	writer.Header().Set("Content-Type", "application/json")
-	writer.Header().Set("Cache-Control", "no-store")
-	writeBody(writer, http.StatusOK, body)
+	address := net.ParseIP(host)
+	return address != nil && address.IsLoopback()
 }
 
-func (server *LocalServer) buildPullRequest(ctx context.Context, source LocalPullRequest) ([]byte, error) {
-	pull, tree, err := source.Load(ctx)
-	if err != nil {
-		return nil, err
+// isFromOwnPage is false when another website's page made the browser ask.
+// Its script cannot read the answer, but a request can start work, open a
+// file, or read a folder that a stranger prepared. Programs other than
+// browsers send neither header.
+func isFromOwnPage(request *http.Request) bool {
+	if site := request.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return false
 	}
-	assert(!tree.Truncated() && !pull.FilesTruncated(), "git lists everything")
-	return prune.Marshal(prune.NewResponse(pull, tree, time.Now())), nil
-}
-
-func (server *LocalServer) buildBranch(ctx context.Context, branch LocalBranch) ([]byte, error) {
-	started := time.Now()
-	snapshot, err := branch.Snapshot(ctx)
-	if err != nil {
-		return nil, err
+	origin := request.Header.Get("Origin")
+	if origin == "" {
+		return true
 	}
-	response := prune.NewBranchResponse(prune.ResponseBranch{
-		Repo:        snapshot.Name,
-		HeadRef:     snapshot.HeadRef,
-		BaseRef:     snapshot.BaseRef,
-		BaseSHA:     snapshot.BaseSHA,
-		HeadSHA:     snapshot.HeadSHA,
-		Uncommitted: snapshot.Uncommitted,
-		Additions:   snapshot.Additions,
-		Deletions:   snapshot.Deletions,
-	}, snapshot.Tree, snapshot.Files, time.Now())
-	body := prune.MarshalBranch(response)
-	server.logger.Debug("branch built", "head", snapshot.HeadRef, "base", snapshot.BaseRef,
-		"files", len(snapshot.Files), "tree_entries", snapshot.Tree.Len(), "nodes", len(response.Tree.Names),
-		"body_bytes", len(body), "duration_ms", time.Since(started).Milliseconds())
-	return body, nil
+	address, err := url.Parse(origin)
+	return err == nil && address.Scheme == "http" && strings.EqualFold(address.Host, request.Host)
 }

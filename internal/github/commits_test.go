@@ -57,3 +57,17 @@ func TestFetchMergeBase(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchLogin(t *testing.T) {
+	fake := newFakeGitHub(t)
+	body := `{"login":"octocat","id":1}`
+	fake.tree = func(writer http.ResponseWriter) { fmt.Fprint(writer, body) }
+	client, _ := newTestClient(t, fake, 4)
+	if login, err := client.FetchLogin(context.Background()); err != nil || login != "octocat" || fake.treePath != "/user" {
+		t.Fatalf("login %q from %s, error %v", login, fake.treePath, err)
+	}
+	body = `{}`
+	if _, err := client.FetchLogin(context.Background()); !errors.Is(err, ErrUpstream) {
+		t.Fatalf("no login: error = %v, want ErrUpstream", err)
+	}
+}

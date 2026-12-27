@@ -49,28 +49,28 @@ func TestParseOptionsRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestParseLocalOptions(t *testing.T) {
-	parsed, err := parseLocalOptions(nil, io.Discard)
+	parsed, err := parseLocalOptions(nil, false, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.listenAddress != "127.0.0.1:3753" || parsed.listenExplicit || parsed.directory != "." || !parsed.open || parsed.base != "" {
+	if parsed.listenAddress != "127.0.0.1:3753" || parsed.listenExplicit || parsed.directory != "" || !parsed.open || parsed.base != "" {
 		t.Fatalf("defaults = %+v", parsed)
 	}
-	parsed, err = parseLocalOptions([]string{"-listen", "127.0.0.1:4000", "-base", "origin/develop", "-open=false", "../repo"}, io.Discard)
+	parsed, err = parseLocalOptions([]string{"-listen", "127.0.0.1:4000", "-base", "origin/develop", "-open=false", "../repo"}, false, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if parsed.listenAddress != "127.0.0.1:4000" || !parsed.listenExplicit || parsed.directory != "../repo" || parsed.open || parsed.base != "origin/develop" {
 		t.Fatalf("parsed = %+v", parsed)
 	}
-	if _, err := parseLocalOptions([]string{"a", "b"}, io.Discard); err == nil || !strings.Contains(err.Error(), "at most one directory") {
+	if _, err := parseLocalOptions([]string{"a", "b"}, false, io.Discard); err == nil || !strings.Contains(err.Error(), "at most one directory") {
 		t.Fatalf("two directories: error = %v", err)
 	}
 }
 
 func TestParseVersionFlag(t *testing.T) {
 	for _, argument := range []string{"-version", "--version"} {
-		if parsed, err := parseLocalOptions([]string{argument}, io.Discard); err != nil || !parsed.version {
+		if parsed, err := parseLocalOptions([]string{argument}, false, io.Discard); err != nil || !parsed.version {
 			t.Fatalf("%s: %+v, error %v", argument, parsed, err)
 		}
 		// Without the token and cache directory that serving needs.
@@ -162,8 +162,8 @@ func TestLocalAddresses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if url := pageURL(address); url != testCase.url {
-			t.Errorf("pageURL(%s) = %s, want %s", testCase.address, url, testCase.url)
+		if url := originOf(address) + "/"; url != testCase.url {
+			t.Errorf("originOf(%s) = %s, want %s", testCase.address, url, testCase.url)
 		}
 		if hosts := strings.Join(allowedHosts(address), " "); hosts != testCase.hosts {
 			t.Errorf("allowedHosts(%s) = %q, want %q", testCase.address, hosts, testCase.hosts)

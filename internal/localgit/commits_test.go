@@ -2,6 +2,8 @@ package localgit
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -56,6 +58,15 @@ func TestCommitStoreComparesWithoutHistoryOrCheckout(t *testing.T) {
 	if got := describeFiles(files); !slices.Equal(got, want) {
 		t.Fatalf("files =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	for _, file := range files {
+		want := map[string]int64{"src/edit.txt": 3, "src/new.txt": 20, "link.md": 2}[file.Path()]
+		if file.Lines() != want {
+			t.Errorf("%s has %d lines, want %d", file.Path(), file.Lines(), want)
+		}
+		if from := file.MovedFrom(); (file.Path() == "src/new.txt") != (from == "src/old.txt") {
+			t.Errorf("%s moved from %q", file.Path(), from)
+		}
+	}
 	wantTree := []string{".gitmodules 75", "keep.txt 5", "lib 0", "link.md 4", "src/edit.txt 6", "src/new.txt 220"}
 	if got := describeTree(tree); !slices.Equal(got, wantTree) {
 		t.Fatalf("tree = %v, want %v", got, wantTree)
@@ -84,6 +95,56 @@ func TestCommitStoreComparesWithoutHistoryOrCheckout(t *testing.T) {
 	if len(files) != len(want)+1 {
 		t.Fatalf("after a push: files = %v", describeFiles(files))
 	}
+
+	// Two are kept: dropping one keeps the store, dropping the other removes it.
+	check(t, store.Fetch(ctx, "file://"+origin, "unused", "8", base, head, nil))
+	check(t, store.Forget(ctx, "7"))
+	if _, _, err := store.Compare(ctx, base, head); err != nil {
+		t.Fatalf("8 is gone with 7: %v", err)
+	}
+	check(t, store.Forget(ctx, "8"))
+	if _, err := os.Stat(directory); !os.IsNotExist(err) {
+		t.Fatalf("the store is still there: %v", err)
+	}
+}
+
+func TestFetchStopsWhenAskedAndCanStartAgain(t *testing.T) {
+	origin := newRepository(t)
+	gitCommand(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+	writeFile(t, origin, "a.txt", "1\n")
+	gitCommand(t, origin, "add", ".")
+	gitCommand(t, origin, "commit", "-q", "-m", "only")
+	head := commitSHA(t, origin)
+	store, err := OpenCommitStore(context.Background(), filepath.Join(t.TempDir(), "repo.git"))
+	check(t, err)
+	// The lock that a killed git leaves behind.
+	writeFile(t, store.directory, "shallow.lock", "")
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if err := store.Fetch(stopped, "file://"+origin, "unused", "1", head, head, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("stopped fetch: error = %v", err)
+	}
+	check(t, store.Fetch(context.Background(), "file://"+origin, "unused", "1", head, head, nil))
+}
+
+func TestFetchProgressReadsWhatGitPrints(t *testing.T) {
+	got := make([]string, 0)
+	progress := &FetchProgress{OnObjects: func(done int64, total int64) { got = append(got, fmt.Sprintf("%d/%d", done, total)) }}
+	// In pieces, as a pipe delivers it.
+	for _, piece := range []string{
+		"remote: Counting objects: 100% (12/12), done.\n", "Receiving obj", "ects:  50% (10/20)\rReceiving objects: 100% (20/20), 1.2 MiB",
+		" | 3 MiB/s, done.\n", "Resolving deltas: 100% (3/3), done.\n",
+	} {
+		_, err := progress.Write([]byte(piece))
+		check(t, err)
+	}
+	if !slices.Equal(got, []string{"10/20", "20/20"}) {
+		t.Fatalf("progress = %v", got)
+	}
+	message := "remote: Counting objects: 100% (12/12), done.\nReceiving objects:  50% (10/20)\rfatal: early EOF\nerror: index-pack died"
+	if got := withoutProgress(message); got != "fatal: early EOF\nerror: index-pack died" {
+		t.Fatalf("withoutProgress = %q", got)
+	}
 }
 
 func commitSHA(t *testing.T, root string) pullrequest.CommitSHA {
@@ -97,7 +158,7 @@ func commitSHA(t *testing.T, root string) pullrequest.CommitSHA {
 
 func TestParseTreeListingRejectsWhatItCannotRead(t *testing.T) {
 	for _, output := range []string{"100644 blob abc 12", "100644 blob\ta.txt\x00", "100644 blob abc -\ta.txt\x00"} {
-		if _, _, err := parseTreeListing([]byte(output)); err == nil {
+		if _, _, _, err := parseTreeListing([]byte(output)); err == nil {
 			t.Errorf("parseTreeListing(%q) succeeded", output)
 		}
 	}
