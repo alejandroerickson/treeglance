@@ -1,0 +1,1119 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T00:11:13.812Z",
+  "title": "Design System: wtreef",
+  "extensions": {
+    "colorMeta": {
+      "dark-ground": {
+        "role": "neutral",
+        "displayName": "Ground, dark",
+        "canonical": "#0e0f12",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232427",
+          "#414246",
+          "#626367",
+          "#85868a",
+          "#a6a7ac",
+          "#c9cacf",
+          "#edeef1"
+        ]
+      },
+      "dark-glass": {
+        "role": "neutral",
+        "displayName": "Glass, dark",
+        "canonical": "rgba(24,25,30,.78)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#232429",
+          "#414248",
+          "#626369",
+          "#84868c",
+          "#a6a7ae",
+          "#c9cad1",
+          "#edeef3"
+        ]
+      },
+      "dark-edge": {
+        "role": "neutral",
+        "displayName": "Glass edge, dark",
+        "canonical": "rgba(255,255,255,.10)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "dark-shine": {
+        "role": "neutral",
+        "displayName": "Glass shine, dark",
+        "canonical": "rgba(255,255,255,.07)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "dark-fg": {
+        "role": "neutral",
+        "displayName": "Text, dark",
+        "canonical": "#ececef",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242426",
+          "#424244",
+          "#636365",
+          "#868688",
+          "#a7a7aa",
+          "#cacacd",
+          "#eeeef0"
+        ]
+      },
+      "dark-fg2": {
+        "role": "neutral",
+        "displayName": "Text, second, dark",
+        "canonical": "#aeb1bb",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#21242b",
+          "#40424a",
+          "#60636c",
+          "#83868f",
+          "#a4a7b1",
+          "#c7cad4",
+          "#eceef5"
+        ]
+      },
+      "dark-fg3": {
+        "role": "neutral",
+        "displayName": "Text, third, dark",
+        "canonical": "#9a9da8",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#21242c",
+          "#3f424b",
+          "#60636d",
+          "#838690",
+          "#a4a7b2",
+          "#c7cad6",
+          "#eceef5"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Line, dark",
+        "canonical": "rgba(255,255,255,.11)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "dark-hover": {
+        "role": "neutral",
+        "displayName": "Hover tint, dark",
+        "canonical": "rgba(255,255,255,.07)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "dark-press": {
+        "role": "neutral",
+        "displayName": "Press tint, dark",
+        "canonical": "rgba(255,255,255,.13)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "dark-same": {
+        "role": "neutral",
+        "displayName": "Left alone, dark",
+        "canonical": "#3e414c",
+        "tonalRamp": [
+          "#090b10",
+          "#21242e",
+          "#3f424d",
+          "#5f636f",
+          "#828692",
+          "#a3a7b4",
+          "#c6cad7",
+          "#eceef6"
+        ]
+      },
+      "dark-still": {
+        "role": "neutral",
+        "displayName": "Untouched file, dark",
+        "canonical": "#23252c",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22242b",
+          "#40424a",
+          "#60636b",
+          "#83868e",
+          "#a5a7b0",
+          "#c7cad4",
+          "#eceef4"
+        ]
+      },
+      "dark-plate": {
+        "role": "neutral",
+        "displayName": "Label plate, dark",
+        "canonical": "rgba(14,15,18,.8)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232427",
+          "#414246",
+          "#626367",
+          "#85868a",
+          "#a6a7ac",
+          "#c9cacf",
+          "#edeef1"
+        ]
+      },
+      "light-ground": {
+        "role": "neutral",
+        "displayName": "Ground, light",
+        "canonical": "#eceef2",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232427",
+          "#414246",
+          "#616367",
+          "#84868a",
+          "#a6a8ab",
+          "#c9cace",
+          "#edeef1"
+        ]
+      },
+      "light-glass": {
+        "role": "neutral",
+        "displayName": "Glass, light",
+        "canonical": "rgba(250,250,252,.78)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242425",
+          "#424244",
+          "#636365",
+          "#868688",
+          "#a7a7a9",
+          "#cacacc",
+          "#eeeeef"
+        ]
+      },
+      "light-edge": {
+        "role": "neutral",
+        "displayName": "Glass edge, light",
+        "canonical": "rgba(16,18,24,.11)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22242a",
+          "#404249",
+          "#60636b",
+          "#83868e",
+          "#a4a7b0",
+          "#c7cad3",
+          "#eceef4"
+        ]
+      },
+      "light-shine": {
+        "role": "neutral",
+        "displayName": "Glass shine, light",
+        "canonical": "rgba(255,255,255,.75)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "light-fg": {
+        "role": "neutral",
+        "displayName": "Text, light",
+        "canonical": "#14161b",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#222429",
+          "#404248",
+          "#616369",
+          "#83868d",
+          "#a5a8af",
+          "#c7cad2",
+          "#edeef3"
+        ]
+      },
+      "light-fg2": {
+        "role": "neutral",
+        "displayName": "Text, second, light",
+        "canonical": "#4a4e59",
+        "tonalRamp": [
+          "#090b10",
+          "#20242d",
+          "#3e424d",
+          "#5f636e",
+          "#818692",
+          "#a3a7b4",
+          "#c5cad7",
+          "#ebeef6"
+        ]
+      },
+      "light-fg3": {
+        "role": "neutral",
+        "displayName": "Text, third, light",
+        "canonical": "#5c606b",
+        "tonalRamp": [
+          "#090b10",
+          "#20242d",
+          "#3e424c",
+          "#5f636e",
+          "#828692",
+          "#a3a7b4",
+          "#c6cad7",
+          "#ebeef6"
+        ]
+      },
+      "light-line": {
+        "role": "neutral",
+        "displayName": "Line, light",
+        "canonical": "rgba(16,18,24,.13)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22242a",
+          "#404249",
+          "#60636b",
+          "#83868e",
+          "#a4a7b0",
+          "#c7cad3",
+          "#eceef4"
+        ]
+      },
+      "light-hover": {
+        "role": "neutral",
+        "displayName": "Hover tint, light",
+        "canonical": "rgba(16,18,24,.06)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22242a",
+          "#404249",
+          "#60636b",
+          "#83868e",
+          "#a4a7b0",
+          "#c7cad3",
+          "#eceef4"
+        ]
+      },
+      "light-press": {
+        "role": "neutral",
+        "displayName": "Press tint, light",
+        "canonical": "rgba(16,18,24,.11)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22242a",
+          "#404249",
+          "#60636b",
+          "#83868e",
+          "#a4a7b0",
+          "#c7cad3",
+          "#eceef4"
+        ]
+      },
+      "light-same": {
+        "role": "neutral",
+        "displayName": "Left alone, light",
+        "canonical": "#b7bbc5",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#21242b",
+          "#3f424b",
+          "#60636c",
+          "#82868f",
+          "#a4a8b1",
+          "#c6cad5",
+          "#eceef5"
+        ]
+      },
+      "light-still": {
+        "role": "neutral",
+        "displayName": "Untouched file, light",
+        "canonical": "#d9dce2",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#222428",
+          "#404247",
+          "#616368",
+          "#83868c",
+          "#a5a8ad",
+          "#c8cad0",
+          "#edeef2"
+        ]
+      },
+      "light-plate": {
+        "role": "neutral",
+        "displayName": "Label plate, light",
+        "canonical": "rgba(247,248,250,.84)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232425",
+          "#424244",
+          "#626365",
+          "#858688",
+          "#a7a8a9",
+          "#c9cacc",
+          "#eeeef0"
+        ]
+      },
+      "tile-ink-dark": {
+        "role": "neutral",
+        "displayName": "Tile ink, dark",
+        "canonical": "#0b0c0f",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232427",
+          "#414246",
+          "#626367",
+          "#84868a",
+          "#a6a7ac",
+          "#c9cacf",
+          "#edeef1"
+        ]
+      },
+      "tile-ink-light": {
+        "role": "neutral",
+        "displayName": "Tile ink, light",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232425",
+          "#424244",
+          "#626365",
+          "#858688",
+          "#a7a8a9",
+          "#c9cacc",
+          "#eeeef0"
+        ]
+      },
+      "dark-add-blue-amber": {
+        "role": "secondary",
+        "displayName": "Added, blue and amber, dark",
+        "canonical": "#4f86cc",
+        "tonalRamp": [
+          "#000829",
+          "#001f5c",
+          "#044181",
+          "#2d64a7",
+          "#5188ce",
+          "#72aaf3",
+          "#94ceff",
+          "#cef2ff"
+        ]
+      },
+      "dark-add": {
+        "role": "primary",
+        "displayName": "Added, GitHub green and red, dark",
+        "canonical": "#238636",
+        "tonalRamp": [
+          "#000e00",
+          "#002b05",
+          "#00500d",
+          "#037525",
+          "#3e9d4c",
+          "#66c370",
+          "#8ae792",
+          "#c0ffc4"
+        ]
+      },
+      "dark-del-blue-amber": {
+        "role": "secondary",
+        "displayName": "Deleted, blue and amber, dark",
+        "canonical": "#d08a4a",
+        "tonalRamp": [
+          "#1e0100",
+          "#480a00",
+          "#6c2e00",
+          "#925100",
+          "#b87433",
+          "#dd9656",
+          "#ffb979",
+          "#ffe5bf"
+        ]
+      },
+      "dark-del": {
+        "role": "primary",
+        "displayName": "Deleted, GitHub green and red, dark",
+        "canonical": "#da3633",
+        "tonalRamp": [
+          "#1d0000",
+          "#480002",
+          "#7d0008",
+          "#b70012",
+          "#e6433d",
+          "#ff7b6f",
+          "#ffb8af",
+          "#ffe7e3"
+        ]
+      },
+      "dark-add-text-blue-amber": {
+        "role": "secondary",
+        "displayName": "Added, text twin, blue and amber, dark",
+        "canonical": "#84a9da",
+        "tonalRamp": [
+          "#000b1f",
+          "#03234b",
+          "#22436d",
+          "#436592",
+          "#6588b7",
+          "#85aadb",
+          "#a7cdff",
+          "#d9f1ff"
+        ]
+      },
+      "dark-add-text": {
+        "role": "primary",
+        "displayName": "Added, text, GitHub green and red, dark",
+        "canonical": "#3fb950",
+        "tonalRamp": [
+          "#000e00",
+          "#002b02",
+          "#004f0c",
+          "#00761a",
+          "#1da138",
+          "#50c85e",
+          "#76ec81",
+          "#c0ffc2"
+        ]
+      },
+      "dark-del-text-blue-amber": {
+        "role": "secondary",
+        "displayName": "Deleted, text twin, blue and amber, dark",
+        "canonical": "#dbac85",
+        "tonalRamp": [
+          "#180600",
+          "#3d1800",
+          "#5f3811",
+          "#835934",
+          "#a87c56",
+          "#cb9d76",
+          "#f0c098",
+          "#ffe8d0"
+        ]
+      },
+      "dark-del-text": {
+        "role": "primary",
+        "displayName": "Deleted, text, GitHub green and red, dark",
+        "canonical": "#f85149",
+        "tonalRamp": [
+          "#1b0000",
+          "#480001",
+          "#7e0005",
+          "#b9000e",
+          "#e8413b",
+          "#ff7d71",
+          "#ffb8ae",
+          "#ffe7e3"
+        ]
+      },
+      "light-add-blue-amber": {
+        "role": "secondary",
+        "displayName": "Added, blue and amber, light",
+        "canonical": "#3a72ba",
+        "tonalRamp": [
+          "#00082a",
+          "#001e5f",
+          "#014084",
+          "#2b63aa",
+          "#4f88d1",
+          "#70aaf6",
+          "#92ceff",
+          "#cdf2ff"
+        ]
+      },
+      "light-add": {
+        "role": "primary",
+        "displayName": "Added, GitHub green and red, light",
+        "canonical": "#1f883d",
+        "tonalRamp": [
+          "#000e01",
+          "#002b07",
+          "#004f17",
+          "#00752b",
+          "#3a9d51",
+          "#63c375",
+          "#87e897",
+          "#beffc7"
+        ]
+      },
+      "light-del-blue-amber": {
+        "role": "secondary",
+        "displayName": "Deleted, blue and amber, light",
+        "canonical": "#c2752b",
+        "tonalRamp": [
+          "#200000",
+          "#4c0300",
+          "#712a00",
+          "#964d00",
+          "#bd7126",
+          "#e2934c",
+          "#ffb670",
+          "#ffe3bb"
+        ]
+      },
+      "light-del": {
+        "role": "primary",
+        "displayName": "Deleted, GitHub green and red, light",
+        "canonical": "#cf222e",
+        "tonalRamp": [
+          "#1b0001",
+          "#480004",
+          "#7e000e",
+          "#b9001a",
+          "#e83f43",
+          "#ff7c76",
+          "#ffb7b1",
+          "#ffe9e6"
+        ]
+      },
+      "light-add-text-blue-amber": {
+        "role": "secondary",
+        "displayName": "Added, text twin, blue and amber, light",
+        "canonical": "#2f5586",
+        "tonalRamp": [
+          "#000a22",
+          "#00224f",
+          "#1d4372",
+          "#3e6597",
+          "#6088bd",
+          "#81aae1",
+          "#a3ceff",
+          "#d7f1ff"
+        ]
+      },
+      "light-add-text": {
+        "role": "primary",
+        "displayName": "Added, text, GitHub green and red, light",
+        "canonical": "#1a7f37",
+        "tonalRamp": [
+          "#000e01",
+          "#002c06",
+          "#004f15",
+          "#04752d",
+          "#3f9c53",
+          "#66c377",
+          "#8ae799",
+          "#bdffc6"
+        ]
+      },
+      "light-del-text-blue-amber": {
+        "role": "secondary",
+        "displayName": "Deleted, text twin, blue and amber, light",
+        "canonical": "#89572d",
+        "tonalRamp": [
+          "#1a0400",
+          "#411500",
+          "#643504",
+          "#88562c",
+          "#ae794f",
+          "#d19a70",
+          "#f6bd91",
+          "#ffe7cc"
+        ]
+      },
+      "light-del-text": {
+        "role": "primary",
+        "displayName": "Deleted, text, GitHub green and red, light",
+        "canonical": "#d1242f",
+        "tonalRamp": [
+          "#1b0001",
+          "#480004",
+          "#7e000d",
+          "#b6021e",
+          "#e83f42",
+          "#ff7c75",
+          "#ffb7b0",
+          "#ffe9e6"
+        ]
+      },
+      "dark-add-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Added, lime and violet, dark",
+        "canonical": "#8cab45",
+        "tonalRamp": [
+          "#050f00",
+          "#172c00",
+          "#344c00",
+          "#546f00",
+          "#75932a",
+          "#96b650",
+          "#b8d974",
+          "#e3f8bd"
+        ]
+      },
+      "dark-del-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Deleted, lime and violet, dark",
+        "canonical": "#8a7fd6",
+        "tonalRamp": [
+          "#0c0229",
+          "#260d5c",
+          "#423281",
+          "#6154a7",
+          "#8378ce",
+          "#a49af3",
+          "#c6bdff",
+          "#ebe7ff"
+        ]
+      },
+      "dark-add-text-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Added, text twin, lime and violet, dark",
+        "canonical": "#abc283",
+        "tonalRamp": [
+          "#070e00",
+          "#1b2a00",
+          "#384a09",
+          "#586c30",
+          "#7a9053",
+          "#9bb273",
+          "#bed595",
+          "#e6f5cf"
+        ]
+      },
+      "dark-del-text-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Deleted, text twin, lime and violet, dark",
+        "canonical": "#a9a4e0",
+        "tonalRamp": [
+          "#0b061f",
+          "#231a4a",
+          "#413a6d",
+          "#615b91",
+          "#837eb7",
+          "#a49fdb",
+          "#c7c2ff",
+          "#eceaff"
+        ]
+      },
+      "light-add-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Added, lime and violet, light",
+        "canonical": "#6f9330",
+        "tonalRamp": [
+          "#031000",
+          "#112d00",
+          "#2f4d00",
+          "#4e7000",
+          "#709431",
+          "#91b756",
+          "#b3db79",
+          "#e0f9c0"
+        ]
+      },
+      "light-del-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Deleted, lime and violet, light",
+        "canonical": "#7565c9",
+        "tonalRamp": [
+          "#0d002d",
+          "#270066",
+          "#432c8b",
+          "#6250b2",
+          "#8374da",
+          "#a496ff",
+          "#c6baff",
+          "#ebe6ff"
+        ]
+      },
+      "light-add-text-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Added, text twin, lime and violet, light",
+        "canonical": "#516a2f",
+        "tonalRamp": [
+          "#050f00",
+          "#162b00",
+          "#344b0d",
+          "#546d32",
+          "#769155",
+          "#97b375",
+          "#b9d697",
+          "#e4f6d0"
+        ]
+      },
+      "light-del-text-lime-violet": {
+        "role": "tertiary",
+        "displayName": "Deleted, text twin, lime and violet, light",
+        "canonical": "#554c90",
+        "tonalRamp": [
+          "#0b0424",
+          "#241554",
+          "#403678",
+          "#60589d",
+          "#827bc4",
+          "#a39de8",
+          "#c6c0ff",
+          "#ebe9ff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "The heading of a page with no map, such as the page where a link is pasted. Never on the working screen."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The title of the change at the top of the panel, clamped to two lines, and the wordmark."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Controls and running text. Tabular numerals."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Lists, counts, chips, keys, tooltips, the where-you-are pill and second lines."
+      },
+      "label-strong": {
+        "displayName": "Label, strong",
+        "purpose": "Group headings in the panel, area labels on the map, and totals."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Only a link or path typed as input, or a command the reader should type."
+      }
+    },
+    "shadows": [
+      {
+        "name": "glass-dark",
+        "value": "inset 0 1px 0 rgba(255,255,255,.07), 0 18px 48px -14px rgba(0,0,0,.72), 0 2px 8px rgba(0,0,0,.36)",
+        "purpose": "Every floating glass surface in the dark theme: a top highlight, a wide soft shadow below, and a tight one."
+      },
+      {
+        "name": "glass-light",
+        "value": "inset 0 1px 0 rgba(255,255,255,.75), 0 18px 44px -16px rgba(30,34,48,.38), 0 2px 6px rgba(30,34,48,.10)",
+        "purpose": "The same in the light theme."
+      },
+      {
+        "name": "frost-dark",
+        "value": "backdrop-filter: blur(24px) saturate(.55) brightness(.6)",
+        "purpose": "The backdrop filter of dark glass. Keeps the glass a very dark gray over any tile color."
+      },
+      {
+        "name": "frost-light",
+        "value": "backdrop-filter: blur(24px) saturate(.45) brightness(1.08)",
+        "purpose": "The backdrop filter of light glass."
+      },
+      {
+        "name": "field-error",
+        "value": "inset 0 0 0 1px currentColor, with a 1px border in the text color",
+        "purpose": "Makes the 2px error border of a field. Not a cast shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "flight",
+        "value": "320ms, ease 1 - (1 - t)^4 (quartic ease-out; in CSS about cubic-bezier(.25, 1, .5, 1))",
+        "purpose": "Every camera move over the map. Zoom and pan are one move; the scale is interpolated in log space and the center moves in step with it."
+      },
+      {
+        "name": "hover",
+        "value": "120ms",
+        "purpose": "Background of buttons and chips, and the border color of a field."
+      },
+      {
+        "name": "panel",
+        "value": "transform 220ms cubic-bezier(.16, 1, .3, 1), opacity 180ms",
+        "purpose": "The panel sliding in and out at the right edge."
+      },
+      {
+        "name": "panel-icon-fade",
+        "value": "opacity 160ms; 50% beyond 240px from the pointer, 100% within 80px",
+        "purpose": "The icon that brings the hidden panel back."
+      },
+      {
+        "name": "progress-ring",
+        "value": "900ms linear, repeating",
+        "purpose": "The ring beside a step that is in progress."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "With prefers-reduced-motion the camera jumps, the panel does not animate and the ring stays still."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "900px"
+      },
+      {
+        "name": "form-stack",
+        "value": "640px"
+      }
+    ],
+    "themes": {
+      "default": "dark",
+      "available": [
+        "dark",
+        "light",
+        "auto"
+      ],
+      "note": "The frontmatter components reference dark tokens. Each dark-… color has a light-… twin with the same role."
+    },
+    "dataPairs": [
+      {
+        "name": "Green and red",
+        "default": true,
+        "dark": [
+          "#238636",
+          "#da3633"
+        ],
+        "light": [
+          "#1f883d",
+          "#cf222e"
+        ],
+        "darkText": [
+          "#3fb950",
+          "#f85149"
+        ],
+        "lightText": [
+          "#1a7f37",
+          "#d1242f"
+        ],
+        "colorblind": "GitHub's own colors. Weak for red and green color blindness (about 6.3 delta E for deuteranopia in dark, 3.6 in light). The fixed layer order and the hatch on deleted files carry the difference."
+      },
+      {
+        "name": "Blue and amber",
+        "default": false,
+        "dark": [
+          "#4f86cc",
+          "#d08a4a"
+        ],
+        "light": [
+          "#3a72ba",
+          "#c2752b"
+        ],
+        "colorblind": "Passes separation in both themes."
+      },
+      {
+        "name": "Lime and violet",
+        "default": false,
+        "dark": [
+          "#8cab45",
+          "#8a7fd6"
+        ],
+        "light": [
+          "#6f9330",
+          "#7565c9"
+        ],
+        "colorblind": "Passes separation for red and green color blindness in both themes. Weaker with the rare blue and yellow kind."
+      }
+    ],
+    "textTwin": {
+      "space": "OKLab",
+      "towardTextColor": {
+        "dark": 0.34,
+        "light": 0.3
+      },
+      "purpose": "Numbers written in a data color. Green and red use GitHub's own text colors instead."
+    },
+    "icons": {
+      "size": "16px",
+      "strokeWidth": "1.5px",
+      "lineCap": "round",
+      "lineJoin": "round",
+      "fill": "none",
+      "color": "currentColor"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a form. The inverse of the ground, never a hue.",
+      "html": "<div class=\"ds-pb\"><button class=\"ds-pb-btn\" type=\"button\">Show</button></div>",
+      "css": ".ds-pb{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-pb :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-pb-btn{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 10px;border:1px solid #ececef;border-radius:4px;background:#ececef;color:#0e0f12;font:inherit;font-weight:600;cursor:pointer} .ds-pb-btn:hover{opacity:.9}.ds-pb-btn:active{opacity:.8}"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Every other action. Transparent with a 1px line; shown here with its disabled state.",
+      "html": "<div class=\"ds-sb\"><button class=\"ds-sb-btn\" type=\"button\">Cancel</button><button class=\"ds-sb-btn\" type=\"button\" disabled>Disabled</button></div>",
+      "css": ".ds-sb{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-sb :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-sb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border:1px solid rgba(255,255,255,.11);border-radius:4px;background:transparent;color:#ececef;font:inherit;cursor:pointer;transition:background .12s} .ds-sb-btn:hover{background:rgba(255,255,255,.07)}.ds-sb-btn:active{background:rgba(255,255,255,.13)}.ds-sb-btn[disabled]{opacity:.45;cursor:default;pointer-events:none}"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "Zoom out, see the whole change, zoom in. One icon family: 16px, 1.5px stroke.",
+      "html": "<div class=\"ds-ib\"><button class=\"ds-ib-btn\" type=\"button\" aria-label=\"Zoom out\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 8h9\"/></svg></button><button class=\"ds-ib-btn\" type=\"button\" aria-label=\"See the whole change\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10\"/></svg></button><button class=\"ds-ib-btn\" type=\"button\" aria-label=\"Zoom in\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3.5v9M3.5 8h9\"/></svg></button></div>",
+      "css": ".ds-ib{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-ib :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-ib{gap:2px}.ds-ib-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent;color:#aeb1bb;cursor:pointer;transition:background .12s} .ds-ib-btn:hover{background:rgba(255,255,255,.07);color:#ececef}.ds-ib-btn:active{background:rgba(255,255,255,.13)}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A filter that is a button, not a checkbox. Kind chips start with a small tile and are also the legend. Pressed is the inverse of the ground.",
+      "html": "<div class=\"ds-ch\"><button class=\"ds-ch-chip\" type=\"button\" aria-pressed=\"false\"><i class=\"ds-ch-t\"></i>New <small>120</small></button><button class=\"ds-ch-chip\" type=\"button\" aria-pressed=\"true\"><i class=\"ds-ch-t ds-ch-t-m\"></i>Edited <small>64</small></button><button class=\"ds-ch-chip\" type=\"button\" aria-pressed=\"false\">.py <small>41</small></button><button class=\"ds-ch-chip\" type=\"button\" disabled>.lock <small>0</small></button></div>",
+      "css": ".ds-ch{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-ch :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-ch{gap:6px}.ds-ch-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border:1px solid rgba(255,255,255,.11);border-radius:4px;background:transparent;color:#ececef;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;transition:background .12s} .ds-ch-chip small{font-size:12px;color:#9a9da8}.ds-ch-chip:hover{background:rgba(255,255,255,.07)}.ds-ch-chip:active{background:rgba(255,255,255,.13)} .ds-ch-chip[aria-pressed=true]{background:#ececef;color:#0e0f12;border-color:#ececef}.ds-ch-chip[aria-pressed=true] small{color:inherit;opacity:.72} .ds-ch-chip[disabled]{opacity:.45;cursor:default;pointer-events:none}.ds-ch-t{display:block;flex:none;width:12px;height:12px;border-radius:2px;background:#238636} .ds-ch-t-m{background:linear-gradient(to bottom,#3e414c 0 78%,#238636 78% 92%,#da3633 92% 100%)} .ds-ch-t-d{background:repeating-linear-gradient(135deg,transparent 0 2.4px,rgba(14,15,18,.42) 2.4px 3.6px),#da3633} .ds-ch-t-r{background:#3e414c;outline:1px dashed rgba(236,236,239,.7);outline-offset:-2px} .ds-ch-t-u{background:#23252c}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "seg-option",
+      "description": "A choice of one: size by, order of the list, theme. The chosen option is the inverse of the ground.",
+      "html": "<div class=\"ds-sg\"><span class=\"ds-sg-seg\" role=\"group\" aria-label=\"Size by\"><button type=\"button\" aria-pressed=\"true\">Lines changed</button><button type=\"button\" aria-pressed=\"false\">File size</button></span></div>",
+      "css": ".ds-sg{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-sg :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-sg-seg{display:inline-flex;border:1px solid rgba(255,255,255,.11);border-radius:4px;padding:1px;gap:1px} .ds-sg-seg button{height:22px;padding:0 8px;border:0;border-radius:2px;background:transparent;font:inherit;font-size:12px;color:#aeb1bb;cursor:pointer;white-space:nowrap} .ds-sg-seg button:hover{background:rgba(255,255,255,.07);color:#ececef}.ds-sg-seg button[aria-pressed=true]{background:#ececef;color:#0e0f12}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Find, and the box a link is pasted into. An error is a 2px border in the text color plus a warning icon and a message, never red. Mono only for typed links and paths.",
+      "html": "<div class=\"ds-fd\"><label class=\"ds-fd-field\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"4.25\"/><path d=\"m10.2 10.2 3.3 3.3\"/></svg><input placeholder=\"Find files\" aria-label=\"Find files\"><kbd class=\"ds-fd-kbd\">/</kbd></label><label class=\"ds-fd-field ds-fd-error\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6.6 9.4 9.4 6.6M7.2 4.6l.9-.9a2.6 2.6 0 0 1 3.7 3.7l-.9.9M8.8 11.4l-.9.9a2.6 2.6 0 0 1-3.7-3.7l.9-.9\"/></svg><input class=\"ds-fd-mono\" value=\"owner/repo\" aria-label=\"A link with a mistake\" aria-invalid=\"true\"></label><p class=\"ds-fd-msg\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 2.5 14 13H2L8 2.5Z\"/><path d=\"M8 6.5v3M8 11.2h.01\"/></svg><span><b>That is not a pull request link.</b> Type one like <span class=\"ds-fd-mono\">owner/repo#123</span>.</span></p></div>",
+      "css": ".ds-fd{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-fd :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-fd-field{display:flex;align-items:center;gap:8px;width:180px;height:32px;padding:0 8px 0 10px;border:1px solid rgba(255,255,255,.11);border-radius:4px;background:rgba(255,255,255,.07);color:#aeb1bb;transition:border-color .12s} .ds-fd-field:focus-within{border-color:#ececef;color:#ececef} .ds-fd-field input{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;color:#ececef;font:inherit}.ds-fd-field input::placeholder{color:#9a9da8} .ds-fd-error{border-color:#ececef;box-shadow:inset 0 0 0 1px #ececef} .ds-fd .ds-fd-mono{font-family:ui-monospace,\"SF Mono\",Menlo,Consolas,monospace;font-size:.94em} .ds-fd-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:1px solid rgba(255,255,255,.11);border-radius:4px;font:12px/1 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;color:#aeb1bb} .ds-fd-msg{flex-basis:100%;margin:2px 0 0;display:grid;grid-template-columns:16px 1fr;gap:10px;color:#aeb1bb;max-width:60ch}.ds-fd-msg svg,.ds-fd-msg b{color:#ececef}.ds-fd-msg b{font-weight:600}"
+    },
+    {
+      "name": "File Row",
+      "kind": "custom",
+      "refersTo": "row",
+      "description": "One changed file in the list that follows the camera: small tile, name, folder, counts in the text twins. Selected is the press tint.",
+      "html": "<ol class=\"ds-rw\"><li><i class=\"ds-rw-t ds-rw-t-m\"></i><span class=\"ds-rw-name\">orders.py</span><span class=\"ds-rw-dir\"><bdi>src/api</bdi></span><span class=\"ds-rw-n\"><span class=\"ds-rw-add\">+84</span> <span class=\"ds-rw-del\">−31</span></span></li><li aria-selected=\"true\"><i class=\"ds-rw-t\"></i><span class=\"ds-rw-name\">refunds.py</span><span class=\"ds-rw-dir\"><bdi>src/api</bdi></span><span class=\"ds-rw-n\"><span class=\"ds-rw-add\">+212</span></span></li><li><i class=\"ds-rw-t ds-rw-t-d\"></i><span class=\"ds-rw-name\">billing_v1.py</span><span class=\"ds-rw-dir\"><bdi>src/legacy</bdi></span><span class=\"ds-rw-n\"><span class=\"ds-rw-del\">−640</span></span></li></ol>",
+      "css": ".ds-rw{background:#0e0f12;color:#ececef;margin:0;padding:16px;list-style:none;max-width:332px;font:12px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-rw li{display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:4px;cursor:pointer}.ds-rw li:hover{background:rgba(255,255,255,.07)}.ds-rw li[aria-selected=true]{background:rgba(255,255,255,.13)} .ds-rw-name{flex:none;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ds-rw-dir{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9a9da8;direction:rtl;text-align:left} .ds-rw-n{flex:none;display:flex;gap:6px}.ds-rw-add{color:#3fb950}.ds-rw-del{color:#f85149}.ds-rw-t{display:block;flex:none;width:12px;height:12px;border-radius:2px;background:#238636} .ds-rw-t-m{background:linear-gradient(to bottom,#3e414c 0 78%,#238636 78% 92%,#da3633 92% 100%)} .ds-rw-t-d{background:repeating-linear-gradient(135deg,transparent 0 2.4px,rgba(14,15,18,.42) 2.4px 3.6px),#da3633} .ds-rw-t-r{background:#3e414c;outline:1px dashed rgba(236,236,239,.7);outline-offset:-2px} .ds-rw-t-u{background:#23252c}"
+    },
+    {
+      "name": "Tiles: the five kinds of change",
+      "kind": "custom",
+      "refersTo": "tile-mini",
+      "description": "How a file is filled, top to bottom: left alone, added, deleted. New is all added; edited has a band; deleted is hatched; moved has a dashed outline; untouched is a flat gray.",
+      "html": "<div class=\"ds-tl\"><span><i class=\"ds-tl-t\"></i>New</span><span><i class=\"ds-tl-t ds-tl-t-m\"></i>Edited</span><span><i class=\"ds-tl-t ds-tl-t-d\"></i>Deleted</span><span><i class=\"ds-tl-t ds-tl-t-r\"></i>Moved</span><span><i class=\"ds-tl-t ds-tl-t-u\"></i>Untouched</span></div>",
+      "css": ".ds-tl{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-tl :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-tl{gap:16px;font-size:12px;color:#aeb1bb}.ds-tl span{display:grid;gap:6px;justify-items:start}.ds-tl-t{display:block;flex:none;width:12px;height:12px;border-radius:2px;background:#238636} .ds-tl-t-m{background:linear-gradient(to bottom,#3e414c 0 78%,#238636 78% 92%,#da3633 92% 100%)} .ds-tl-t-d{background:repeating-linear-gradient(135deg,transparent 0 2.4px,rgba(14,15,18,.42) 2.4px 3.6px),#da3633} .ds-tl-t-r{background:#3e414c;outline:1px dashed rgba(236,236,239,.7);outline-offset:-2px} .ds-tl-t-u{background:#23252c}.ds-tl .ds-tl-t{width:72px;height:44px}"
+    },
+    {
+      "name": "Glass over the map",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The only floating surface: the panel and its icon, the controls, the where-you-are pill, the tooltip. Blurred, never clear, and only where a map is behind it. It never moves the map.",
+      "html": "<div class=\"ds-gl\"><div class=\"ds-gl-tiles\"><i class=\"ds-gl-a\"></i><i class=\"ds-gl-m\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-d\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-m\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-m\"></i><i class=\"ds-gl-d\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-m\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-d\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-m\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-a\"></i><i class=\"ds-gl-d\"></i><i class=\"ds-gl-m\"></i><i class=\"ds-gl-a\"></i></div><div class=\"ds-gl-glass\"><b>src/api</b><span>12 files <span class=\"ds-gl-add\">+1,204</span> <span class=\"ds-gl-del\">−88</span></span><em>Click to fly in</em></div></div>",
+      "css": ".ds-gl{position:relative;height:132px;background:#0e0f12;overflow:hidden;font:12px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-gl-tiles{position:absolute;inset:0;display:grid;grid-template-columns:repeat(9,1fr);grid-auto-rows:1fr;gap:1px;padding:4px}.ds-gl-tiles i{display:block;border-radius:2px} .ds-gl-a{background:#238636}.ds-gl-m{background:linear-gradient(to bottom,#3e414c 0 70%,#238636 70% 88%,#da3633 88% 100%)} .ds-gl-d{background:repeating-linear-gradient(135deg,transparent 0 2.4px,rgba(14,15,18,.42) 2.4px 3.6px),#da3633} .ds-gl-glass{position:absolute;left:14px;top:14px;right:38%;bottom:14px;padding:10px 12px;display:grid;gap:2px;align-content:start;color:#aeb1bb;background:rgba(24,25,30,.78);-webkit-backdrop-filter:blur(24px) saturate(.55) brightness(.6);backdrop-filter:blur(24px) saturate(.55) brightness(.6);border:1px solid rgba(255,255,255,.10);border-radius:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 18px 48px -14px rgba(0,0,0,.72), 0 2px 8px rgba(0,0,0,.36)} .ds-gl-glass b{color:#ececef;font-weight:600}.ds-gl-glass em{font-style:normal;color:#9a9da8}.ds-gl-add{color:#3fb950}.ds-gl-del{color:#f85149}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Map That Stays Put",
+    "overview": "wtreef draws a change as one map of its files. The map is laid out once and fills the window. Everything the reader does afterwards moves a camera over it. What floats over the map never moves it, so a file is where it was last seen. The design exists to keep that map readable at a glance: the data is the only thing with color, and everything around it is gray.\n\nThe chrome is quiet on purpose. Buttons, chips, focus rings, selection and errors use only the ground color, the text color and the grays between them. The reader chooses which two colors mean \"lines added\" and \"lines deleted\", so the chrome cannot have a hue of its own without clashing with one of the pairs. What floats over the map (the panel, the controls, the where-you-are pill, the tooltip) is frosted glass, so the map still shows through it, blurred and darkened.\n\nThere are two themes, dark and light, with the same rules and different values. Dark is the default. The type is each operating system's own sans, because wtreef is one binary with no dependencies that has to work offline on four operating systems, so it ships no font.",
+    "keyCharacteristics": [
+      "One fixed map, edge to edge. Moving is a camera flight, never a new layout.",
+      "Two data colors and gray. Each color has one meaning.",
+      "Chrome has no hue. A toggled-on control is the inverse of the ground.",
+      "The kind of change is shown by how a tile is filled, plus a hatch or a dashed outline, never by color alone.",
+      "Frosted glass only where something floats over the map.",
+      "The system sans in three sizes on the working screen, with tabular numerals.",
+      "Corners are small: 8px on glass, 4px on controls, 2px on tiles."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Two data colors and gray. Each color means one thing: lines added, or lines deleted. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Hue In Chrome Rule",
+        "body": "Buttons, chips, focus, selection and errors use only the ground, the text color and the grays. A data color appears in chrome only where it is data: a small tile, a count of lines, a color swatch for choosing the pair.",
+        "section": "colors"
+      },
+      {
+        "name": "The Inverse Rule",
+        "body": "A control that is toggled on, and the primary button, are the inverse of the ground: text color as the fill, ground color as the text. A selected row in the file list is the press tint, and a selected tile on the map is a ring in the text color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Twin Rule",
+        "body": "Text in a data color always uses the text twin, never the tile color. The tile colors are for filling tiles.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Sizes Rule",
+        "body": "The working screen uses 15, 13 and 12 pixels and nothing else. Importance is shown with weight 600 and with the three text colors, not with a fourth size.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lined-Up Numbers Rule",
+        "body": "All text uses tabular numerals (`font-variant-numeric: tabular-nums`), so counts line up down a list and do not jitter while the list follows the camera.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Is Input Rule",
+        "body": "Mono marks something the reader types or pastes. File names in lists, labels and tooltips are in the sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The Glass Floats Over The Map Rule",
+        "body": "Glass is used only where something floats over the map: the panel, its icon when the panel is hidden, the controls, the where-you-are pill, the keys popover and the tooltip. A page with no map behind it has no glass.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Blurred, Never Clear Rule",
+        "body": "Glass always has its backdrop filter. A see-through surface without the blur lets tile colors show through and makes the text on it unreadable.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Overlay Rule",
+        "body": "What floats over the map never changes the map. Opening or closing it moves no tile, no label and not the camera: the map's picture is the same, pixel for pixel.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the map's layout fixed. Zooming, panning, flying and filtering never rearrange the tiles. The map is laid out again only when its shape or contents change: the window is resized, files are hidden, or the size mode is switched.",
+      "Do show the kind of change by how the tile is filled, with the hatch for deleted and the dashed outline for moved, so it never depends on color alone.",
+      "Do keep added above deleted in every tile, in every pair and theme.",
+      "Do write numbers in a data color with the text twin.",
+      "Do make a toggled-on control the inverse of the ground, and give every focusable thing the 2px outline in the text color.",
+      "Do use the three corner sizes by role: 8px glass, 4px controls, rows and labels, 2px tiles.",
+      "Do use the system sans at 15, 13 and 12 pixels with tabular numerals on the working screen.",
+      "Do replace every movement with a jump when the reader asks for reduced motion.",
+      "Do check any new or changed data pair for colorblind separation in both themes before it ships. A pair that is weak there, as green and red is, needs the layer order and the hatch, and a button that names an easier pair."
+    ],
+    "donts": [
+      "Don't give chrome a hue. An error is a 2px border in the text color and a warning icon, never red.",
+      "Don't add a third data color, or color anything by folder or file type.",
+      "Don't let the panel, its icon or the controls push the map, its labels or each other around.",
+      "Don't use glass on a page that has no map behind it, and don't use it without its blur.",
+      "Don't ship or load a font. No web fonts, no font files in the binary.",
+      "Don't use mono for file names in lists and labels. Mono is for what the reader types.",
+      "Don't add a fourth type size to the working screen.",
+      "Don't put a shadow on anything that is not glass.",
+      "Don't use the tile colors for text. They are not checked for small text on glass."
+    ]
+  }
+}

@@ -1,0 +1,449 @@
+---
+name: wtreef
+description: A change drawn as one fixed map of its files, with gray chrome and two data colors the reader chooses.
+colors:
+  # Dark theme, neutrals. Dark is the default theme.
+  dark-ground: "#0e0f12"
+  dark-glass: "rgba(24,25,30,.78)"
+  dark-edge: "rgba(255,255,255,.10)"
+  dark-shine: "rgba(255,255,255,.07)"
+  dark-fg: "#ececef"
+  dark-fg2: "#aeb1bb"
+  dark-fg3: "#9a9da8"
+  dark-line: "rgba(255,255,255,.11)"
+  dark-hover: "rgba(255,255,255,.07)"
+  dark-press: "rgba(255,255,255,.13)"
+  dark-same: "#3e414c"
+  dark-still: "#23252c"
+  dark-plate: "rgba(14,15,18,.8)"
+  # Light theme, neutrals.
+  light-ground: "#eceef2"
+  light-glass: "rgba(250,250,252,.78)"
+  light-edge: "rgba(16,18,24,.11)"
+  light-shine: "rgba(255,255,255,.75)"
+  light-fg: "#14161b"
+  light-fg2: "#4a4e59"
+  light-fg3: "#5c606b"
+  light-line: "rgba(16,18,24,.13)"
+  light-hover: "rgba(16,18,24,.06)"
+  light-press: "rgba(16,18,24,.11)"
+  light-same: "#b7bbc5"
+  light-still: "#d9dce2"
+  light-plate: "rgba(247,248,250,.84)"
+  # Labels drawn on a colored tile: whichever of these two contrasts more with the tile.
+  tile-ink-dark: "#0b0c0f"
+  tile-ink-light: "#ffffff"
+  # Data pair 1, GitHub's green and red (the default). add = lines added, del = lines deleted.
+  dark-add: "#238636"
+  dark-del: "#da3633"
+  dark-add-text: "#3fb950"
+  dark-del-text: "#f85149"
+  light-add: "#1f883d"
+  light-del: "#cf222e"
+  light-add-text: "#1a7f37"
+  light-del-text: "#d1242f"
+  # Data pair 2, blue and amber.
+  dark-add-blue-amber: "#4f86cc"
+  dark-del-blue-amber: "#d08a4a"
+  dark-add-text-blue-amber: "#84a9da"
+  dark-del-text-blue-amber: "#dbac85"
+  light-add-blue-amber: "#3a72ba"
+  light-del-blue-amber: "#c2752b"
+  light-add-text-blue-amber: "#2f5586"
+  light-del-text-blue-amber: "#89572d"
+  # Data pair 3, lime and violet.
+  dark-add-lime-violet: "#8cab45"
+  dark-del-lime-violet: "#8a7fd6"
+  dark-add-text-lime-violet: "#abc283"
+  dark-del-text-lime-violet: "#a9a4e0"
+  light-add-lime-violet: "#6f9330"
+  light-del-lime-violet: "#7565c9"
+  light-add-text-lime-violet: "#516a2f"
+  light-del-text-lime-violet: "#554c90"
+typography:
+  page-title:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "26px"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
+  title:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "-0.005em"
+  body:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.45
+    fontFeature: '"tnum"'
+  label:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.45
+    fontFeature: '"tnum"'
+  label-strong:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: 1.45
+    fontFeature: '"tnum"'
+  mono:
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
+    fontSize: "0.94em"
+    fontWeight: 400
+rounded:
+  tile: "2px"
+  control: "4px"
+  glass: "8px"
+spacing:
+  hair: "2px"
+  chip-gap: "6px"
+  row-gap: "8px"
+  float-inset: "12px"
+  panel-pad: "14px"
+components:
+  panel:
+    backgroundColor: "{colors.dark-glass}"
+    textColor: "{colors.dark-fg}"
+    rounded: "{rounded.glass}"
+    width: "320px"
+    padding: "3px 14px 14px"
+  glass-bar:
+    backgroundColor: "{colors.dark-glass}"
+    textColor: "{colors.dark-fg2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.glass}"
+    height: "34px"
+  tooltip:
+    backgroundColor: "{colors.dark-glass}"
+    textColor: "{colors.dark-fg2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.glass}"
+    padding: "8px 10px"
+  button:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark-fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    height: "28px"
+    padding: "0 10px"
+  button-hover:
+    backgroundColor: "{colors.dark-hover}"
+  button-active:
+    backgroundColor: "{colors.dark-press}"
+  button-primary:
+    backgroundColor: "{colors.dark-fg}"
+    textColor: "{colors.dark-ground}"
+    rounded: "{rounded.control}"
+    height: "28px"
+    padding: "0 10px"
+  button-icon:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark-fg2}"
+    rounded: "{rounded.control}"
+    width: "28px"
+    height: "28px"
+  chip:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark-fg}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    height: "24px"
+    padding: "0 8px"
+  chip-hover:
+    backgroundColor: "{colors.dark-hover}"
+  chip-pressed:
+    backgroundColor: "{colors.dark-fg}"
+    textColor: "{colors.dark-ground}"
+  seg-option:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark-fg2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tile}"
+    height: "22px"
+    padding: "0 8px"
+  seg-option-pressed:
+    backgroundColor: "{colors.dark-fg}"
+    textColor: "{colors.dark-ground}"
+  field:
+    backgroundColor: "{colors.dark-hover}"
+    textColor: "{colors.dark-fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    height: "32px"
+    padding: "0 8px 0 10px"
+  kbd:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark-fg2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    height: "18px"
+    padding: "0 4px"
+  row:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark-fg}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    height: "26px"
+    padding: "0 8px"
+  row-hover:
+    backgroundColor: "{colors.dark-hover}"
+  row-selected:
+    backgroundColor: "{colors.dark-press}"
+  tile-mini:
+    backgroundColor: "{colors.dark-same}"
+    rounded: "{rounded.tile}"
+    size: "12px"
+  area-label:
+    backgroundColor: "{colors.dark-plate}"
+    textColor: "{colors.dark-fg}"
+    typography: "{typography.label-strong}"
+    rounded: "{rounded.control}"
+---
+
+# Design System: wtreef
+
+## Overview
+
+**Creative North Star: "The Map That Stays Put"**
+
+wtreef draws a change as one map of its files. The map is laid out once and fills the window. Everything the reader does afterwards moves a camera over it. What floats over the map never moves it, so a file is where it was last seen. The design exists to keep that map readable at a glance: the data is the only thing with color, and everything around it is gray.
+
+The chrome is quiet on purpose. Buttons, chips, focus rings, selection and errors use only the ground color, the text color and the grays between them. The reader chooses which two colors mean "lines added" and "lines deleted", so the chrome cannot have a hue of its own without clashing with one of the pairs. What floats over the map (the panel, the controls, the where-you-are pill, the tooltip) is frosted glass, so the map still shows through it, blurred and darkened.
+
+There are two themes, dark and light, with the same rules and different values. Dark is the default. The type is each operating system's own sans, because wtreef is one binary with no dependencies that has to work offline on four operating systems, so it ships no font.
+
+**Key Characteristics:**
+- One fixed map, edge to edge. Moving is a camera flight, never a new layout.
+- Two data colors and gray. Each color has one meaning.
+- Chrome has no hue. A toggled-on control is the inverse of the ground.
+- The kind of change is shown by how a tile is filled, plus a hatch or a dashed outline, never by color alone.
+- Frosted glass only where something floats over the map.
+- The system sans in three sizes on the working screen, with tabular numerals.
+- Corners are small: 8px on glass, 4px on controls, 2px on tiles.
+
+## Colors
+
+Gray everywhere, and one pair of data colors that the reader picks.
+
+### Primary
+
+The data pair. The first color means lines added, the second means lines deleted. There are three pairs, each with a dark and a light value.
+
+- **Green and red** (`dark-add`, `dark-del`, `light-add`, `light-del`): the default pair, because it is what readers know from GitHub. The fills are GitHub's `bgColor-success-emphasis` and `bgColor-danger-emphasis`, and the numbers its `fgColor-success` and `fgColor-danger`. It is weak for red and green color blindness: about 6.3 delta E for deuteranopia in dark and 3.6 in light, where 8 is comfortable. So the fixed order of the layers (added above deleted) and the hatch on deleted files must always be there, and the blue and amber button says that it is easier with color blindness.
+- **Blue and amber** (`*-blue-amber`): colorblind readers can tell the two apart in both themes.
+- **Lime and violet** (`*-lime-violet`): clear with red and green color blindness in both themes. It is weaker with the rare blue and yellow kind.
+- **Text twins** (`*-add-text`, `*-del-text`): a number written in a data color (such as +1,204 or −88) never uses the tile color itself. Green and red use GitHub's own text colors. The other pairs use a twin mixed toward the text color in OKLab: 34 percent in the dark theme (lighter), 30 percent in the light theme (darker). Every twin reaches at least 4.8:1 on the plain glass fill.
+
+### Neutral
+
+Each name exists once per theme (`dark-…` and `light-…`).
+
+- **Ground** (`ground`): the page and the gaps between tiles. A very dark, slightly cool gray; the light twin is a cool pale gray.
+- **Text** (`fg`, `fg2`, `fg3`): main text; second lines, counts and group headings; placeholders and the folder part of a path.
+- **Left alone** (`same`): the part of an edited or moved file that did not change.
+- **Untouched file** (`still`): a file with no change at all. It appears only when tiles are sized by file size.
+- **Glass** (`glass`), **edge** (`edge`), **shine** (`shine`): the fill of a floating surface at 78 percent, its hairline border, and the 1px highlight along its top inside edge.
+- **Line** (`line`): borders of controls and dividers inside the panel.
+- **Hover** (`hover`) and **press** (`press`): tints of the text color, laid over whatever is below. Hover is also the fill of a text field. Press is also the fill of the selected row in the file list.
+- **Plate** (`plate`): the patch behind an area's label on the map, the ground color at 80 to 84 percent.
+- **Tile ink** (`tile-ink-dark`, `tile-ink-light`): a file name written on a colored tile uses whichever of the two contrasts more with that tile. It reaches at least 4.5:1 in every pair and theme.
+
+### Named Rules
+
+**The One Meaning Rule.** Two data colors and gray. Each color means one thing: lines added, or lines deleted. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.
+
+**The No Hue In Chrome Rule.** Buttons, chips, focus, selection and errors use only the ground, the text color and the grays. A data color appears in chrome only where it is data: a small tile, a count of lines, a color swatch for choosing the pair.
+
+**The Inverse Rule.** A control that is toggled on, and the primary button, are the inverse of the ground: text color as the fill, ground color as the text. A selected row in the file list is the press tint, and a selected tile on the map is a ring in the text color.
+
+**The Twin Rule.** Text in a data color always uses the text twin, never the tile color. The tile colors are for filling tiles.
+
+## Typography
+
+**Display Font:** none shipped. The system sans (`-apple-system`, `BlinkMacSystemFont`, `Segoe UI Variable Text`, `Segoe UI`, `system-ui`).
+**Body Font:** the same system sans.
+**Label/Mono Font:** the system mono (`ui-monospace`, `SF Mono`, Menlo, Consolas), at 0.94em.
+
+**Character:** Plain and native. wtreef is one binary with no dependencies, runs offline and installs on four operating systems, so it ships no font file and looks like the system it runs on.
+
+### Hierarchy
+
+- **Page title** (600, 26px, 1.2): the heading of a page that has no map, such as the page where a pull request link is pasted. It never appears on the working screen.
+- **Title** (600, 15px, 1.3): the title of the change at the top of the panel, clamped to two lines. Also the wordmark.
+- **Body** (400, 13px, 1.45): controls and running text. Explanatory text is kept to about 56 to 68 characters a line.
+- **Label** (400, 12px): lists, counts, chips, keys, tooltips, the where-you-are pill and second lines. In the second text color unless it is the main thing in its row.
+- **Label, strong** (600, 12px): group headings in the panel (in the second text color), area labels on the map, and totals. A file name on a tile is 12px at weight 500.
+- **Mono** (400, 0.94em): only a link or a path typed as input, such as `owner/repo#123`, or a command the reader should type.
+
+### Named Rules
+
+**The Three Sizes Rule.** The working screen uses 15, 13 and 12 pixels and nothing else. Importance is shown with weight 600 and with the three text colors, not with a fourth size.
+
+**The Lined-Up Numbers Rule.** All text uses tabular numerals (`font-variant-numeric: tabular-nums`), so counts line up down a list and do not jitter while the list follows the camera.
+
+**The Mono Is Input Rule.** Mono marks something the reader types or pastes. File names in lists, labels and tooltips are in the sans.
+
+## Layout
+
+The map is laid out in the whole window, 12px inside its edges. The chrome floats over it and takes no space from it.
+
+- **Panel:** 320px wide, 12px inside the top, right and bottom edges, full height. It covers the map. The reader can drag the map 332px to the left, also before zooming in, to see what is under it, or hide it with its icon or **P**.
+- **Panel order, top to bottom:** where the change comes from, its title and its totals; Find; the kinds of change (these chips are also the legend); file types; the files in the area the camera is in; then, at the foot, what sizes the tiles, the colors and the theme. Chips, swatches and the theme have no visible heading, only an accessible name.
+- **The panel's icon:** one 34px button, 12px from the top right, for both hiding and showing. It never moves. With the panel hidden it is the only thing left there, on its own piece of glass. It is at 50 percent opacity while the pointer is more than 240px away and solid within 80px. It is always solid on touch screens and when it has the keyboard focus. A 6px dot on it says that a search, a filter or hidden files are changing the map while the panel is hidden.
+- **Controls:** zoom out, zoom in, see the whole change, and keys, in a 34px glass bar at the bottom center of the window. It is not part of the panel and does not move when the panel comes or goes. The keys popover opens above it.
+- **Where-you-are pill:** 34px high, 12px from the top left. It appears only once the reader is inside an area. Area labels on the map move out of its way.
+- **The camera and the panel:** flying into an area lands it in the space left of an open panel, so the panel does not cover what the reader asked for. Opening or closing the panel does not move the camera.
+- **Under 900px wide** the panel starts hidden, and opens above the controls. Pages without a map go to one column.
+- **Inside the panel:** 14px side padding, 14px between sections, 6px between chips, 8px between the parts of a row. Sections of the list and the foot are divided by a 1px line.
+- **On the map:** tiles are separated by a gap of at most 1px, and areas by a gap of at most 2px, both in the ground color. A file label is drawn only when its tile is at least 40 by 20px, an area label only at 52 by 28px. A file name is written whole, or without the start its neighbors share, or without its ending; a stump of a few letters is left out. Outside the current area only files covering at least 1.2 percent of the window are named, without counts, so a small change can be read from where it opens.
+- **Pages without a map** (the opening page) use a single column up to 720px wide on the bare ground, with no glass.
+
+## Elevation & Depth
+
+There are two levels: the ground with the map on it, and glass floating above it. Nothing else casts a shadow. Controls inside the panel are flat and are told apart by a 1px line or a tint.
+
+Glass is a 78 percent fill with a backdrop filter that blurs, desaturates and (in the dark theme) darkens the map behind it, so the glass stays a very dark gray over any tile color. In the light theme it brightens instead.
+
+- **Dark glass:** `rgba(24,25,30,.78)` with `backdrop-filter: blur(24px) saturate(.55) brightness(.6)`.
+- **Light glass:** `rgba(250,250,252,.78)` with `backdrop-filter: blur(24px) saturate(.45) brightness(1.08)`.
+
+### Shadow Vocabulary
+
+- **Glass, dark** (`box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 18px 48px -14px rgba(0,0,0,.72), 0 2px 8px rgba(0,0,0,.36)`): every floating surface in the dark theme.
+- **Glass, light** (`box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 18px 44px -16px rgba(30,34,48,.38), 0 2px 6px rgba(30,34,48,.10)`): the same in the light theme.
+
+### Named Rules
+
+**The Overlay Rule.** What floats over the map never changes the map. Opening or closing it moves no tile, no label and not the camera: the map's picture is the same, pixel for pixel.
+
+**The Glass Floats Over The Map Rule.** Glass is used only where something floats over the map: the panel, its icon when the panel is hidden, the controls, the where-you-are pill, the keys popover and the tooltip. A page with no map behind it has no glass.
+
+**The Blurred, Never Clear Rule.** Glass always has its backdrop filter. A see-through surface without the blur lets tile colors show through and makes the text on it unreadable.
+
+## Shapes
+
+Corners are only slightly rounded, in three steps, and the step says what the thing is.
+
+- **Glass** (8px): every floating surface.
+- **Controls, rows and labels** (4px): buttons, chips, fields, the segmented control's frame, keys, list rows, color swatches, area labels and notices.
+- **Tiles** (2px): file tiles on the map, the small tiles in the panel, and the options inside a segmented control.
+
+Borders are 1px in the line color. The only heavier strokes are the 2px focus ring, the 2px error border and the ring around the selected tile. Icons are one family: 16px, a 1.5px stroke with round ends and joins, no fill, in the color of the text beside them.
+
+## Components
+
+Small, flat and gray, so the map stays the loudest thing on the screen.
+
+### The map
+
+The map is drawn on a canvas. Its layout is made once; a hover or selection only draws a ring.
+
+- **Areas and labels:** an area is a folder. Its label sits top left on a plate (4px corners) with the partial path, the number of files, and the added and deleted lines written in the text twins. The folder part of the path is in the second text color and the last part in the main one.
+- **Hover:** a 1.25px ring in the text color at 75 percent, over a 3.5px ring in the ground color.
+- **Selected:** a 2px ring in the text color over a 5px ring in the ground color.
+- **Filtered:** tiles that do not match the search or the chips drop to 13 percent opacity. Nothing else is ever dimmed.
+- **The flight:** every move between areas is one camera move of 320ms with a quartic ease-out (fast at first, slow to land). Zoom and pan happen together in that one move. With reduced motion, or when the page is hidden, the camera jumps.
+
+### Tiles: how a file is filled
+
+A tile is filled in layers from top to bottom, always in this order: the share left alone (gray), the lines added, the lines deleted.
+
+- **New:** the whole tile in the added color.
+- **Edited:** gray, with a band of added above deleted. The band is as tall as the share of the file that changed, and never thinner than 6px, or 30 percent of a tile shorter than 20px (22 percent on the small 12px tile), so a small edit stays visible and a small tile still reads as edited.
+- **Deleted:** the whole tile in the deleted color, with a diagonal hatch in the ground color at 42 percent. The hatch is drawn when the tile is at least 5px. A label on a deleted tile sits on a clear patch of the deleted color.
+- **Moved:** gray, with a 1px dashed outline (3px dashes) set 2.5px inside the tile at 70 percent. Drawn when the tile is at least 12px. If the file was also edited it gets a band like any edited file.
+- **Untouched:** the untouched-file gray, with no layers.
+- **Small tile:** the same fill at 12 by 12px, used in chips, list rows and the tooltip. It is the legend.
+
+### Buttons
+
+- **Shape:** 4px corners, 28px high, 10px side padding, 6px between icon and text.
+- **Default:** transparent, 1px line border, main text color.
+- **Primary:** the inverse of the ground, weight 600. Hover drops it to 90 percent opacity, press to 80.
+- **Icon button:** 28 by 28px, no visible border, second text color; main text color on hover.
+- **Hover / press:** the hover tint, then the press tint, over 120ms.
+- **Focus:** a 2px outline in the text color, 2px away. The same on every focusable thing.
+- **Disabled:** 45 percent opacity.
+
+### Chips
+
+File types and kinds of change are buttons, not checkboxes.
+
+- **Style:** 24px high, 4px corners, 1px line border, 12px text, with a count in the third text color. Kind chips start with a small tile.
+- **Pressed:** the inverse of the ground. The count keeps the same color at 72 percent.
+- **More:** the five most common file types are shown, then a borderless chip with the number left.
+- **Hover:** pointing at a chip, when no filter is on, previews that filter on the map.
+
+### Segmented control
+
+- **Style:** a 1px line frame with 4px corners and 1px of padding; options are 22px high with 2px corners, 12px text in the second text color.
+- **Chosen option:** the inverse of the ground.
+
+### Inputs / Fields
+
+- **Style:** 32px high, 4px corners, 1px line border, the hover tint as fill, an icon on the left in the second text color.
+- **Focus:** the border becomes the text color.
+- **Error:** a 2px border in the text color, with a warning icon and a message beside the field that says what is wrong and how to fix it. Never a hue.
+- **Mono:** only when the field takes a link or a path.
+
+### File rows
+
+- **Style:** 26px high, 4px corners, 12px text: a small tile, the file name, the folder in the third text color (only the part below the area in the heading, cut from the left so its end stays visible), then the added and deleted counts in the text twins.
+- **Hover:** the hover tint. Pointing at a row also rings its tile on the map.
+- **Selected:** the press tint, and a Diff button appears in the row.
+
+### Keys
+
+A key is 18px high with at least 18px width, a 1px line border and 4px corners, 12px in the second text color.
+
+### Glass surfaces
+
+- **Panel:** 320px wide, 8px corners. It slides in and out over 220ms (`cubic-bezier(.16,1,.3,1)`) while fading over 180ms. With reduced motion it does not animate.
+- **Pill and controls:** 34px high, 12px text.
+- **Tooltip:** 8px by 10px padding, at most 380px wide: a small tile and the path in the main text color, what happened in the second, and what a click will do in the third.
+
+### Dropping a folder
+
+A folder can be dropped anywhere, on the opening page or on a map. While it is dragged over the window, the page is covered with the ground color at 88 percent and a 14px blur, with a 2px outline in the text color 12px inside the edges and one sentence in the middle at the page-title size. This cover is not glass: it hides the page rather than floating on it.
+
+### Notices and progress
+
+- **Message:** an icon, a strong first sentence that says what happened, and one more that says what to do. No box around it. Gray, like every message.
+- **Progress:** a 4px bar, press tint as the track and the text color as the value. A step in progress shows a 16px ring that turns once every 0.9s; with reduced motion it stays still.
+
+## Words
+
+- Say each thing once. If the heading, the control or the row beside it already says it, leave it out.
+- Name a button by what it does: Show, Cancel, Try again, Clear.
+- The same words everywhere: *go in* and *go out*, *the whole change*, *lines added* and *lines deleted*, *new*, *edited*, *deleted*, *moved*, *untouched*.
+- An error says what is wrong in its first sentence and what to do in its second.
+- A pull request and a local folder use the same screen and the same words. Only the first two lines differ: `owner/repo #123` and its title, or the folder and "branch, compared with base".
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep the map's layout fixed. Zooming, panning, flying and filtering never rearrange the tiles. The map is laid out again only when its shape or contents change: the window is resized, files are hidden, or the size mode is switched.
+- **Do** show the kind of change by how the tile is filled, with the hatch for deleted and the dashed outline for moved, so it never depends on color alone.
+- **Do** keep added above deleted in every tile, in every pair and theme.
+- **Do** write numbers in a data color with the text twin.
+- **Do** make a toggled-on control the inverse of the ground, and give every focusable thing the 2px outline in the text color.
+- **Do** use the three corner sizes by role: 8px glass, 4px controls, rows and labels, 2px tiles.
+- **Do** use the system sans at 15, 13 and 12 pixels with tabular numerals on the working screen.
+- **Do** replace every movement with a jump when the reader asks for reduced motion.
+- **Do** check any new or changed data pair for colorblind separation in both themes before it ships. A pair that is weak there, as green and red is, needs the layer order and the hatch, and a button that names an easier pair.
+
+### Don't:
+- **Don't** give chrome a hue. An error is a 2px border in the text color and a warning icon, never red.
+- **Don't** add a third data color, or color anything by folder or file type.
+- **Don't** let the panel, its icon or the controls push the map, its labels or each other around.
+- **Don't** use glass on a page that has no map behind it, and don't use it without its blur.
+- **Don't** ship or load a font. No web fonts, no font files in the binary.
+- **Don't** use mono for file names in lists and labels. Mono is for what the reader types.
+- **Don't** add a fourth type size to the working screen.
+- **Don't** put a shadow on anything that is not glass.
+- **Don't** use the tile colors for text. They are not checked for small text on glass.
