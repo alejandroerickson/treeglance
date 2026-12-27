@@ -1,100 +1,197 @@
 # wtreef
 
-See where your branch lands: a treemap of the repository with the changed
-files lit up.
+See a whole change at a glance: every file of a pull request or a branch on
+one map, as large as the lines it changed.
 
-![A branch of Zed in wtreef: a treemap of the repository with the changed files colored by added and deleted lines](https://raw.githubusercontent.com/mateuszradomski/wtreef/main/docs/screenshot.png)
+![A pull request to Astro in wtreef: a map of its 118 files. New files are green and glossy, deleted ones red and striped, and edited ones shade from green through gray to red. A panel on the right lists the files.](https://raw.githubusercontent.com/alejandroerickson/wtreef/main/docs/screenshot.png)
+
+wtreef runs on your own computer, and stays running. You paste a pull
+request's link, or drop a folder on the page, and fly over the map. git
+fetches pull requests into a place of wtreef's own, so your checkouts are not
+touched and no file is left out, however many there are. Nothing leaves your
+computer.
+
+This is a fork of [mateuszradomski/wtreef](https://github.com/mateuszradomski/wtreef),
+which had the idea and most of the code below the map. The `wtreef` package
+on npm is the original, not this.
+
+## Install
+
+There are no downloads yet, so you build it. You need git,
+[Go](https://go.dev/dl/) 1.26 or later and [Node.js](https://nodejs.org) 22 or
+later; Node is only used to build.
+
+### macOS, Linux and WSL
 
 ```sh
-npx wtreef@latest
+git clone https://github.com/alejandroerickson/wtreef.git
+cd wtreef
+npm ci
+node build.mjs
+sudo make install          # copies bin/wtreef to /usr/local/bin
+wtreef service install     # keeps it running, now and whenever you sign in
 ```
 
-Run it in any git checkout. It opens http://localhost:3753 with everything
-your branch changed since it left the default branch: commits, staged and
-unstaged edits, untracked files. Reload the page to see new edits. Nothing
-leaves your machine.
+Without `make`, copy `bin/wtreef` to a folder on your `PATH` yourself.
 
-## The map
+In WSL, `wtreef service install` needs systemd. Newer distributions have it
+on; if yours does not, the command says what to add to `/etc/wsl.conf`. The
+page opens in your browser on Windows, and folders are the ones in Linux.
 
-Each file is a tile inside its folders. Color is added versus deleted lines;
-brightness is how many. Tile size is one of:
+### Windows
 
-- **Churn**: lines added and removed. Where the branch does the most work.
-- **Context**: file size, unchanged files included. The changes in proportion
-  to the code around them.
+In PowerShell:
 
-Click a folder to zoom in, `Esc` to zoom out. `/` filters paths by regex.
-`H` hides the file or folder under the cursor. Right-click for more.
+```powershell
+git clone https://github.com/alejandroerickson/wtreef.git
+cd wtreef
+npm ci
+node build.mjs
+$folder = "$env:LOCALAPPDATA\Programs\wtreef"
+New-Item -ItemType Directory -Force $folder
+Copy-Item bin\wtreef.exe $folder
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$folder", "User")
+& "$folder\wtreef.exe" service install
+```
 
-## Flags
+New terminals find `wtreef` from then on.
+
+### Pull requests
+
+wtreef reads GitHub with the login you already have. Run `gh auth login` once
+with the [GitHub CLI](https://cli.github.com), or set `GITHUB_TOKEN`. Whatever
+that login can read, wtreef can show, private repositories included.
+
+### Updating
+
+```sh
+git pull && npm ci && node build.mjs && sudo make install && wtreef service restart
+```
+
+On Windows, run `wtreef service uninstall` before copying the new program: one
+that is running cannot be replaced. Then run `wtreef service install` again.
+
+## Use
+
+Open <http://localhost:3753>. Bookmark it. Give it a change:
+
+- paste a pull request's link, or `owner/repo#123`;
+- drop a folder with a git repository anywhere on the page;
+- paste a folder's path, or choose one;
+- pick one from the list of those you opened before.
+
+A folder shows everything its branch changed since it left the default
+branch: commits, staged and unstaged edits, and untracked files. Reload the
+page to see newer edits, or new commits on a pull request.
+
+From a terminal, `wtreef` in a checkout and `wtreef <link>` open the same
+pages:
+
+```sh
+wtreef                                          # the checkout you are in
+wtreef -base develop ~/code/app                 # against another branch
+wtreef https://github.com/owner/repo/pull/123
+```
+
+### Reading the map
+
+| A file that is | looks like |
+|---|---|
+| new | the first color, with a gloss |
+| edited | one color. Its hue says whether more lines were added or deleted, with gray for as many of each. Its strength says how much of the file changed, from faint to full |
+| deleted | the second color, with stripes |
+| moved | gray, or the color of its edits, with a dashed outline |
+
+A tile is as large as the number of lines that changed. Point at an edited
+file and its tile opens into three parts: what was left alone, what was added
+and what was deleted. Tiles can also be as large as their files, with the
+untouched files around them.
+
+The colors are GitHub's green and red. Blue and amber are easier to tell
+apart with color blindness; lime and violet are there too. The page is dark,
+light, or whatever your computer is.
+
+### Moving around
+
+The map never rearranges. You go closer to it.
+
+| | |
+|---|---|
+| Click, or `Enter` | go into a folder, or select a file |
+| Click it again | open the file: its diff on GitHub, or the file in your editor |
+| `Esc` | go out |
+| Arrow keys | the next folder or file that way |
+| Pinch, or `Ctrl` / `⌘` and scroll | zoom |
+| Drag, or scroll | move the map |
+| `0` | see the whole change |
+| `/` | find files. The ones that don't match fade, and stay where they are |
+| `H` | hide what the pointer is on |
+| `P` | hide or show the panel |
+
+The page's address remembers where you are, so a link shows somebody else the
+same place in the same pull request, if they run wtreef too.
+
+## Settings
 
 ```
-npx wtreef@latest [flags] [directory or pull request]
+wtreef [flags] [directory or pull request]
+wtreef home [flags]              the page where you choose a change
+wtreef service install           keep it running (also: restart, status, uninstall)
 
 -base REF      compare against REF (default: origin/HEAD, then origin/main,
                origin/master, main, master)
--listen ADDR   address to serve on (default 127.0.0.1:3753; if the port is
-               taken, another is picked). There is no login: on an address
-               other machines can reach, they can see the page too
+-editor CMD    opens a folder's files, such as "code -r" (default:
+               $WTREEF_EDITOR, then an editor that is installed)
+-listen ADDR   address to serve on (default 127.0.0.1:3753; if another
+               program has the port, another is picked)
 -open=false    don't open the browser
 -version       print the version and exit
 ```
 
-Needs `git` and Node 18+. The binary itself is native: Linux, macOS and
-Windows, x64 and arm64.
+`wtreef service install` carries `WTREEF_EDITOR` over from the terminal it
+runs in. Run it again after changing that.
 
-## Pull requests
+There is no login, because only your own computer can reach the page. With
+`-listen` on an address that other computers can reach, they can open the one
+change you named on the command line, and nothing else.
 
-Give it a pull request instead of a directory, by URL or as `owner/repo#123`:
-
-```sh
-npx wtreef@latest https://github.com/owner/repo/pull/123
-```
-
-Private repositories work too, with your `gh auth login` or `GITHUB_TOKEN`.
-Nothing is checked out: git fetches the pull request's head and the commit it
-branched from into your user cache folder, under `wtreef/pull-requests`, which
-is safe to delete. Every changed file is shown, however many there are:
-GitHub's API stops at 3,000. The terminal says whether the totals match
-GitHub's. Reload the page to see new pushes.
+wtreef keeps the pull requests on the list in your cache folder, under
+`wtreef/pull-requests`. Taking one off the list frees its room, and the whole
+folder is safe to delete.
 
 ### As a website
 
-The same binary can serve GitHub pull requests as a website. Host it
-yourself:
+The same program can show public pull requests to anyone:
 
 ```sh
-GITHUB_TOKEN=$(gh auth token) npx wtreef@latest serve -cache-dir /var/cache/wtreef
+GITHUB_TOKEN=$(gh auth token) wtreef serve -cache-dir /var/cache/wtreef
 ```
 
-Then open `/owner/repo/pull/123` on it. It shows public repositories only;
-a fine-grained token with read access to public repositories is enough.
-`npx wtreef@latest serve -h` lists the flags.
+Then open `/owner/repo/pull/123` on it. A fine-grained token with read access
+to public repositories is enough. A website reads pull requests with GitHub's
+API, which stops at 3,000 files; the page says so when that happens.
+`wtreef serve -h` lists the flags.
 
 ## Contributing
 
 - **Server** (`cmd/`, `internal/`): one Go binary, standard library only.
-  Local mode reads the branch with `git` on every page load. `wtreef serve`
-  runs the website: pull request metadata and changed files from GitHub
-  GraphQL, the head commit's tree from GitHub REST, trees cached on disk by
-  commit SHA. Both prune the tree around the changes (`internal/prune`) and
-  serve it as compact JSON ([`docs/wire-format.md`](docs/wire-format.md)).
-- **Client** (`web/`): plain TypeScript, no runtime dependencies. A squarified
-  treemap on a canvas; the rest is DOM.
+  Locally it reads changes with `git` each time a page opens. `wtreef serve`
+  takes them from GitHub's API and keeps trees on disk by commit. Both prune
+  the tree around the changes (`internal/prune`) and serve it as compact JSON
+  ([`docs/wire-format.md`](docs/wire-format.md)).
+- **Client** (`web/`): plain TypeScript, no runtime dependencies. The map is
+  drawn on a canvas; the rest is DOM.
+- **Design**: [`PRODUCT.md`](PRODUCT.md) says what wtreef is for, and
+  [`DESIGN.md`](DESIGN.md) how it looks and why. Read both before changing
+  the page.
 - **npm** (`npm/`): a launcher plus one optional package per platform holding
   the binary, as esbuild does it.
 
 ```sh
 npm ci            # build-time tools only (esbuild, tsc)
-make dev          # website on http://127.0.0.1:8080, uses `gh auth token`
-make dev-local    # this checkout on http://localhost:3753
+make dev-local    # http://localhost:3754, the page rebuilt as you edit
+make dev          # the website on http://127.0.0.1:8080, uses `gh auth token`
 make test check
-```
-
-To install your own build in `/usr/local/bin` (or `PREFIX=...`):
-
-```sh
-make build && sudo make install
 ```
 
 To release, `make npm VERSION=x.y.z` stages the packages in `bin/npm` and

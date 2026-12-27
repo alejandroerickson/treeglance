@@ -9,13 +9,13 @@ related_targets: ["web/src/view.ts"]
 
 Scope: the main screen of wtreef (`web/static/index.html`, `web/src`), and the opening screen, where a pull request link or a local folder comes in. Visitor mode: Operate.
 
-The reader is a developer looking at a large change on a desktop browser. The job is to get an impression of the whole change at a glance, then fly to what looks interesting. The design is at the mockup stage: the mockups live on a design canvas outside this repository, and nothing here is built yet.
+The reader is a developer looking at a large change on a desktop browser. The job is to get an impression of the whole change at a glance, then fly to what looks interesting. The design was approved as mockups on a design canvas outside this repository, and is built.
 
 ## Direction contract
 
 THESIS: One fixed map fills the window; the reader glances, then flies over it. It refuses the diff viewer's usual shell: a toolbar across the top, a sidebar column that takes the map's space, and a treemap that rearranges on every click.
 
-OWN-WORLD: A very dark, slightly cool gray ground, and a light twin. Each tile is filled in layers: untouched gray, added green, deleted red, in GitHub's own colors by default. Chrome has no hue of its own, because the reader chooses the data pair; pressed and selected states are the inverse of the ground. Frosted glass with 8px corners, a hairline edge and an offset soft shadow; it stays a very dark gray over any tile color. Corners are 8px on glass, 4px on controls and 2px on tiles. Errors are a heavier border and a warning sign, never a hue. The system sans in three sizes with tabular numerals: wtreef is one binary with no dependencies that must work offline on four systems, so it ships no font and uses each system's own. Mono only for paths and links typed as input. Icons drawn at one 1.5px stroke.
+OWN-WORLD: A very dark, slightly cool gray ground, and a light twin. Each tile is one color, from faint to full, between added green and deleted red, in GitHub's own colors by default; new files have a still gloss, deleted ones a hatch, moved ones a dashed outline, and the tile pointed at opens into its parts. Chrome has no hue of its own, because the reader chooses the data pair; pressed and selected states are the inverse of the ground. Frosted glass with 8px corners, a hairline edge and an offset soft shadow; it stays a very dark gray over any tile color. Corners are 8px on glass, 4px on controls and 2px on tiles. Errors are a heavier border and a warning sign, never a hue. The system sans in three sizes with tabular numerals: wtreef is one binary with no dependencies that must work offline on four systems, so it ships no font and uses each system's own. Mono only for paths and links typed as input. Icons drawn at one 1.5px stroke.
 
 STORY: The reader sees the whole change, tells new, edited, deleted and moved files apart by how each tile is filled, flies to an area, and opens a diff.
 
@@ -29,5 +29,4 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ## Unresolved
 
-- The controls over the list of changed files.
-- Whether Include and Exclude patterns stay beside Find.
+- Whether an open map should follow a folder as it changes.

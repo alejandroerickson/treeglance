@@ -622,7 +622,7 @@
       "light-add-text": {
         "role": "primary",
         "displayName": "Added, text, GitHub green and red, light",
-        "canonical": "#1a7f37",
+        "canonical": "#197b35",
         "tonalRamp": [
           "#000e01",
           "#002c06",
@@ -906,10 +906,10 @@
           "#f85149"
         ],
         "lightText": [
-          "#1a7f37",
+          "#197b35",
           "#d1242f"
         ],
-        "colorblind": "GitHub's own colors. Weak for red and green color blindness (about 6.3 delta E for deuteranopia in dark, 3.6 in light). The fixed layer order and the hatch on deleted files carry the difference."
+        "colorblind": "GitHub's own colors. Weak for red and green color blindness (about 6.3 delta E for deuteranopia in dark, 3.6 in light). The gloss on new files, the hatch on deleted ones and the fixed order of an opened tile carry the difference."
       },
       {
         "name": "Blue and amber",
@@ -1016,9 +1016,9 @@
       "name": "Tiles: the five kinds of change",
       "kind": "custom",
       "refersTo": "tile-mini",
-      "description": "How a file is filled, top to bottom: left alone, added, deleted. New is all added; edited has a band; deleted is hatched; moved has a dashed outline; untouched is a flat gray.",
-      "html": "<div class=\"ds-tl\"><span><i class=\"ds-tl-t\"></i>New</span><span><i class=\"ds-tl-t ds-tl-t-m\"></i>Edited</span><span><i class=\"ds-tl-t ds-tl-t-d\"></i>Deleted</span><span><i class=\"ds-tl-t ds-tl-t-r\"></i>Moved</span><span><i class=\"ds-tl-t ds-tl-t-u\"></i>Untouched</span></div>",
-      "css": ".ds-tl{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-tl :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-tl{gap:16px;font-size:12px;color:#aeb1bb}.ds-tl span{display:grid;gap:6px;justify-items:start}.ds-tl-t{display:block;flex:none;width:12px;height:12px;border-radius:2px;background:#238636} .ds-tl-t-m{background:linear-gradient(to bottom,#3e414c 0 78%,#238636 78% 92%,#da3633 92% 100%)} .ds-tl-t-d{background:repeating-linear-gradient(135deg,transparent 0 2.4px,rgba(14,15,18,.42) 2.4px 3.6px),#da3633} .ds-tl-t-r{background:#3e414c;outline:1px dashed rgba(236,236,239,.7);outline-offset:-2px} .ds-tl-t-u{background:#23252c}.ds-tl .ds-tl-t{width:72px;height:44px}"
+      "description": "How a file is filled. New is the added color with a still gloss; edited is one color, from deleted through gray to added and from faint to full by how much of the file changed; opened, when pointed at, is left alone, added, deleted; deleted is hatched; moved has a dashed outline; untouched is a flat gray.",
+      "html": "<div class=\"ds-tl\"><span><i class=\"ds-tl-t\"></i>New</span><span><i class=\"ds-tl-t ds-tl-t-m1\"></i>Edited, more added</span><span><i class=\"ds-tl-t ds-tl-t-m2\"></i>Edited, as much of each</span><span><i class=\"ds-tl-t ds-tl-t-m3\"></i>Edited, more deleted</span><span><i class=\"ds-tl-t ds-tl-t-o\"></i>Opened</span><span><i class=\"ds-tl-t ds-tl-t-d\"></i>Deleted</span><span><i class=\"ds-tl-t ds-tl-t-r\"></i>Moved</span><span><i class=\"ds-tl-t ds-tl-t-u\"></i>Untouched</span></div>",
+      "css": ".ds-tl{background:#0e0f12;color:#ececef;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums} .ds-tl :focus-visible{outline:2px solid #ececef;outline-offset:2px}.ds-tl{gap:16px;font-size:12px;color:#aeb1bb}.ds-tl span{display:grid;gap:6px;justify-items:start}.ds-tl-t{display:block;flex:none;width:12px;height:12px;border-radius:2px;background:linear-gradient(#238636,#176225);box-shadow:inset 0 1px 0 #65a56a} .ds-tl-t-m1{background:#266934;box-shadow:none} .ds-tl-t-m2{background:#77777b;box-shadow:none} .ds-tl-t-m3{background:#a53532;box-shadow:none} .ds-tl-t-o{background:linear-gradient(to bottom,#3e414c 0 60%,#238636 60% 85%,#da3633 85% 100%);box-shadow:none} .ds-tl-t-d{background:repeating-linear-gradient(135deg,transparent 0 2.4px,rgba(14,15,18,.42) 2.4px 3.6px),#da3633} .ds-tl-t-r{background:#3e414c;outline:1px dashed rgba(236,236,239,.7);outline-offset:-2px} .ds-tl-t-u{background:#23252c}.ds-tl .ds-tl-t{width:72px;height:44px}"
     },
     {
       "name": "Glass over the map",
@@ -1036,7 +1036,7 @@
       "One fixed map, edge to edge. Moving is a camera flight, never a new layout.",
       "Two data colors and gray. Each color has one meaning.",
       "Chrome has no hue. A toggled-on control is the inverse of the ground.",
-      "The kind of change is shown by how a tile is filled, plus a hatch or a dashed outline, never by color alone.",
+      "The kind of change is shown by a gloss, a hatch or a dashed outline on top of the color, never by color alone.",
       "Frosted glass only where something floats over the map.",
       "The system sans in three sizes on the working screen, with tabular numerals.",
       "Corners are small: 8px on glass, 4px on controls, 2px on tiles."
@@ -1044,7 +1044,7 @@
     "rules": [
       {
         "name": "The One Meaning Rule",
-        "body": "Two data colors and gray. Each color means one thing: lines added, or lines deleted. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.",
+        "body": "Two data colors and gray. Each color means one thing: lines added, or lines deleted. An edited file is a mix of the two that never leaves the line between them: gray is as much of one as of the other. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.",
         "section": "colors"
       },
       {
@@ -1079,7 +1079,7 @@
       },
       {
         "name": "The Glass Floats Over The Map Rule",
-        "body": "Glass is used only where something floats over the map: the panel, its icon when the panel is hidden, the controls, the where-you-are pill, the keys popover and the tooltip. A page with no map behind it has no glass.",
+        "body": "Glass is used only where something floats over the map: the panel, its icon when the panel is hidden, the controls, the where-you-are pill, the keys popover, the tooltip, the menu of a tile and the message after hiding or copying. A page with no map behind it has no glass.",
         "section": "elevation"
       },
       {
@@ -1095,17 +1095,19 @@
     ],
     "dos": [
       "Do keep the map's layout fixed. Zooming, panning, flying and filtering never rearrange the tiles. The map is laid out again only when its shape or contents change: the window is resized, files are hidden, or the size mode is switched.",
-      "Do show the kind of change by how the tile is filled, with the hatch for deleted and the dashed outline for moved, so it never depends on color alone.",
-      "Do keep added above deleted in every tile, in every pair and theme.",
+      "Do show the kind of change by more than color: the gloss for new, the hatch for deleted, the dashed outline for moved.",
+      "Do keep added above deleted in an opened tile, in every pair and theme.",
       "Do write numbers in a data color with the text twin.",
       "Do make a toggled-on control the inverse of the ground, and give every focusable thing the 2px outline in the text color.",
       "Do use the three corner sizes by role: 8px glass, 4px controls, rows and labels, 2px tiles.",
       "Do use the system sans at 15, 13 and 12 pixels with tabular numerals on the working screen.",
       "Do replace every movement with a jump when the reader asks for reduced motion.",
-      "Do check any new or changed data pair for colorblind separation in both themes before it ships. A pair that is weak there, as green and red is, needs the layer order and the hatch, and a button that names an easier pair."
+      "Do check any new or changed data pair for colorblind separation in both themes before it ships. A pair that is weak there, as green and red is, needs the gloss and the hatch, and a button that names an easier pair."
     ],
     "donts": [
       "Don't give chrome a hue. An error is a 2px border in the text color and a warning icon, never red.",
+      "Don't split every tile into parts. Only the one that a reader points at or chose opens.",
+      "Don't animate the gloss, or put it on anything but a new file.",
       "Don't add a third data color, or color anything by folder or file type.",
       "Don't let the panel, its icon or the controls push the map, its labels or each other around.",
       "Don't use glass on a page that has no map behind it, and don't use it without its blur.",

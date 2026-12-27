@@ -10,7 +10,7 @@ One binary serves the page in two modes. `index.html` carries
 `{{MODE}}` with `web` or `local`, and the client picks its app from it.
 
 - **web** (`wtreef serve`): the routes below, pull requests from GitHub.
-- **local** (`wtreef [directory or pull request]`): see [Local mode](#local-mode).
+- **local** (every other way of starting it): see [Local mode](#local-mode).
 
 ## Routes (web)
 
@@ -65,6 +65,7 @@ Anything else is `400 bad_request` on the API and `404` on page routes.
     "additions": 10859,
     "deletions": 109,
     "changedFiles": 95
+    // local mode only, see below: "onGitHub": { "additions": …, "deletions": …, "changedFiles": … }
   },
   "tree": {
     "names":      ["", "packages", "frontend", "index.ts", ...],
@@ -74,7 +75,9 @@ Anything else is `400 bad_request` on the API and `404` on page routes.
     "bytes":      [0, 0, 0, 1820, ...],
     "additions":  [0, 0, 0, 40, ...],
     "deletions":  [0, 0, 0, 3, ...],
-    "fileCounts": [0, 0, 0, 1, ...]
+    "fileCounts": [0, 0, 0, 1, ...],
+    "lines":      [0, 0, 0, 52, ...],
+    "movedFrom":  ["", "", "", "", ...]
   },
   "truncated": {
     "files": false,   // GitHub returned fewer changed files than changedFiles
@@ -86,7 +89,7 @@ Anything else is `400 bad_request` on the API and `404` on page routes.
 
 ### The tree
 
-Nodes are stored as parallel arrays (struct of arrays). All eight arrays have
+Nodes are stored as parallel arrays (struct of arrays). All ten arrays have
 the same length `N ≥ 1`. Node `i` is described by the `i`-th element of each.
 
 **Kinds**
@@ -118,6 +121,10 @@ GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
 - Every other node has a non-empty name without `/`, unique among its siblings,
   with one exception: a changed file may have the name of an expanded
   directory (see *File/directory replacement* below).
+- `lines` is how long an edited or moved file is in the head commit, `0` when
+  that is not known (always, on the website) and for every other node.
+- `movedFrom` is the full path a moved file had, `""` when that is not known
+  and for every other node.
 - `bytes` of a file is its blob size in the head commit. It is `0` for deleted
   files, submodules, and changed files missing from a truncated tree.
 - The full path of a node is its ancestors' names joined with `/`, excluding
@@ -148,7 +155,7 @@ So the node count is bounded by `changedFiles + expandedDirectories × 34`.
   sizing by bytes must give changed files a non-zero estimated area or they
   disappear.
 
-### Error responses (both modes)
+### Error responses
 
 All errors are JSON: `{ "error": "<code>", "message": "<human readable>" }`.
 
@@ -159,7 +166,6 @@ All errors are JSON: `{ "error": "<code>", "message": "<human readable>" }`.
 | 429    | `too_many_requests`   | per-client rate limit hit; `Retry-After` header is set       |
 | 502    | `upstream_error`      | GitHub failed or returned something unexpected               |
 | 503    | `github_rate_limited` | the server's GitHub token is out of budget; `Retry-After` set |
-| 500    | `local_error`         | local mode only: git or GitHub failed; `message` is the error, for the person who ran wtreef |
 | 500    | `internal_error`      | a bug in wtreef: building the response panicked. The server logs the stack and keeps running |
 
 ## `GET /api/progress/{owner}/{repo}/{number}`
@@ -192,38 +198,162 @@ progress never shows more than `pullRequest`. A path that does not parse is
 
 ## Local mode
 
-| Route            | Response                                    |
-|------------------|---------------------------------------------|
-| `GET /`          | `index.html` (treemap of the branch or pull request) |
-| `GET /assets/…`  | as in web mode                              |
-| `GET /api/local` | JSON, see below; `Cache-Control: no-store`  |
-| `GET /healthz`   | `200 ok`                                    |
-| anything else    | `404`                                       |
+One server shows any folder or pull request that the person at the computer
+asks for.
 
-Requests whose `Host` is not a loopback name (`localhost`, `127.0.0.1`,
-`::1`) get `403`, so a web page cannot reach the server by pointing its own
-host name at 127.0.0.1 (DNS rebinding). Started with `-listen` on another
-address, that address is allowed too; on `0.0.0.0` any host is.
+| Route                               | Response                                    |
+|-------------------------------------|---------------------------------------------|
+| `GET /`                             | `index.html` (where a change is chosen)     |
+| `GET /folder?path=…&base=…`         | `index.html` (the map of a folder)          |
+| `GET /{owner}/{repo}/pull/{number}` | `index.html` (the map of a pull request)    |
+| `GET /assets/…`, `GET /healthz`     | as in web mode                              |
+| `GET /api/status`                   | which wtreef this is                        |
+| `GET /api/home`                     | what was opened before                      |
+| `POST /api/folders/open`            | opens a folder by its path                  |
+| `POST /api/folders/find`            | the folders that a dropped one can be       |
+| `POST /api/folders/choose`          | shows the computer's window for choosing one |
+| `POST /api/recent/remove`           | takes a change off the list                 |
+| `POST /api/editor`                  | opens a folder's file in the person's editor |
+| `POST /api/changes`                 | starts reading a change                     |
+| `GET /api/changes/{id}`             | the change, or how far it is                |
+| `DELETE /api/changes/{id}`          | stops reading it                            |
+| anything else                       | `404`                                       |
 
-### `GET /api/local`
+Every answer of the API is JSON with `Cache-Control: no-store`, or `204` with
+no body where there is nothing to say. Bodies are JSON and must say so with
+`Content-Type: application/json`.
 
-Every request reads the checkout again; there is no cache.
+### Who is answered
+
+There is no login, so the server is careful about who asks:
+
+- A `Host` that is not a loopback name (`localhost`, `127.0.0.1`, `::1`) gets
+  `403`, so a web page cannot reach the server by pointing its own host name
+  at 127.0.0.1 (DNS rebinding). Started with `-listen` on another address,
+  that address is allowed too; on `0.0.0.0` any host is.
+- API requests that a browser sends for another website
+  (`Sec-Fetch-Site`, `Origin`) get `403`, except for `GET /api/status`.
+- Other computers, where `-listen` lets them in, can only read the change that
+  was named on the command line. Everything else in the API is for the
+  computer that wtreef runs on.
+- A folder is read only after somebody opened it by hand (`/api/folders/open`)
+  or while it is on the list. A link from elsewhere to `/folder?path=…` makes
+  the page ask first, because git can run programs that a folder's
+  configuration names.
+
+### Naming a change
+
+A change is `{ "pullRequest": { "owner", "repo", "number" } }` or
+`{ "folder": "/full/path", "base": "origin/main" }`. `base` is left out, or
+`""`, for the default: origin/HEAD, then origin/main, origin/master, main,
+master.
+
+### Problems
+
+```jsonc
+{ "error": "not_a_repository", "message": "There is no git repository in notes.", "advice": "wtreef needs one …" }
+```
+
+`message` says what happened and `advice` what to do, for the page to show as
+they are. Words between backquotes are something to type.
+
+| status | code                 | when                                                    |
+|--------|----------------------|---------------------------------------------------------|
+| 400    | `bad_request`        | the body or a path in it makes no sense                 |
+| 401    | `no_login`           | there is no GitHub login to use                         |
+| 403    | `forbidden`          | see [Who is answered](#who-is-answered)                 |
+| 403    | `folder_not_opened`  | the folder has to be opened first; the page asks        |
+| 404    | `not_found`          | no such folder, pull request, file or job, or no access |
+| 404    | `not_a_folder`       | the path is a file                                      |
+| 404    | `not_a_repository`   | the folder is not in a git repository                   |
+| 409    | `nothing_to_compare` | no commits, or no branch to compare with                |
+| 409    | `cancelled`          | somebody stopped it                                     |
+| 409, 503 | `busy`             | a folder window is open already, or too much is being read |
+| 500    | `local_error`        | git, the editor or the system failed                    |
+| 500    | `internal_error`     | a bug in wtreef; the server logs the stack and goes on  |
+| 502    | `github_error`       | GitHub failed, or asks to wait                          |
+
+### `GET /api/status`
+
+`{ "app": "wtreef", "api": 1, "version": "…", "pid": 123 }`. A wtreef that is
+started asks this on the default port: when one with the same `api` is
+running, it is told to open the folder and nothing else is started.
+
+### `GET /api/home`
+
+```jsonc
+{
+  "version": 1,
+  "canChooseFolder": true,        // the computer has a window for it
+  "recent": [                     // newest first, at most 30
+    {
+      "folder": "/Users/me/app",  // or "pullRequest", as in Naming a change
+      "place": "~/app",           // the folder as people write it, "" for a pull request
+      "title": "my-branch, compared with origin/main",
+      "changedFiles": 9, "additions": 120, "deletions": 14,
+      "openedAt": "2026-12-26T10:00:00Z",
+      "preview": {                // the 300 most changed files, for a small map
+        "paths": ["src/a.ts", …], "statuses": [2, …], "additions": [12, …], "deletions": [3, …], "lines": [80, …]
+      }
+    }
+  ]
+}
+```
+
+### Folders
+
+- `open` takes `{ "folder", "base" }`, with the folder as somebody typed it
+  (`~`, a `file://` link and, in WSL, a Windows path are fine). It answers
+  `{ "folder", "base" }` with the full path of the checkout it is in.
+- `find` takes what a browser says about a dropped folder,
+  `{ "name", "entries" }`: its name, and some of the names in it. A browser
+  does not say where the folder is. It answers `{ "folders": [{ "folder",
+  "place", "headRef", "usedAt" }] }`, likeliest first and never empty.
+- `choose` answers `{ "folder" }` once the window is closed, `""` when nothing
+  was chosen.
+
+`POST /api/editor` takes `{ "folder", "path" }`, the path relative to the
+folder and with `/`.
+
+### Reading a change
+
+`POST /api/changes` takes a change and answers `{ "id" }`. A page that asks
+for one that is being read already joins it. `GET /api/changes/{id}` answers
+when it is read, or after 0.7 seconds with `202` and how far it is:
+
+```jsonc
+{
+  "stage": "fetching",   // "asking" GitHub | "fetching" with git | "comparing" with git
+  "changedFiles": 186,   // GitHub's count, 0 until it has answered
+  "objects": 31480,      // received by git so far, ≤ objectsTotal
+  "objectsTotal": 51200  // 0 until git says
+}
+```
+
+The `200` body of a pull request is that of
+[`GET /api/pr/…`](#get-apiprownerreponumber). Its files are listed with
+`git diff -M`, so `truncated` is always false and the counts are git's;
+`pullRequest.onGitHub` has GitHub's own, which can differ because GitHub pairs
+moved files in its own way. A folder's body has a `branch` instead of the
+`pullRequest`:
 
 ```jsonc
 {
   "version": 1,
   "branch": {
-    "repo": "wtreef",           // the checkout's directory name
-    "headRef": "local-mode",    // "" when HEAD is detached
-    "baseRef": "origin/main",   // -base, else origin/HEAD, origin/main, origin/master, main, master
-    "baseSha": "…",             // merge base of baseRef and HEAD (40 or 64 hex)
+    "repo": "wtreef",             // the checkout's directory name
+    "folder": "/Users/me/wtreef",
+    "place": "~/wtreef",
+    "headRef": "local-mode",      // "" when HEAD is detached
+    "baseRef": "origin/main",
+    "baseSha": "…",               // merge base of baseRef and HEAD (40 or 64 hex)
     "headSha": "…",
-    "uncommitted": true,        // the working tree differs from HEAD, untracked files included
+    "uncommitted": true,          // the working tree differs from HEAD, untracked files included
     "additions": 120,
     "deletions": 14,
     "changedFiles": 9
   },
-  "tree": { … },                              // exactly as in web mode
+  "tree": { … },                                   // exactly as in web mode
   "truncated": { "files": false, "tree": false },  // always false
   "fetchedAt": "2026-10-12T13:00:00Z"
 }
@@ -235,9 +365,5 @@ and unstaged alike) plus untracked, non-ignored files as added. A file that
 the index plus those untracked files, with `bytes` taken from the files on
 disk now; files deleted from disk are absent, and submodules weigh `0`.
 
-Started for a pull request, the body is that of
-[`GET /api/pr/…`](#get-apiprownerreponumber) instead, private repositories
-included. The client tells them apart by the `pullRequest` key. Every request
-asks GitHub for the pull request's current head and merge base, fetches them
-with git if they are new, and lists the files with `git diff -M`, so
-`truncated` is always false and the counts are git's, not GitHub's.
+Nothing is cached: every request reads the folder again, or asks GitHub for
+the pull request's head and merge base and fetches them if they are new.

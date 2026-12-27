@@ -78,6 +78,15 @@ Decided for the redesign:
   apart without relying on color alone.
 - Colors keep one meaning each. No coloring by folder or by anything else.
 - Pasting a pull request URL works for GitHub.com.
+- An edited file is one color, from faint to full: its hue is the balance of lines added and deleted, and
+  its strength how much of the file changed. New files have a still gloss. The file that is pointed at
+  opens into what was left alone, added and deleted.
+- In each folder, new files sit together and edited files sit together.
+- One Find box takes the place of the Include and Exclude patterns.
+- The list of files follows the camera, and is ordered by most changed or by path.
+- wtreef keeps running: `wtreef service install` starts it at every sign-in with what each system has for
+  that. Starting it is one command, never a surprise.
+- `wtreef serve`, the website for public pull requests, stays, with the same page.
 - Find keeps every tile in place and fades the ones that do not match.
 - Both kinds of change are compared on the reader's computer. A pull request is fetched with git into
   a folder of wtreef's own, which holds both versions of every changed file.
@@ -87,11 +96,9 @@ Decided for the redesign:
 
 Not decided:
 
-- What the controls over the list of changed files should be.
-- Whether the Include and Exclude patterns stay beside the one Find box.
-- What happens to `wtreef serve`, the website mode for public repositories.
+- Whether an open map should follow a folder as it changes. Today the page is reloaded.
 - GitHub Enterprise and other hosts.
-- How it is installed on each system, and how the server is kept running.
+- Where people download it. Today it is built from source; the npm package is the original wtreef.
 
 ## Brand Commitments
 

@@ -40,7 +40,7 @@ colors:
   dark-del-text: "#f85149"
   light-add: "#1f883d"
   light-del: "#cf222e"
-  light-add-text: "#1a7f37"
+  light-add-text: "#197b35"
   light-del-text: "#d1242f"
   # Data pair 2, blue and amber.
   dark-add-blue-amber: "#4f86cc"
@@ -221,7 +221,7 @@ There are two themes, dark and light, with the same rules and different values. 
 - One fixed map, edge to edge. Moving is a camera flight, never a new layout.
 - Two data colors and gray. Each color has one meaning.
 - Chrome has no hue. A toggled-on control is the inverse of the ground.
-- The kind of change is shown by how a tile is filled, plus a hatch or a dashed outline, never by color alone.
+- The kind of change is shown by a gloss, a hatch or a dashed outline on top of the color, never by color alone.
 - Frosted glass only where something floats over the map.
 - The system sans in three sizes on the working screen, with tabular numerals.
 - Corners are small: 8px on glass, 4px on controls, 2px on tiles.
@@ -234,7 +234,7 @@ Gray everywhere, and one pair of data colors that the reader picks.
 
 The data pair. The first color means lines added, the second means lines deleted. There are three pairs, each with a dark and a light value.
 
-- **Green and red** (`dark-add`, `dark-del`, `light-add`, `light-del`): the default pair, because it is what readers know from GitHub. The fills are GitHub's `bgColor-success-emphasis` and `bgColor-danger-emphasis`, and the numbers its `fgColor-success` and `fgColor-danger`. It is weak for red and green color blindness: about 6.3 delta E for deuteranopia in dark and 3.6 in light, where 8 is comfortable. So the fixed order of the layers (added above deleted) and the hatch on deleted files must always be there, and the blue and amber button says that it is easier with color blindness.
+- **Green and red** (`dark-add`, `dark-del`, `light-add`, `light-del`): the default pair, because it is what readers know from GitHub. The fills are GitHub's `bgColor-success-emphasis` and `bgColor-danger-emphasis`, and the numbers its `fgColor-success` and `fgColor-danger`; the light green number is a hair darker than GitHub's, which falls short of 4.5:1 on the bare ground. It is weak for red and green color blindness: about 6.3 delta E for deuteranopia in dark and 3.6 in light, where 8 is comfortable. So the gloss on new files, the hatch on deleted ones and the fixed order of an opened tile (added above deleted) must always be there, and the blue and amber button says that it is easier with color blindness.
 - **Blue and amber** (`*-blue-amber`): colorblind readers can tell the two apart in both themes.
 - **Lime and violet** (`*-lime-violet`): clear with red and green color blindness in both themes. It is weaker with the rare blue and yellow kind.
 - **Text twins** (`*-add-text`, `*-del-text`): a number written in a data color (such as +1,204 or −88) never uses the tile color itself. Green and red use GitHub's own text colors. The other pairs use a twin mixed toward the text color in OKLab: 34 percent in the dark theme (lighter), 30 percent in the light theme (darker). Every twin reaches at least 4.8:1 on the plain glass fill.
@@ -245,7 +245,8 @@ Each name exists once per theme (`dark-…` and `light-…`).
 
 - **Ground** (`ground`): the page and the gaps between tiles. A very dark, slightly cool gray; the light twin is a cool pale gray.
 - **Text** (`fg`, `fg2`, `fg3`): main text; second lines, counts and group headings; placeholders and the folder part of a path.
-- **Left alone** (`same`): the part of an edited or moved file that did not change.
+- **Left alone** (`same`): a moved file with no edits, and the part of an opened tile that did not change.
+- **Faint** and **even**: what an edited file's color is mixed from. Faint is near the ground (`#1b1d23` in dark, `#ffffff` in light) and is where a color fades to when little of the file changed. Even is a gray (`#9c9b9e`, `#85848a`) for as many lines added as deleted.
 - **Untouched file** (`still`): a file with no change at all. It appears only when tiles are sized by file size.
 - **Glass** (`glass`), **edge** (`edge`), **shine** (`shine`): the fill of a floating surface at 78 percent, its hairline border, and the 1px highlight along its top inside edge.
 - **Line** (`line`): borders of controls and dividers inside the panel.
@@ -255,7 +256,7 @@ Each name exists once per theme (`dark-…` and `light-…`).
 
 ### Named Rules
 
-**The One Meaning Rule.** Two data colors and gray. Each color means one thing: lines added, or lines deleted. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.
+**The One Meaning Rule.** Two data colors and gray. Each color means one thing: lines added, or lines deleted. An edited file is a mix of the two that never leaves the line between them: gray is as much of one as of the other. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.
 
 **The No Hue In Chrome Rule.** Buttons, chips, focus, selection and errors use only the ground, the text color and the grays. A data color appears in chrome only where it is data: a small tile, a count of lines, a color swatch for choosing the pair.
 
@@ -321,7 +322,7 @@ Glass is a 78 percent fill with a backdrop filter that blurs, desaturates and (i
 
 **The Overlay Rule.** What floats over the map never changes the map. Opening or closing it moves no tile, no label and not the camera: the map's picture is the same, pixel for pixel.
 
-**The Glass Floats Over The Map Rule.** Glass is used only where something floats over the map: the panel, its icon when the panel is hidden, the controls, the where-you-are pill, the keys popover and the tooltip. A page with no map behind it has no glass.
+**The Glass Floats Over The Map Rule.** Glass is used only where something floats over the map: the panel, its icon when the panel is hidden, the controls, the where-you-are pill, the keys popover, the tooltip, the menu of a tile and the message after hiding or copying. A page with no map behind it has no glass.
 
 **The Blurred, Never Clear Rule.** Glass always has its backdrop filter. A see-through surface without the blur lets tile colors show through and makes the text on it unreadable.
 
@@ -341,7 +342,7 @@ Small, flat and gray, so the map stays the loudest thing on the screen.
 
 ### The map
 
-The map is drawn on a canvas. Its layout is made once; a hover or selection only draws a ring.
+The map is drawn on a canvas. Its layout is made once; a hover or selection only draws a ring, and opens the tile it is on when that was edited.
 
 - **Areas and labels:** an area is a folder. Its label sits top left on a plate (4px corners) with the partial path, the number of files, and the added and deleted lines written in the text twins. The folder part of the path is in the second text color and the last part in the main one.
 - **Hover:** a 1.25px ring in the text color at 75 percent, over a 3.5px ring in the ground color.
@@ -351,14 +352,16 @@ The map is drawn on a canvas. Its layout is made once; a hover or selection only
 
 ### Tiles: how a file is filled
 
-A tile is filled in layers from top to bottom, always in this order: the share left alone (gray), the lines added, the lines deleted.
+A tile is one color, from faint to full. Three colors on every tile were tried first and made a map of a large change noisy.
 
-- **New:** the whole tile in the added color.
-- **Edited:** gray, with a band of added above deleted. The band is as tall as the share of the file that changed, and never thinner than 6px, or 30 percent of a tile shorter than 20px (22 percent on the small 12px tile), so a small edit stays visible and a small tile still reads as edited.
-- **Deleted:** the whole tile in the deleted color, with a diagonal hatch in the ground color at 42 percent. The hatch is drawn when the tile is at least 5px. A label on a deleted tile sits on a clear patch of the deleted color.
-- **Moved:** gray, with a 1px dashed outline (3px dashes) set 2.5px inside the tile at 70 percent. Drawn when the tile is at least 12px. If the file was also edited it gets a band like any edited file.
-- **Untouched:** the untouched-file gray, with no layers.
-- **Small tile:** the same fill at 12 by 12px, used in chips, list rows and the tooltip. It is the legend.
+- **New:** the added color with a still gloss: darker toward the bottom, and a 1px light along its top edge once it is 16px. Where names on it are dark (lime) the gloss lightens the top instead, so names always stay readable. Under 7px it is flat.
+- **Edited:** one flat color. Its hue goes from the deleted color, through gray, to the added color, by the balance of the two: gray within 12 percent of even, then 60, 85 and 100 percent of the hue from 12, 40 and 70 percent. Its strength says how much of the file changed: 62, 74, 87 and 100 percent of the way from faint, stepping at 15, 40 and 90 percent of the file. So an edit is never quite the color of a new or deleted file unless all of it changed, and then it still has no gloss and no hatch.
+- **Deleted:** the deleted color, with a diagonal hatch in the ground color at 42 percent. The hatch is drawn when the tile is at least 5px. A label on a deleted tile sits on a clear patch of the deleted color.
+- **Moved:** the left-alone gray, or the color of its edits, with a 1px dashed outline (3px dashes) set 2.5px inside the tile at 70 percent. Drawn when the tile is at least 12px.
+- **Untouched:** the untouched-file gray. It appears only when tiles are sized by file size.
+- **Opened:** the edited tile that is pointed at or chosen shows its parts, from top to bottom: left alone, added, deleted. Each is as tall as its true share of the file, and never thinner than 2px. The ring goes 3px outside the tile, so that all three can be seen. A name that runs over two parts is written in the ink that suits each.
+- **Together:** in every folder that holds files of more than one kind, or files beside folders, the files of each kind sit together in a group of their own, called after the folder ("src/new files"). It keeps new files from making a checkerboard with edited ones.
+- **Small tile:** the same fill at 12 by 12px, used in chips, list rows and the tooltip. It is the legend. The Edited chip has a strip of four instead: all deleted, a little deleted, a little added, all added.
 
 ### Buttons
 
@@ -405,7 +408,10 @@ A key is 18px high with at least 18px width, a 1px line border and 4px corners, 
 
 - **Panel:** 320px wide, 8px corners. It slides in and out over 220ms (`cubic-bezier(.16,1,.3,1)`) while fading over 180ms. With reduced motion it does not animate.
 - **Pill and controls:** 34px high, 12px text.
-- **Tooltip:** 8px by 10px padding, at most 380px wide: a small tile and the path in the main text color, what happened in the second, and what a click will do in the third.
+- **Tooltip:** 8px by 10px padding, at most 380px wide: a small tile and the path in the main text color, what happened in the second (for an edited file, about how much of it), and what a click will do in the third. It never lies on the file it is about: it goes 8px below the tile, or else above it, and only at the pointer when the tile fills the window. For a folder it is at the pointer.
+
+- **Menu:** on a right click, a long press or the menu key: the tile's path, then 28px rows (40px for a finger) with what can be done: go in or open it, hide it, copy its path. The row under the pointer or the keys has the press tint.
+- **Message:** 34px high, above the controls, for six seconds: what was hidden, with Undo, or why something did not work.
 
 ### Dropping a folder
 
@@ -428,17 +434,19 @@ A folder can be dropped anywhere, on the opening page or on a map. While it is d
 
 ### Do:
 - **Do** keep the map's layout fixed. Zooming, panning, flying and filtering never rearrange the tiles. The map is laid out again only when its shape or contents change: the window is resized, files are hidden, or the size mode is switched.
-- **Do** show the kind of change by how the tile is filled, with the hatch for deleted and the dashed outline for moved, so it never depends on color alone.
-- **Do** keep added above deleted in every tile, in every pair and theme.
+- **Do** show the kind of change by more than color: the gloss for new, the hatch for deleted, the dashed outline for moved.
+- **Do** keep added above deleted in an opened tile, in every pair and theme.
 - **Do** write numbers in a data color with the text twin.
 - **Do** make a toggled-on control the inverse of the ground, and give every focusable thing the 2px outline in the text color.
 - **Do** use the three corner sizes by role: 8px glass, 4px controls, rows and labels, 2px tiles.
 - **Do** use the system sans at 15, 13 and 12 pixels with tabular numerals on the working screen.
 - **Do** replace every movement with a jump when the reader asks for reduced motion.
-- **Do** check any new or changed data pair for colorblind separation in both themes before it ships. A pair that is weak there, as green and red is, needs the layer order and the hatch, and a button that names an easier pair.
+- **Do** check any new or changed data pair for colorblind separation in both themes before it ships. A pair that is weak there, as green and red is, needs the gloss and the hatch, and a button that names an easier pair.
 
 ### Don't:
 - **Don't** give chrome a hue. An error is a 2px border in the text color and a warning icon, never red.
+- **Don't** split every tile into parts. Only the one that a reader points at or chose opens.
+- **Don't** animate the gloss, or put it on anything but a new file.
 - **Don't** add a third data color, or color anything by folder or file type.
 - **Don't** let the panel, its icon or the controls push the map, its labels or each other around.
 - **Don't** use glass on a page that has no map behind it, and don't use it without its blur.
