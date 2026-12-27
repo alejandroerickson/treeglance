@@ -238,8 +238,12 @@ There is no login, so the server is careful about who asks:
 - Other computers, where `-listen` lets them in, can only read the change that
   was named on the command line. Everything else in the API is for the
   computer that wtreef runs on: requests from a loopback address, with a
-  loopback `Host` whatever `-listen` allows. Accounts on that computer are not
-  told apart.
+  loopback `Host` whatever `-listen` allows.
+- Other accounts on that computer get `403` for everything but
+  `GET /api/status` and `/healthz`, by which one account's wtreef knows that
+  another's has the port. The system says whose program made a connection on
+  macOS and Linux. The administrator is let in, and so is a connection whose
+  account is not known, which on Windows is all of them.
 - A folder is read only after somebody opened it by hand (`/api/folders/open`)
   or while it is on the list. A link from elsewhere to `/folder?path=…` makes
   the page ask first, because git can run programs that a folder's
@@ -266,6 +270,7 @@ they are. Words between backquotes are something to type.
 | 400    | `bad_request`        | the body or a path in it makes no sense                 |
 | 401    | `no_login`           | there is no GitHub login to use                         |
 | 403    | `forbidden`          | see [Who is answered](#who-is-answered)                 |
+| 403    | `another_account`    | it is another account's wtreef                          |
 | 403    | `folder_not_opened`  | the folder has to be opened first; the page asks        |
 | 404    | `not_found`          | no such folder, pull request, file or job, or no access |
 | 404    | `not_a_folder`       | the path is a file                                      |

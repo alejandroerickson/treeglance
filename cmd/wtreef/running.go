@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"os/user"
 	"time"
@@ -19,14 +18,6 @@ const (
 	runningBodyBytesMax = 64 << 10
 )
 
-func defaultPort() string {
-	_, port, err := net.SplitHostPort(defaultLocalListenAddress)
-	if err != nil {
-		panic("assertion failed: the default address has a port")
-	}
-	return port
-}
-
 // currentUser is the system's id for the account, "" when it has none.
 func currentUser() string {
 	account, err := user.Current()
@@ -36,12 +27,25 @@ func currentUser() string {
 	return account.Uid
 }
 
-// runningServer asks whether this account's wtreef has the default port, and
-// which. Another account's is none of ours: it has that person's GitHub login
-// and their list.
+// runningServer asks whether this account's wtreef has the account's port,
+// and which. Another account's is none of ours: it has that person's GitHub
+// login and their list.
 func runningServer() (server.LocalStatus, bool) {
-	client := &http.Client{Timeout: runningTimeout}
-	response, err := client.Get("http://" + defaultLocalListenAddress + server.StatusPath)
+	status, isRunning := serverAt(ownAddress())
+	if !isRunning || status.User != currentUser() {
+		return server.LocalStatus{}, false
+	}
+	return status, true
+}
+
+// serverAt asks which wtreef listens on address, false for none.
+func serverAt(address string) (server.LocalStatus, bool) {
+	// A connection of its own: one that was kept may lead to a wtreef that has
+	// given up the port since.
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Timeout: runningTimeout, Transport: transport}
+	response, err := client.Get("http://" + address + server.StatusPath)
 	if err != nil {
 		return server.LocalStatus{}, false
 	}
@@ -50,7 +54,7 @@ func runningServer() (server.LocalStatus, bool) {
 	if err := json.NewDecoder(io.LimitReader(response.Body, runningBodyBytesMax)).Decode(&status); err != nil {
 		return server.LocalStatus{}, false
 	}
-	if response.StatusCode != http.StatusOK || status.App != server.LocalAppName || status.User != currentUser() {
+	if response.StatusCode != http.StatusOK || status.App != server.LocalAppName {
 		return server.LocalStatus{}, false
 	}
 	return status, true
@@ -72,7 +76,7 @@ func handOver(shown *recent.Key) bool {
 		return false
 	}
 	client := &http.Client{Timeout: runningOpenTimeout}
-	response, err := client.Post("http://"+defaultLocalListenAddress+server.OpenFolderPath, "application/json", bytes.NewReader(body))
+	response, err := client.Post("http://"+ownAddress()+server.OpenFolderPath, "application/json", bytes.NewReader(body))
 	if err != nil {
 		return false
 	}

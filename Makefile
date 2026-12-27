@@ -51,7 +51,7 @@ dev: web
 # The opening page, and whatever is opened from it. -listen keeps it apart from a wtreef that is installed.
 dev-local: web
 	npx esbuild web/src/main.ts --bundle --sourcemap --target=es2022 --outfile=web/dist/app.js --watch=forever &
-	go run ./cmd/wtreef home -web-dir web/dist -open=false -listen 127.0.0.1:3754
+	go run ./cmd/wtreef home -web-dir web/dist -open=false -listen 127.0.0.1:3752
 
 clean:
 	rm -rf bin web/dist/*.js web/dist/*.map web/dist/*.css web/dist/*.html web/dist/*.svg

@@ -21,6 +21,10 @@ const serviceUsage = `Usage:
   wtreef service restart     run the wtreef that is installed now, after an update
   wtreef service status      say whether it is running
   wtreef service uninstall   stop it, and don't start it again
+  wtreef service run         what is kept running, for systems with their own
+                             way to start programs
+
+Each account on a computer has its own, at an address of its own.
 `
 
 func runService(arguments []string) int {
@@ -43,6 +47,8 @@ func runService(arguments []string) int {
 		err = restartService(ctx)
 	case "status":
 		return serviceStatus(ctx)
+	case "run":
+		return showLocalOrFail(localOptions{home: true, service: true, editor: os.Getenv(editorVariable)})
 	case "help", "-h", "-help", "--help":
 		fmt.Print(serviceUsage)
 	default:
@@ -56,8 +62,6 @@ func runService(arguments []string) int {
 	return 0
 }
 
-// serviceProgram listens on the default port and no other: the address is
-// what people bookmark.
 func serviceProgram() (service.Program, error) {
 	path, err := os.Executable()
 	if err != nil {
@@ -67,7 +71,7 @@ func serviceProgram() (service.Program, error) {
 	if editor := os.Getenv(editorVariable); editor != "" {
 		environment = append(environment, service.Variable{Name: editorVariable, Value: editor})
 	}
-	return service.Program{Path: path, Arguments: []string{"home", "-open=false", "-listen", defaultLocalListenAddress}, Environment: environment}, nil
+	return service.Program{Path: path, Arguments: []string{"service", "run"}, Environment: environment}, nil
 }
 
 func installService(ctx context.Context) error {
@@ -86,13 +90,22 @@ func installService(ctx context.Context) error {
 	if isRunning && !isInstalled {
 		return fmt.Errorf("a wtreef is running already (process %d). Stop it, then run this again", status.PID)
 	}
+	takenPort, isMoved := ownPort(), false
+	if !isRunning {
+		if isMoved, err = settleOwnPort(); err != nil {
+			return err
+		}
+	}
 	if err := service.Install(ctx, program, status.PID); err != nil {
 		return err
 	}
 	if err := waitForService(); err != nil {
 		return err
 	}
-	fmt.Printf("wtreef: running, and it starts when you sign in\n  http://localhost:%s/\n", defaultPort())
+	fmt.Printf("wtreef: running, and it starts when you sign in\n  %s/\n", ownPage())
+	if isMoved {
+		fmt.Printf("  Another account or program has port %d, so this one is yours from now on.\n", takenPort)
+	}
 	if os.Getenv("GH_TOKEN")+os.Getenv("GITHUB_TOKEN") != "" {
 		fmt.Println("  It does not see the GitHub token in this terminal. For private pull requests, run `gh auth login`.")
 	}
@@ -130,7 +143,7 @@ func waitForService() error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("it was installed but does not answer on port %s. Another program, or another account's wtreef, may have that port", defaultPort())
+	return fmt.Errorf("it was started but does not answer at %s/. Run `wtreef home` to see why", ownPage())
 }
 
 func serviceStatus(ctx context.Context) int {
@@ -142,9 +155,9 @@ func serviceStatus(ctx context.Context) int {
 	status, isRunning := runningServer()
 	switch {
 	case isRunning && isInstalled:
-		fmt.Printf("wtreef: running, and it starts when you sign in\n  http://localhost:%s/\n  %s\n", defaultPort(), status.Version)
+		fmt.Printf("wtreef: running, and it starts when you sign in\n  %s/\n  %s\n", ownPage(), status.Version)
 	case isRunning:
-		fmt.Printf("wtreef: running, but it does not start when you sign in\n  http://localhost:%s/\n  %s\n", defaultPort(), status.Version)
+		fmt.Printf("wtreef: running, but it does not start when you sign in\n  %s/\n  %s\n", ownPage(), status.Version)
 	case isInstalled:
 		fmt.Println("wtreef: installed, but not running")
 		return 1

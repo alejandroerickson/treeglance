@@ -38,6 +38,10 @@ In WSL, `wtreef service install` needs systemd. Newer distributions have it
 on; if yours does not, the command says what to add to `/etc/wsl.conf`. The
 page opens in your browser on Windows, and folders are the ones in Linux.
 
+Several people can use wtreef on one computer. The program is there for all
+of them; each runs `wtreef service install` once, signed in as themselves, and
+gets a wtreef with their own GitHub login at an address of its own.
+
 ### Windows
 
 In PowerShell:
@@ -68,12 +72,16 @@ that login can read, wtreef can show, private repositories included.
 git pull && npm ci && node build.mjs && sudo make install && wtreef service restart
 ```
 
+Everyone else on the computer runs `wtreef service restart` too.
+
 On Windows, run `wtreef service uninstall` before copying the new program: one
 that is running cannot be replaced. Then run `wtreef service install` again.
 
 ## Use
 
-Open <http://localhost:3753>. Bookmark it. Give it a change:
+Open <http://localhost:3753>, or the address that `wtreef service install`
+gave you if another account had that one first. Bookmark it: it stays yours.
+Give it a change:
 
 - paste a pull request's link, or `owner/repo#123`;
 - drop a folder with a git repository anywhere on the page;
@@ -142,8 +150,8 @@ wtreef service install           keep it running (also: restart, status, uninsta
                origin/master, main, master)
 -editor CMD    opens a folder's files, such as "code -r" (default:
                $WTREEF_EDITOR, then an editor that is installed)
--listen ADDR   address to serve on (default 127.0.0.1:3753; if another
-               program has the port, another is picked)
+-listen ADDR   address to serve on (default 127.0.0.1 and your account's own
+               port: 3753, or the next free one if that was taken)
 -open=false    don't open the browser
 -version       print the version and exit
 ```
@@ -152,12 +160,12 @@ wtreef service install           keep it running (also: restart, status, uninsta
 runs in. Run it again after changing that. A wtreef that is running already
 keeps its own editor, so `-editor` counts only when nothing runs yet.
 
-There is no login, because only your own computer can reach the page. That
-includes other people's accounts on it: while wtreef runs, somebody else who
-is signed in to the same computer can open the page too, and see through it
-what your GitHub login can read. With `-listen` on an address that other
-computers can reach, they can open the one change you named on the command
-line, and nothing else.
+There is no login, because only your own account on your own computer can open
+the page. wtreef asks the system whose browser it is, and turns other accounts
+away. It cannot tell on Windows: there, somebody else who is signed in to the
+same computer can open the page too, and see through it what your GitHub login
+can read. With `-listen` on an address that other computers can reach, they
+can open the one change you named on the command line, and nothing else.
 
 wtreef keeps the pull requests on the list in your cache folder, under
 `wtreef/pull-requests`. Taking one off the list frees its room, and the whole
@@ -193,7 +201,7 @@ API, which stops at 3,000 files; the page says so when that happens.
 
 ```sh
 npm ci            # build-time tools only (esbuild, tsc)
-make dev-local    # http://localhost:3754, the page rebuilt as you edit
+make dev-local    # http://localhost:3752, the page rebuilt as you edit
 make dev          # the website on http://127.0.0.1:8080, uses `gh auth token`
 make test check
 ```

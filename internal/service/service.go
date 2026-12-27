@@ -162,7 +162,7 @@ func macAgent(program Program, logPath string) string {
 		text.WriteString("\t\t<key>" + escapeXML(variable.Name) + "</key>\n\t\t<string>" + escapeXML(variable.Value) + "</string>\n")
 	}
 	// Started again after a crash, but not after it was asked to stop. When
-	// another wtreef has its port, it keeps trying, half a minute apart.
+	// another program has its port, it keeps trying, half a minute apart.
 	text.WriteString(`	</dict>
 	<key>RunAtLoad</key>
 	<true/>
@@ -196,7 +196,7 @@ func installLinux(ctx context.Context, program Program) error {
 	if err := run(ctx, "systemctl", "--user", "show-environment"); err != nil {
 		return fmt.Errorf("this Linux does not run systemd for you, so nothing can keep wtreef running.\n"+
 			"In WSL, add these two lines to /etc/wsl.conf, run `wsl --shutdown` in Windows, and try again:\n  [boot]\n  systemd=true\n"+
-			"Anywhere else, start `wtreef home -open=false` the way your desktop starts programs (%w)", err)
+			"Anywhere else, start `wtreef service run` the way your desktop starts programs (%w)", err)
 	}
 	if err := writeFile(path, unit(program)); err != nil {
 		return err

@@ -55,15 +55,18 @@ func TestParseLocalOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.listenAddress != "127.0.0.1:3753" || parsed.listenExplicit || parsed.directory != "" || !parsed.open || parsed.base != "" {
+	if parsed.listenAddress != "" || parsed.directory != "" || !parsed.open || parsed.base != "" {
 		t.Fatalf("defaults = %+v", parsed)
 	}
 	parsed, err = parseLocalOptions([]string{"-listen", "127.0.0.1:4000", "-base", "origin/develop", "-open=false", "../repo"}, false, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.listenAddress != "127.0.0.1:4000" || !parsed.listenExplicit || parsed.directory != "../repo" || parsed.open || parsed.base != "origin/develop" {
+	if parsed.listenAddress != "127.0.0.1:4000" || parsed.directory != "../repo" || parsed.open || parsed.base != "origin/develop" {
 		t.Fatalf("parsed = %+v", parsed)
+	}
+	if _, err := parseLocalOptions([]string{"-listen", ""}, false, io.Discard); err == nil {
+		t.Fatal("an empty -listen was taken")
 	}
 	if _, err := parseLocalOptions([]string{"a", "b"}, false, io.Discard); err == nil || !strings.Contains(err.Error(), "at most one directory") {
 		t.Fatalf("two directories: error = %v", err)

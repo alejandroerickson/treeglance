@@ -7,8 +7,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -124,13 +126,14 @@ func newLocalWorld(t *testing.T, change func(config *LocalConfig)) *localWorld {
 			}
 			return world.branch, nil
 		},
-		FindFolders:  func(context.Context, string, []string) []string { return world.found },
-		Desktop:      world.desktop,
-		Recent:       recent.NewStore(filepath.Join(t.TempDir(), "recent.json")),
-		Assets:       testAssets(),
-		AllowedHosts: []string{"localhost", "127.0.0.1", "::1"},
-		Status:       LocalStatus{App: LocalAppName, API: LocalAPIVersion, Version: "test", PID: 1},
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		FindFolders:   func(context.Context, string, []string) []string { return world.found },
+		ClientAccount: func(netip.AddrPort, netip.AddrPort) (string, bool) { return "501", true },
+		Desktop:       world.desktop,
+		Recent:        recent.NewStore(filepath.Join(t.TempDir(), "recent.json")),
+		Assets:        testAssets(),
+		AllowedHosts:  []string{"localhost", "127.0.0.1", "::1"},
+		Status:        LocalStatus{App: LocalAppName, API: LocalAPIVersion, Version: "test", PID: 1, User: "501"},
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	if change != nil {
 		change(&config)
@@ -462,6 +465,65 @@ func TestLocalShowsOtherComputersOnlyWhatWasNamed(t *testing.T) {
 	private := newLocalWorld(t, nil)
 	if response := private.ask("GET", "/", nil, remote...); response.Code != http.StatusForbidden {
 		t.Fatalf("nothing named: status %d", response.Code)
+	}
+}
+
+// Methodology: real connections, because the server asks the system about
+// both ends of one. Only the system's answer is made up.
+func TestLocalAnswersOnlyItsOwnAccount(t *testing.T) {
+	testCases := []struct {
+		name    string
+		account string
+		isKnown bool
+		isLetIn bool
+	}{
+		{"its own", "501", true, true},
+		{"somebody else's", "502", true, false},
+		{"the administrator's", "0", true, true},
+		{"nobody knows whose", "", false, true},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			var client, server string
+			world := newLocalWorld(t, func(config *LocalConfig) {
+				config.ClientAccount = func(from netip.AddrPort, to netip.AddrPort) (string, bool) {
+					client, server = from.String(), to.String()
+					return testCase.account, testCase.isKnown
+				}
+			})
+			page := httptest.NewServer(world)
+			defer page.Close()
+			var dialed net.Conn
+			browser := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
+				connection, err := new(net.Dialer).DialContext(ctx, network, address)
+				dialed = connection
+				return connection, err
+			}}}
+			defer browser.CloseIdleConnections()
+			for path, isForAnyone := range map[string]bool{
+				"/": false, "/folder?path=/code": false, "/l2beat/l2beat/pull/1": false, "/assets/app.js": false,
+				"/api/home": false, "/api/status": true, "/healthz": true,
+			} {
+				response, err := browser.Get(page.URL + path)
+				check(t, err)
+				body, err := io.ReadAll(response.Body)
+				check(t, err)
+				response.Body.Close()
+				want := http.StatusOK
+				if !testCase.isLetIn && !isForAnyone {
+					want = http.StatusForbidden
+				}
+				if response.StatusCode != want {
+					t.Errorf("%s: status %d, want %d", path, response.StatusCode, want)
+				}
+				if want == http.StatusForbidden && !strings.Contains(string(body), "another account") {
+					t.Errorf("%s does not say why: %s", path, body)
+				}
+			}
+			if client != dialed.LocalAddr().String() || server != dialed.RemoteAddr().String() {
+				t.Errorf("asked about %s to %s, not %s to %s", client, server, dialed.LocalAddr(), dialed.RemoteAddr())
+			}
+		})
 	}
 }
 

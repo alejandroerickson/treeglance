@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"path/filepath"
 	"runtime/debug"
 	"strconv"
 	"time"
@@ -17,15 +16,15 @@ import (
 	"wtreef/internal/desktop"
 	"wtreef/internal/folders"
 	"wtreef/internal/localgit"
+	"wtreef/internal/peer"
 	"wtreef/internal/pullrequest"
 	"wtreef/internal/recent"
 	"wtreef/internal/server"
 )
 
 const (
-	defaultLocalListenAddress = "127.0.0.1:3753"
-	// fallbackLocalListenAddress lets the OS pick a port when something other
-	// than a wtreef of this version has the default one.
+	// fallbackLocalListenAddress lets the OS pick a port when another program,
+	// or this account's wtreef of another version, has the account's own.
 	fallbackLocalListenAddress = "127.0.0.1:0"
 	localConnectionsMax        = 64
 	startupTimeout             = 60 * time.Second
@@ -36,10 +35,12 @@ const (
 var loopbackHosts = []string{"localhost", "127.0.0.1", "::1"}
 
 type localOptions struct {
+	// listenAddress is what -listen was given, "" for the account's own
+	// address. When it is given, a taken port is an error instead of a reason
+	// to pick another.
 	listenAddress string
-	// listenExplicit is set when -listen was given; then a taken port is
-	// an error instead of a reason to pick another.
-	listenExplicit bool
+	// service is set for the wtreef that `wtreef service` keeps running.
+	service bool
 	// editorExplicit is set when -editor was given.
 	editorExplicit bool
 	// home opens the page where a change is chosen instead of one change.
@@ -71,6 +72,10 @@ func runLocal(arguments []string, home bool) int {
 		printVersion()
 		return 0
 	}
+	return showLocalOrFail(parsed)
+}
+
+func showLocalOrFail(parsed localOptions) int {
 	if err := showLocal(parsed); err != nil {
 		fmt.Fprintln(os.Stderr, "wtreef:", err)
 		return 1
@@ -94,8 +99,8 @@ func showLocal(parsed localOptions) error {
 			screen.OpenPage(address)
 		}
 	}
-	if !parsed.listenExplicit && parsed.webDirectory == "" && handOver(shown) {
-		announce("http://localhost:" + defaultPort() + page)
+	if parsed.listenAddress == "" && !parsed.service && parsed.webDirectory == "" && handOver(shown) {
+		announce(ownPage() + page)
 		if parsed.editorExplicit {
 			fmt.Fprintln(os.Stderr, "wtreef: it was running already, so -editor changes nothing. Stop it first, or set "+editorVariable+" and run `wtreef service install`.")
 		}
@@ -173,11 +178,11 @@ func localConfig(screen *desktop.Desktop, logger *slog.Logger) (server.LocalConf
 	if err != nil {
 		return server.LocalConfig{}, err
 	}
-	configuration, err := os.UserConfigDir()
+	recentPath, err := configurationFile("recent.json")
 	if err != nil {
 		return server.LocalConfig{}, err
 	}
-	store := recent.NewStore(filepath.Join(configuration, "wtreef", "recent.json"))
+	store := recent.NewStore(recentPath)
 	known := func() []string {
 		entries, err := store.List()
 		if err != nil {
@@ -201,11 +206,12 @@ func localConfig(screen *desktop.Desktop, logger *slog.Logger) (server.LocalConf
 			}
 			return repository, nil
 		},
-		FindFolders: folders.NewFinder(known).Find,
-		Desktop:     screen,
-		Recent:      store,
-		Status:      server.LocalStatus{App: server.LocalAppName, API: server.LocalAPIVersion, Version: buildVersion(), PID: os.Getpid(), User: currentUser()},
-		Logger:      logger,
+		FindFolders:   folders.NewFinder(known).Find,
+		ClientAccount: peer.Owner,
+		Desktop:       screen,
+		Recent:        store,
+		Status:        server.LocalStatus{App: server.LocalAppName, API: server.LocalAPIVersion, Version: buildVersion(), PID: os.Getpid(), User: currentUser()},
+		Logger:        logger,
 	}, nil
 }
 
@@ -226,7 +232,7 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 		flags.PrintDefaults()
 	}
 	parsed := localOptions{home: home}
-	flags.StringVar(&parsed.listenAddress, "listen", defaultLocalListenAddress, "address to listen on; if the default port is taken by another program, another is picked")
+	flags.StringVar(&parsed.listenAddress, "listen", "", fmt.Sprintf("address to listen on (default: 127.0.0.1 and this account's own port, which is %d unless that was taken)", firstPort))
 	if !home {
 		flags.StringVar(&parsed.base, "base", "", "branch or commit to compare against (default: origin/HEAD, then origin/main, origin/master, main, master)")
 	}
@@ -237,10 +243,11 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	if err := flags.Parse(arguments); err != nil {
 		return localOptions{}, err
 	}
+	listenGiven := false
 	flags.Visit(func(defined *flag.Flag) {
 		switch defined.Name {
 		case "listen":
-			parsed.listenExplicit = true
+			listenGiven = true
 		case "editor":
 			parsed.editorExplicit = true
 		}
@@ -266,16 +273,30 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	if parsed.pullRequest != nil && parsed.base != "" {
 		return localOptions{}, errors.New("-base is for a directory: a pull request has its own base")
 	}
-	if parsed.listenAddress == "" {
+	if listenGiven && parsed.listenAddress == "" {
 		return localOptions{}, errors.New("-listen must not be empty")
 	}
 	return parsed, nil
 }
 
+// listenLocal listens on the account's own port. Another account's wtreef
+// may have it, from when this one was not running; then this account gets
+// another for good. Any other program is likely to be gone the next time, so
+// the service waits for that, and a terminal gets a port for the moment.
 func listenLocal(parsed localOptions) (net.Listener, error) {
-	listener, err := net.Listen("tcp", parsed.listenAddress)
-	if err == nil || parsed.listenExplicit {
-		return listener, err
+	if parsed.listenAddress != "" {
+		return net.Listen("tcp", parsed.listenAddress)
+	}
+	address := ownAddress()
+	listener, err := net.Listen("tcp", address)
+	if err == nil {
+		return listener, nil
+	}
+	if status, isWtreef := serverAt(address); isWtreef && status.User != currentUser() {
+		return listenOnNewPort()
+	}
+	if parsed.service {
+		return nil, err
 	}
 	return net.Listen("tcp", fallbackLocalListenAddress)
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -73,8 +74,11 @@ type LocalConfig struct {
 	OpenFolder   func(ctx context.Context, directory string, base string) (LocalFolder, error)
 	// FindFolders looks for a dropped folder; see package folders.
 	FindFolders func(ctx context.Context, name string, entries []string) []string
-	Desktop     LocalDesktop
-	Recent      *recent.Store
+	// ClientAccount is the account whose program made a connection, false when
+	// that is not known; see package peer.
+	ClientAccount func(client netip.AddrPort, server netip.AddrPort) (string, bool)
+	Desktop       LocalDesktop
+	Recent        *recent.Store
 	// Shown is the change named on the command line, nil for none. It is the
 	// only one that other computers can see, where -listen lets them in.
 	Shown        *recent.Key
@@ -100,6 +104,7 @@ type LocalServer struct {
 
 func NewLocal(config LocalConfig) (*LocalServer, error) {
 	assert(config.PullRequests != nil && config.OpenFolder != nil && config.FindFolders != nil, "a local server reads changes")
+	assert(config.ClientAccount != nil, "a local server knows whose browser asks")
 	assert(config.Desktop != nil && config.Recent != nil, "a local server has a desktop and a list of recent changes")
 	assert(config.Logger != nil, "logger is required")
 	assets, err := newAssetServer(config.Assets, config.ReloadAssets, ModeLocal, config.Logger)
@@ -128,6 +133,11 @@ func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.R
 	// header the browser sends, so only local names are answered.
 	if !server.isAllowedHost(request.Host) {
 		serveForbidden(writer, "wtreef answers only to localhost\n")
+		return
+	}
+	// Another account's wtreef asks which this is, to stay out of its way.
+	if path != StatusPath && path != healthPath && server.isFromAnotherAccount(request) {
+		serveAnotherAccount(writer, isAPI)
 		return
 	}
 	if isAPI {
@@ -187,6 +197,15 @@ func serveForbidden(writer http.ResponseWriter, message string) {
 	writeBody(writer, http.StatusForbidden, []byte(message))
 }
 
+func serveAnotherAccount(writer http.ResponseWriter, isAPI bool) {
+	const title, advice = "This wtreef belongs to another account on this computer.", "To open yours, run `wtreef home` in a terminal."
+	if isAPI {
+		writeProblem(writer, &Problem{Code: "another_account", Status: http.StatusForbidden, Title: title, Advice: advice})
+		return
+	}
+	serveForbidden(writer, title+"\n"+advice+"\n")
+}
+
 func (server *LocalServer) isAllowedHost(hostHeader string) bool {
 	if len(server.config.AllowedHosts) == 0 {
 		return true
@@ -212,6 +231,30 @@ func isFromThisComputer(request *http.Request) bool {
 	}
 	address := net.ParseIP(host)
 	return address != nil && address.IsLoopback() && isLoopbackName(hostName(request.Host))
+}
+
+// isFromAnotherAccount is true for a browser of somebody else who is signed
+// in to this computer. The page shows what this account's GitHub login can
+// read, so it is not theirs to see. The administrator can read all of it
+// anyway, and is also who WSL has bring in the browser on Windows. Where the
+// account is not known, the request is let in.
+func (server *LocalServer) isFromAnotherAccount(request *http.Request) bool {
+	const administrator = "0"
+	client, err := netip.ParseAddrPort(request.RemoteAddr)
+	if err != nil || !client.Addr().Unmap().IsLoopback() {
+		return false
+	}
+	local, isAddress := request.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !isAddress {
+		return false
+	}
+	address, err := netip.ParseAddrPort(local.String())
+	if err != nil {
+		return false
+	}
+	account, isKnown := server.config.ClientAccount(client, address)
+	own := server.config.Status.User
+	return isKnown && own != "" && account != own && account != administrator
 }
 
 func isLoopbackName(name string) bool {
