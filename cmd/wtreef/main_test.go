@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"wtreef/internal/server"
 )
 
 func TestParseOptionsDefaults(t *testing.T) {
@@ -118,7 +120,7 @@ func TestServeUntilStopsAtOnceWithoutDraining(t *testing.T) {
 	exitCodes := make(chan int, 1)
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusNoContent) })
 	go func() {
-		exitCodes <- serveUntil(stop, listener, handler, 8, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		exitCodes <- serveUntil(stop, listener, handler, server.HeaderBytesMax, 8, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	}()
 	idle, err := net.Dial("tcp", listener.Addr().String())
 	if err != nil {

@@ -55,6 +55,14 @@ func newFiles(t *testing.T, changes ...change) []pullrequest.ChangedFile {
 	return files
 }
 
+func TestPrintableKeepsNamesApart(t *testing.T) {
+	for name, want := range map[string]string{"café": "café", "caf\xe9.txt": `caf\xe9.txt`, "\xff\ufffd": `\xff` + "\ufffd", "": ""} {
+		if got := printable(name); got != want {
+			t.Errorf("printable(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestBuildKeepsLargestUnchangedChildrenAndMergesRest(t *testing.T) {
 	const unchangedCount = 40
 	entries := []entry{{"src/main.go", 500}}

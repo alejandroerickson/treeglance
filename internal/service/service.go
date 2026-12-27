@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -22,6 +23,9 @@ const (
 	unitName    = "wtreef.service"
 	windowsRun  = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 	windowsName = "wtreef"
+
+	bootstrapAttemptsMax = 10
+	bootstrapPause       = 300 * time.Millisecond
 )
 
 // Program is what is kept running.
@@ -39,8 +43,9 @@ type Variable struct {
 	Value string
 }
 
-// Install starts program now and at every sign-in, in place of an earlier one.
-func Install(ctx context.Context, program Program) error {
+// Install starts program now and at every sign-in, in place of an earlier
+// one. runningPID is as for Uninstall.
+func Install(ctx context.Context, program Program, runningPID int) error {
 	if strings.Contains(filepath.ToSlash(program.Path), "/_npx/") {
 		return errors.New("npx keeps wtreef in a folder that it cleans up. Install wtreef first, then run this again")
 	}
@@ -48,7 +53,7 @@ func Install(ctx context.Context, program Program) error {
 	case "darwin":
 		return installMac(ctx, program)
 	case "windows":
-		return installWindows(ctx, program)
+		return installWindows(ctx, program, runningPID)
 	}
 	return installLinux(ctx, program)
 }
@@ -121,7 +126,14 @@ func installMac(ctx context.Context, program Program) error {
 		return err
 	}
 	_ = run(ctx, "launchctl", "bootout", macTarget())
-	return run(ctx, "launchctl", "bootstrap", "gui/"+strconv.Itoa(os.Getuid()), path)
+	// launchd refuses a new one until the old one has gone, which takes a moment.
+	for attempt := 1; ; attempt++ {
+		err := run(ctx, "launchctl", "bootstrap", "gui/"+strconv.Itoa(os.Getuid()), path)
+		if err == nil || attempt == bootstrapAttemptsMax || ctx.Err() != nil {
+			return err
+		}
+		time.Sleep(bootstrapPause)
+	}
 }
 
 func macFile() (string, error) {
@@ -212,7 +224,9 @@ func unit(program Program) string {
 	for _, variable := range program.Environment {
 		text += "Environment=" + quoteUnit(variable.Name+"="+variable.Value, false) + "\n"
 	}
-	return text + "Restart=on-failure\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n"
+	// Only wtreef is stopped with it: an editor that it opened a file in is the
+	// reader's. wtreef stops its own git.
+	return text + "Restart=on-failure\nRestartSec=30\nKillMode=process\n\n[Install]\nWantedBy=default.target\n"
 }
 
 // quoteUnit writes one word of a unit file. "%" starts a specifier
@@ -225,7 +239,11 @@ func quoteUnit(text string, isCommand bool) string {
 	return `"` + text + `"`
 }
 
-func installWindows(ctx context.Context, program Program) error {
+func installWindows(ctx context.Context, program Program, runningPID int) error {
+	// It has the port that the new one needs.
+	if err := stopProcess(runningPID); err != nil {
+		return err
+	}
 	if err := run(ctx, "reg", "add", windowsRun, "/v", windowsName, "/t", "REG_SZ", "/d", windowsCommandLine(program), "/f"); err != nil {
 		return err
 	}
@@ -237,10 +255,9 @@ func startWindows(ctx context.Context, program Program) error {
 }
 
 // windowsCommandLine starts wtreef without the console window that Windows
-// opens for it otherwise. Windows keeps the PATH for programs that start at
-// sign-in, so the environment is not needed.
+// opens for it otherwise.
 func windowsCommandLine(program Program) string {
-	return `powershell.exe -NoProfile -WindowStyle Hidden -Command "` + windowsStart(program) + `"`
+	return `powershell.exe -NoProfile -WindowStyle Hidden -Command "` + strings.ReplaceAll(windowsStart(program), `"`, `\"`) + `"`
 }
 
 func windowsStart(program Program) string {
@@ -248,7 +265,14 @@ func windowsStart(program Program) string {
 	for _, argument := range program.Arguments {
 		quoted = append(quoted, quotePowerShell(argument))
 	}
-	return "Start-Process -WindowStyle Hidden -FilePath " + quotePowerShell(program.Path) + " -ArgumentList " + strings.Join(quoted, ",")
+	environment := ""
+	for _, variable := range program.Environment {
+		// Windows gives programs that start at sign-in the PATH by itself, and the one there may be newer.
+		if variable.Name != "PATH" {
+			environment += "$env:" + variable.Name + "=" + quotePowerShell(variable.Value) + "; "
+		}
+	}
+	return environment + "Start-Process -WindowStyle Hidden -FilePath " + quotePowerShell(program.Path) + " -ArgumentList " + strings.Join(quoted, ",")
 }
 
 func quotePowerShell(text string) string { return "'" + strings.ReplaceAll(text, "'", "''") + "'" }

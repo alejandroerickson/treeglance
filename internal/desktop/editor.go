@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 )
@@ -41,7 +42,28 @@ func (desktop *Desktop) OpenInEditor(path string) error {
 	if command == nil {
 		return ErrNoEditor
 	}
-	return startAndSettle(append(command, path))
+	screen, _ := desktop.screen()
+	return startAndSettle(append(command, path), screen)
+}
+
+// batchCommandLine starts one of Windows's batch files, such as code.cmd,
+// with words that may be anything: file names come from whoever wrote the
+// repository. cmd.exe reads the line, and takes "&" and its like for
+// commands unless they are in quotes. "%" it replaces even there.
+func batchCommandLine(command []string) (string, error) {
+	quoted := make([]string, 0, len(command))
+	for _, word := range command {
+		if strings.ContainsAny(word, "%\"\r\n") {
+			return "", errors.New("Windows cannot pass this name to the editor: " + word)
+		}
+		quoted = append(quoted, `"`+word+`"`)
+	}
+	return `cmd.exe /d /v:off /s /c "` + strings.Join(quoted, " ") + `"`, nil
+}
+
+func isBatchFile(program string) bool {
+	extension := strings.ToLower(filepath.Ext(program))
+	return extension == ".cmd" || extension == ".bat"
 }
 
 // editorCommand prefers what the person chose for wtreef, then what they set

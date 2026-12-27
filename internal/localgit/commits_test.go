@@ -9,8 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"wtreef/internal/pullrequest"
 )
@@ -46,8 +48,7 @@ func TestCommitStoreComparesWithoutHistoryOrCheckout(t *testing.T) {
 
 	ctx := context.Background()
 	directory := filepath.Join(t.TempDir(), "owner", "repo.git")
-	store, err := OpenCommitStore(ctx, directory)
-	check(t, err)
+	store := NewCommitStore(directory)
 	check(t, store.Fetch(ctx, "file://"+origin, "unused", "7", base, head, io.Discard))
 	files, tree, err := store.Compare(ctx, base, head)
 	check(t, err)
@@ -76,8 +77,7 @@ func TestCommitStoreComparesWithoutHistoryOrCheckout(t *testing.T) {
 	}
 
 	// Opened again, it already has both: the origin is not asked.
-	store, err = OpenCommitStore(ctx, directory)
-	check(t, err)
+	store = NewCommitStore(directory)
 	check(t, store.Fetch(ctx, "file:///nowhere", "unused", "7", base, head, nil))
 
 	// Pushed to since: only then is there something to fetch.
@@ -115,15 +115,64 @@ func TestFetchStopsWhenAskedAndCanStartAgain(t *testing.T) {
 	gitCommand(t, origin, "add", ".")
 	gitCommand(t, origin, "commit", "-q", "-m", "only")
 	head := commitSHA(t, origin)
-	store, err := OpenCommitStore(context.Background(), filepath.Join(t.TempDir(), "repo.git"))
-	check(t, err)
-	// The lock that a killed git leaves behind.
-	writeFile(t, store.directory, "shallow.lock", "")
+	store := NewCommitStore(filepath.Join(t.TempDir(), "repo.git"))
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
 	if err := store.Fetch(stopped, "file://"+origin, "unused", "1", head, head, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("stopped fetch: error = %v", err)
 	}
+	check(t, store.Fetch(context.Background(), "file://"+origin, "unused", "1", head, head, nil))
+}
+
+// A fetch that ended with a crash or a power cut leaves its lock behind.
+func TestFetchRemovesTheLocksOfTheDead(t *testing.T) {
+	origin := newRepository(t)
+	gitCommand(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+	heads := make([]pullrequest.CommitSHA, 0, 4)
+	for index := range 4 {
+		writeFile(t, origin, "a.txt", strings.Repeat("line\n", index+1))
+		gitCommand(t, origin, "add", ".")
+		gitCommand(t, origin, "commit", "-q", "-m", "next")
+		heads = append(heads, commitSHA(t, origin))
+	}
+	store := NewCommitStore(filepath.Join(t.TempDir(), "repo.git"))
+	fetch := func(index int) error {
+		return store.Fetch(context.Background(), "file://"+origin, "unused", "1", heads[index], heads[index], nil)
+	}
+	check(t, fetch(0))
+	dead := exec.Command("git", "--version")
+	check(t, dead.Run())
+	for index, owner := range []string{strconv.Itoa(dead.Process.Pid), strconv.Itoa(os.Getpid())} {
+		writeFile(t, store.directory, ownerName, owner)
+		writeFile(t, store.directory, "shallow.lock", "")
+		if err := fetch(index + 1); err != nil {
+			t.Fatalf("with a lock left by %s: %v", owner, err)
+		}
+	}
+	// Another wtreef that is alive keeps its lock, for as long as a fetch can take.
+	alive := strconv.Itoa(os.Getppid())
+	writeFile(t, store.directory, ownerName, alive)
+	writeFile(t, store.directory, "shallow.lock", "")
+	if err := fetch(3); err == nil {
+		t.Fatal("it took the lock of one that is running")
+	}
+	long := time.Now().Add(-2 * abandonedAge)
+	check(t, os.Chtimes(filepath.Join(store.directory, "shallow.lock"), long, long))
+	check(t, fetch(3))
+}
+
+// A configured rewrite must not send the fetch, or the token, elsewhere.
+func TestFetchKeepsToItsAddress(t *testing.T) {
+	origin := newRepository(t)
+	gitCommand(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+	writeFile(t, origin, "a.txt", "1\n")
+	gitCommand(t, origin, "add", ".")
+	gitCommand(t, origin, "commit", "-q", "-m", "only")
+	head := commitSHA(t, origin)
+	configuration := filepath.Join(t.TempDir(), "gitconfig")
+	check(t, os.WriteFile(configuration, []byte("[url \"file:///nowhere/\"]\n\tinsteadOf = file:///\n"), 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", configuration)
+	store := NewCommitStore(filepath.Join(t.TempDir(), "repo.git"))
 	check(t, store.Fetch(context.Background(), "file://"+origin, "unused", "1", head, head, nil))
 }
 

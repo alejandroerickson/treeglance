@@ -118,6 +118,8 @@ GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
   `additions == deletions == 0`, `fileCounts ≥ 1`, `bytes` is the sum of the
   files they represent.
 - Rest nodes have `names == ""`. At most one rest node per directory.
+- Bytes of a name that are not UTF-8 are written as `\xe9`, in `names` and
+  `movedFrom`.
 - Every other node has a non-empty name without `/`, unique among its siblings,
   with one exception: a changed file may have the name of an expanded
   directory (see *File/directory replacement* below).
@@ -235,7 +237,9 @@ There is no login, so the server is careful about who asks:
   (`Sec-Fetch-Site`, `Origin`) get `403`, except for `GET /api/status`.
 - Other computers, where `-listen` lets them in, can only read the change that
   was named on the command line. Everything else in the API is for the
-  computer that wtreef runs on.
+  computer that wtreef runs on: requests from a loopback address, with a
+  loopback `Host` whatever `-listen` allows. Accounts on that computer are not
+  told apart.
 - A folder is read only after somebody opened it by hand (`/api/folders/open`)
   or while it is on the list. A link from elsewhere to `/folder?path=…` makes
   the page ask first, because git can run programs that a folder's
@@ -275,9 +279,10 @@ they are. Words between backquotes are something to type.
 
 ### `GET /api/status`
 
-`{ "app": "wtreef", "api": 1, "version": "…", "pid": 123 }`. A wtreef that is
-started asks this on the default port: when one with the same `api` is
-running, it is told to open the folder and nothing else is started.
+`{ "app": "wtreef", "api": 1, "version": "…", "pid": 123, "user": "501" }`,
+with the system's id for the account it runs as. A wtreef that is started asks
+this on the default port: when one with the same `api` and `user` is running,
+it is told to open the folder and nothing else is started.
 
 ### `GET /api/home`
 
@@ -318,7 +323,8 @@ folder and with `/`.
 ### Reading a change
 
 `POST /api/changes` takes a change and answers `{ "id" }`. A page that asks
-for one that is being read already joins it. `GET /api/changes/{id}` answers
+for one that is being read already shares the work, with an `id` of its own.
+`DELETE` gives that back, and the work stops once no page wants it. `GET /api/changes/{id}` answers
 when it is read, or after 0.7 seconds with `202` and how far it is:
 
 ```jsonc

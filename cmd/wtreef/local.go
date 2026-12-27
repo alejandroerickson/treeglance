@@ -40,6 +40,8 @@ type localOptions struct {
 	// listenExplicit is set when -listen was given; then a taken port is
 	// an error instead of a reason to pick another.
 	listenExplicit bool
+	// editorExplicit is set when -editor was given.
+	editorExplicit bool
 	// home opens the page where a change is chosen instead of one change.
 	home bool
 	// directory is what to show, "" when it was not named.
@@ -94,6 +96,9 @@ func showLocal(parsed localOptions) error {
 	}
 	if !parsed.listenExplicit && parsed.webDirectory == "" && handOver(shown) {
 		announce("http://localhost:" + defaultPort() + page)
+		if parsed.editorExplicit {
+			fmt.Fprintln(os.Stderr, "wtreef: it was running already, so -editor changes nothing. Stop it first, or set "+editorVariable+" and run `wtreef service install`.")
+		}
 		return nil
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
@@ -122,7 +127,7 @@ func showLocal(parsed localOptions) error {
 		fmt.Fprintln(os.Stderr, "wtreef:", warning)
 	}
 	// Nothing to drain: the only client is the page, and it can be reloaded.
-	code := serveUntilSignal(listener, handler, localConnectionsMax, 0, logger)
+	code := serveUntilSignal(listener, handler, server.LocalHeaderBytesMax, localConnectionsMax, 0, logger)
 	handler.Close()
 	if code != 0 {
 		return errors.New("the server stopped")
@@ -199,7 +204,7 @@ func localConfig(screen *desktop.Desktop, logger *slog.Logger) (server.LocalConf
 		FindFolders: folders.NewFinder(known).Find,
 		Desktop:     screen,
 		Recent:      store,
-		Status:      server.LocalStatus{App: server.LocalAppName, API: server.LocalAPIVersion, Version: buildVersion(), PID: os.Getpid()},
+		Status:      server.LocalStatus{App: server.LocalAppName, API: server.LocalAPIVersion, Version: buildVersion(), PID: os.Getpid(), User: currentUser()},
 		Logger:      logger,
 	}, nil
 }
@@ -233,8 +238,11 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 		return localOptions{}, err
 	}
 	flags.Visit(func(defined *flag.Flag) {
-		if defined.Name == "listen" {
+		switch defined.Name {
+		case "listen":
 			parsed.listenExplicit = true
+		case "editor":
+			parsed.editorExplicit = true
 		}
 	})
 	if home && flags.NArg() > 0 {

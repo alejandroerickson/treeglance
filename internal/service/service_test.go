@@ -48,6 +48,7 @@ func TestUnitQuotes(t *testing.T) {
 	for _, want := range []string{
 		`ExecStart="/opt/my tools/wtreef" "home" "$$x"` + "\n",
 		`Environment="PATH=/usr/bin:/a&b:/100%%/\"q\""` + "\n",
+		"KillMode=process\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -61,10 +62,19 @@ func TestWindowsCommandLine(t *testing.T) {
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
+	// Windows has its own PATH for what it starts, and none of the rest.
+	got = windowsStart(Program{
+		Path: `C:\wtreef.exe`, Arguments: []string{"home"},
+		Environment: []Variable{{Name: "PATH", Value: `C:\old`}, {Name: "WTREEF_EDITOR", Value: `C:\O'Neil\ed.exe`}},
+	})
+	want = `$env:WTREEF_EDITOR='C:\O''Neil\ed.exe'; Start-Process -WindowStyle Hidden -FilePath 'C:\wtreef.exe' -ArgumentList 'home'`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
 }
 
 func TestInstallRefusesATemporaryCopy(t *testing.T) {
-	err := Install(context.Background(), Program{Path: "/home/ada/.npm/_npx/1a2b/node_modules/@wtreef/linux-x64/bin/wtreef"})
+	err := Install(context.Background(), Program{Path: "/home/ada/.npm/_npx/1a2b/node_modules/@wtreef/linux-x64/bin/wtreef"}, 0)
 	if err == nil || !strings.Contains(err.Error(), "npx") {
 		t.Fatalf("error = %v", err)
 	}

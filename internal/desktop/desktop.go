@@ -26,8 +26,9 @@ const (
 	translateTimeout = 10 * time.Second
 	// settleDelay is how long a program that was started gets to fail. One
 	// that is still running after it is showing its window.
-	settleDelay = 2 * time.Second
-	folderTitle = "Which folder should wtreef show?"
+	settleDelay    = 2 * time.Second
+	sessionTimeout = 2 * time.Second
+	folderTitle    = "Which folder should wtreef show?"
 )
 
 var (
@@ -48,7 +49,10 @@ type Desktop struct {
 	environment func(name string) string
 	lookPath    func(name string) (string, error)
 	exists      func(path string) bool
-	choosing    sync.Mutex
+	// session lists the environment of the person's Linux session as
+	// "NAME=value" lines, "" when there is none to ask.
+	session  func() string
+	choosing sync.Mutex
 }
 
 func New(editor string) *Desktop {
@@ -60,7 +64,34 @@ func New(editor string) *Desktop {
 		Editor: editor, system: runtime.GOOS, wsl: isWSL(), home: home,
 		environment: os.Getenv, lookPath: exec.LookPath,
 		exists: func(path string) bool { _, err := os.Stat(path); return err == nil },
+		session: func() string {
+			ctx, cancel := context.WithTimeout(context.Background(), sessionTimeout)
+			defer cancel()
+			output, _ := exec.CommandContext(ctx, "systemctl", "--user", "show-environment").Output()
+			return string(output)
+		},
 	}
+}
+
+// screen is what a program needs in its environment to find the person's
+// screen, besides what wtreef has in its own. A wtreef that was started at
+// sign-in on Linux came before the desktop and knows of none; the desktop
+// tells systemd afterwards.
+func (desktop *Desktop) screen() (variables []string, isThere bool) {
+	if desktop.system != systemLinux || desktop.wsl || desktop.environment("DISPLAY") != "" || desktop.environment("WAYLAND_DISPLAY") != "" {
+		return nil, true
+	}
+	for _, line := range strings.Split(desktop.session(), "\n") {
+		name, value, _ := strings.Cut(line, "=")
+		switch name {
+		case "DISPLAY", "WAYLAND_DISPLAY":
+			isThere = isThere || value != ""
+			variables = append(variables, line)
+		case "XAUTHORITY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE":
+			variables = append(variables, line)
+		}
+	}
+	return variables, isThere
 }
 
 func isWSL() bool {
@@ -114,7 +145,10 @@ func (desktop *Desktop) ChooseFolder(ctx context.Context) (string, error) {
 		return "", ErrChooserBusy
 	}
 	defer desktop.choosing.Unlock()
-	output, err := exec.CommandContext(ctx, command[0], command[1:]...).Output()
+	screen, _ := desktop.screen()
+	chooser := exec.CommandContext(ctx, command[0], command[1:]...)
+	chooser.Env = append(os.Environ(), screen...)
+	output, err := chooser.Output()
 	chosen := strings.TrimRight(string(output), "\r\n")
 	if err != nil {
 		var failure *exec.ExitError
@@ -140,7 +174,7 @@ func (desktop *Desktop) chooserCommand() []string {
 		}
 		return []string{"powershell.exe", "-NoProfile", "-STA", "-Command", windowsChooser}
 	}
-	if desktop.environment("DISPLAY") == "" && desktop.environment("WAYLAND_DISPLAY") == "" {
+	if _, isThere := desktop.screen(); !isThere {
 		return nil
 	}
 	if _, err := desktop.lookPath("zenity"); err == nil {
@@ -251,8 +285,12 @@ func startAndForget(command []string) error {
 }
 
 // startAndSettle waits just long enough to hear of a program that failed.
-func startAndSettle(command []string) error {
-	process := exec.Command(command[0], command[1:]...)
+func startAndSettle(command []string, environment []string) error {
+	process, err := newProcess(command)
+	if err != nil {
+		return err
+	}
+	process.Env = append(os.Environ(), environment...)
 	stderr := &boundedBuffer{}
 	process.Stderr = stderr
 	if err := process.Start(); err != nil {

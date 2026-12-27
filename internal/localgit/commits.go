@@ -8,9 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"wtreef/internal/pullrequest"
 )
@@ -18,7 +21,12 @@ import (
 const (
 	// tokenVariable hands the token to credentialHelper through the
 	// environment: arguments are visible to every user of the machine.
-	tokenVariable    = "WTREEF_GIT_TOKEN"
+	tokenVariable = "WTREEF_GIT_TOKEN"
+	// ownerName holds the process id of the wtreef that last wrote to a store.
+	ownerName = "wtreef.pid"
+	// abandonedAge is longer than any fetch may take, so a lock this old is
+	// nobody's, even when its process id is another program's by now.
+	abandonedAge     = 2 * time.Hour
 	credentialHelper = `!f() { test "$1" = get && echo username=x-access-token && echo "password=$` + tokenVariable + `"; }; f`
 )
 
@@ -49,16 +57,66 @@ func takeFetchSlot(ctx context.Context, directory string) (release func(), err e
 	}
 }
 
-// OpenCommitStore creates the repository when directory is not one yet.
-func OpenCommitStore(ctx context.Context, directory string) (*CommitStore, error) {
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return nil, err
+// NewCommitStore names the repository; the first Fetch creates it.
+func NewCommitStore(directory string) *CommitStore {
+	return &CommitStore{directory: directory}
+}
+
+// claim makes the store ready to be written to. Its slot must be held: with
+// it, no other part of this process is writing.
+func (store *CommitStore) claim(ctx context.Context) error {
+	if err := os.MkdirAll(store.directory, 0o700); err != nil {
+		return err
+	}
+	owner := filepath.Join(store.directory, ownerName)
+	if content, err := os.ReadFile(owner); err == nil {
+		pid, err := strconv.Atoi(strings.TrimSpace(string(content)))
+		if err != nil || pid == os.Getpid() || !isRunning(pid) {
+			store.removeLocks(0)
+		}
+	}
+	store.removeLocks(abandonedAge)
+	if err := os.WriteFile(owner, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		return err
 	}
 	// Running init again is harmless. No template, so no hooks from it.
-	if _, err := runGit(ctx, directory, "init", "--quiet", "--bare", "--template=", "."); err != nil {
-		return nil, err
+	_, err := runGit(ctx, store.directory, "init", "--quiet", "--bare", "--template=", ".")
+	return err
+}
+
+// removeLocks removes the lock files that a git left behind when it was
+// killed, or when the computer went down. One of them would stop every later
+// fetch.
+func (store *CommitStore) removeLocks(olderThan time.Duration) {
+	_ = filepath.WalkDir(store.directory, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() && entry.Name() == "objects" {
+			return filepath.SkipDir
+		}
+		if !strings.HasSuffix(entry.Name(), ".lock") || entry.IsDir() {
+			return nil
+		}
+		if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) >= olderThan {
+			_ = os.Remove(path)
+		}
+		return nil
+	})
+}
+
+func isRunning(pid int) bool {
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return false
 	}
-	return &CommitStore{directory: directory}, nil
+	defer func() { _ = process.Release() }()
+	if runtime.GOOS == "windows" {
+		// There, only a running process is found.
+		return true
+	}
+	err = process.Signal(syscall.Signal(0))
+	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // Fetch makes sure both commits are in the store, downloading only what it
@@ -76,8 +134,14 @@ func (store *CommitStore) Fetch(
 		return err
 	}
 	defer release()
+	if err := store.claim(ctx); err != nil {
+		return err
+	}
 	arguments := []string{
 		"--git-dir=.",
+		// The longest match wins, so this keeps a configured insteadOf from
+		// sending the fetch, and with it the token, somewhere else.
+		"-c", "url." + url + ".insteadOf=" + url,
 		// The empty helper drops the configured ones, which may hold another account.
 		"-c", "credential.helper=", "-c", "credential.https://github.com.helper=" + credentialHelper,
 		"fetch", "--depth=1", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
@@ -89,9 +153,8 @@ func (store *CommitStore) Fetch(
 	options := gitOptions{environment: []string{"GIT_TERMINAL_PROMPT=0", tokenVariable + "=" + token}, progress: progress}
 	_, err = runGitWith(ctx, store.directory, options, arguments...)
 	if ctx.Err() != nil {
-		// Where git could only be killed, as on Windows, its lock stays behind
-		// and would stop every later fetch. The slot says nobody else holds it.
-		_ = os.Remove(filepath.Join(store.directory, "shallow.lock"))
+		// Where git could only be killed, as on Windows, its locks stay behind.
+		store.removeLocks(0)
 		return ctx.Err()
 	}
 	var failure *gitError
@@ -120,6 +183,12 @@ func (store *CommitStore) Forget(ctx context.Context, name string) error {
 		return err
 	}
 	defer release()
+	if _, err := os.Stat(store.directory); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err := store.claim(ctx); err != nil {
+		return err
+	}
 	for _, ref := range []string{"refs/wtreef/" + name + "/base", "refs/wtreef/" + name + "/head"} {
 		if _, err := store.git(ctx, "update-ref", "-d", ref); err != nil {
 			return err

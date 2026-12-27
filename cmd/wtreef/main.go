@@ -65,19 +65,19 @@ func openAssets(webDirectory string) (fs.FS, error) {
 }
 
 // serveUntilSignal serves until SIGINT or SIGTERM; see serveUntil.
-func serveUntilSignal(listener net.Listener, handler http.Handler, connectionsMax int, drainTimeout time.Duration, logger *slog.Logger) int {
+func serveUntilSignal(listener net.Listener, handler http.Handler, headerBytesMax int, connectionsMax int, drainTimeout time.Duration, logger *slog.Logger) int {
 	signalContext, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
-	return serveUntil(signalContext, listener, handler, connectionsMax, drainTimeout, logger)
+	return serveUntil(signalContext, listener, handler, headerBytesMax, connectionsMax, drainTimeout, logger)
 }
 
 // serveUntil serves until stop is done, then gives requests drainTimeout to
 // finish. With none it closes every connection at once: draining would wait
 // five seconds for a connection a browser opened ahead of need and has not used.
 func serveUntil(
-	stop context.Context, listener net.Listener, handler http.Handler, connectionsMax int, drainTimeout time.Duration, logger *slog.Logger,
+	stop context.Context, listener net.Listener, handler http.Handler, headerBytesMax int, connectionsMax int, drainTimeout time.Duration, logger *slog.Logger,
 ) int {
-	httpServer := server.NewHTTPServer(handler, logger)
+	httpServer := server.NewHTTPServer(handler, headerBytesMax, logger)
 	serveErrors := make(chan error, 1)
 	go func() { serveErrors <- httpServer.Serve(server.LimitListener(listener, connectionsMax)) }()
 	select {

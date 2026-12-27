@@ -292,16 +292,23 @@ func TestLocalReportsProgressAndStopsWhenAsked(t *testing.T) {
 	world.pulls.release = make(chan struct{})
 	started := answer[jobBody](t, world.ask("POST", "/api/changes", pullKey(13157)), http.StatusOK)
 	// A second tab joins the first.
-	if again := answer[jobBody](t, world.ask("POST", "/api/changes", pullKey(13157)), http.StatusOK); again.ID != started.ID {
-		t.Fatal("the same pull request is fetched twice at once")
+	second := answer[jobBody](t, world.ask("POST", "/api/changes", pullKey(13157)), http.StatusOK)
+	if second.ID == started.ID || world.jobs.get(second.ID) != world.jobs.get(started.ID) {
+		t.Fatal("two tabs share the work, and each has its own ticket for it")
 	}
 	progress := answer[progressSnapshot](t, world.ask("GET", "/api/changes/"+started.ID, nil), http.StatusAccepted)
 	if progress != (progressSnapshot{Stage: StageFetching, ChangedFiles: 1, Objects: 10, ObjectsTotal: 20}) {
 		t.Fatalf("progress = %+v", progress)
 	}
+	working := world.jobs.get(started.ID)
 	answer[struct{}](t, world.ask("DELETE", "/api/changes/"+started.ID, nil), http.StatusNoContent)
-	if problem := answer[problemBody](t, world.ask("GET", "/api/changes/"+started.ID, nil), http.StatusConflict); problem.Error != "cancelled" {
-		t.Fatalf("stopped: %+v", problem)
+	answer[problemBody](t, world.ask("GET", "/api/changes/"+started.ID, nil), http.StatusNotFound)
+	answer[progressSnapshot](t, world.ask("GET", "/api/changes/"+second.ID, nil), http.StatusAccepted)
+	answer[struct{}](t, world.ask("DELETE", "/api/changes/"+second.ID, nil), http.StatusNoContent)
+	<-working.done
+	var stopped *Problem
+	if !errors.As(working.err, &stopped) || stopped.Code != "cancelled" {
+		t.Fatalf("no tab wants it, and it ended with %v", working.err)
 	}
 	close(world.pulls.release)
 	body := answer[struct {
@@ -442,6 +449,15 @@ func TestLocalShowsOtherComputersOnlyWhatWasNamed(t *testing.T) {
 		if response := world.ask(method, path, map[string]string{}, remote...); response.Code != http.StatusForbidden {
 			t.Errorf("%s: status %d", path, response.Code)
 		}
+	}
+	// The browser on this computer can be made to ask for another site: a name
+	// that the site's owner points at this address.
+	rebound := httptest.NewRequest("GET", "http://attacker.example:3753/api/home", nil)
+	rebound.RemoteAddr = "127.0.0.1:50000"
+	response := httptest.NewRecorder()
+	newLocalWorld(t, func(config *LocalConfig) { config.Shown, config.AllowedHosts = &shown, nil }).ServeHTTP(response, rebound)
+	if response.Code != http.StatusForbidden {
+		t.Errorf("another name for this computer: status %d", response.Code)
 	}
 	private := newLocalWorld(t, nil)
 	if response := private.ask("GET", "/", nil, remote...); response.Code != http.StatusForbidden {

@@ -149,11 +149,15 @@ wtreef service install           keep it running (also: restart, status, uninsta
 ```
 
 `wtreef service install` carries `WTREEF_EDITOR` over from the terminal it
-runs in. Run it again after changing that.
+runs in. Run it again after changing that. A wtreef that is running already
+keeps its own editor, so `-editor` counts only when nothing runs yet.
 
-There is no login, because only your own computer can reach the page. With
-`-listen` on an address that other computers can reach, they can open the one
-change you named on the command line, and nothing else.
+There is no login, because only your own computer can reach the page. That
+includes other people's accounts on it: while wtreef runs, somebody else who
+is signed in to the same computer can open the page too, and see through it
+what your GitHub login can read. With `-listen` on an address that other
+computers can reach, they can open the one change you named on the command
+line, and nothing else.
 
 wtreef keeps the pull requests on the list in your cache folder, under
 `wtreef/pull-requests`. Taking one off the list frees its room, and the whole
@@ -196,7 +200,8 @@ make test check
 
 To release, `make npm VERSION=x.y.z` stages the packages in `bin/npm` and
 `make npm-publish` publishes them. Publish exactly what one `make npm`
-staged: wtreef's `checksums.json` pins that build's binaries.
+staged: wtreef's `checksums.json` pins that build's binaries. The names in
+`npm/` belong to the original, so a release of this fork needs its own first.
 
 ## License
 

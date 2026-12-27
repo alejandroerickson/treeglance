@@ -21,7 +21,8 @@ func fake(system string, programs []string, files []string, environment map[stri
 			}
 			return "", exec.ErrNotFound
 		},
-		exists: func(path string) bool { return slices.Contains(files, path) },
+		exists:  func(path string) bool { return slices.Contains(files, path) },
+		session: func() string { return "" },
 	}
 }
 
@@ -108,5 +109,39 @@ func TestChooserNeedsADesktop(t *testing.T) {
 	wsl.wsl = true
 	if !wsl.CanChooseFolder() {
 		t.Error("WSL has the Windows one")
+	}
+}
+
+func TestScreenComesFromTheSession(t *testing.T) {
+	desktop := fake(systemLinux, []string{"zenity"}, nil, nil)
+	desktop.session = func() string { return "PATH=/bin\nDISPLAY=:0\nXAUTHORITY=/run/x=1\n" }
+	variables, isThere := desktop.screen()
+	if want := []string{"DISPLAY=:0", "XAUTHORITY=/run/x=1"}; !isThere || !slices.Equal(variables, want) {
+		t.Fatalf("screen() = %q, %v, want %q", variables, isThere, want)
+	}
+	if !desktop.CanChooseFolder() {
+		t.Error("the session has a screen")
+	}
+	desktop.environment = func(name string) string { return map[string]string{"DISPLAY": ":1"}[name] }
+	if variables, isThere := desktop.screen(); !isThere || variables != nil {
+		t.Errorf("with a screen of its own: %q, %v", variables, isThere)
+	}
+}
+
+func TestBatchCommandLineQuotesEveryWord(t *testing.T) {
+	got, err := batchCommandLine([]string{`C:\VS Code\code.cmd`, `C:\a&calc.txt`})
+	want := `cmd.exe /d /v:off /s /c ""C:\VS Code\code.cmd" "C:\a&calc.txt""`
+	if err != nil || got != want {
+		t.Fatalf("got  %s, %v\nwant %s", got, err, want)
+	}
+	for _, name := range []string{`C:\%PATH%.txt`, "C:\\a\nb", `C:\a"b`} {
+		if line, err := batchCommandLine([]string{"code.cmd", name}); err == nil {
+			t.Errorf("%q became %s", name, line)
+		}
+	}
+	for program, want := range map[string]bool{`C:\code.CMD`: true, "a.bat": true, "Code.exe": false, "code": false} {
+		if isBatchFile(program) != want {
+			t.Errorf("isBatchFile(%q) = %v", program, !want)
+		}
 	}
 }

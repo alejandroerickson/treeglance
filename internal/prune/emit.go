@@ -2,8 +2,10 @@ package prune
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"wtreef/internal/pullrequest"
 )
@@ -201,7 +203,7 @@ func (nodes *Nodes) append(value node) {
 	assert(value.movedFrom == "" || value.status == pullrequest.StatusRenamed, "only renamed files moved")
 	assert(!strings.Contains(value.name, "/"), "names are single segments")
 	assert(value.bytes >= 0, "bytes are not negative")
-	nodes.Names = append(nodes.Names, value.name)
+	nodes.Names = append(nodes.Names, printable(value.name))
 	nodes.Parents = append(nodes.Parents, value.parent)
 	nodes.Kinds = append(nodes.Kinds, value.kind)
 	nodes.Statuses = append(nodes.Statuses, value.status)
@@ -210,5 +212,25 @@ func (nodes *Nodes) append(value node) {
 	nodes.Deletions = append(nodes.Deletions, value.deletions)
 	nodes.FileCounts = append(nodes.FileCounts, value.fileCount)
 	nodes.Lines = append(nodes.Lines, value.lines)
-	nodes.MovedFrom = append(nodes.MovedFrom, value.movedFrom)
+	nodes.MovedFrom = append(nodes.MovedFrom, printable(value.movedFrom))
+}
+
+// printable writes the bytes of a name that are not UTF-8 as "\xe9". JSON
+// has no other way to carry them, and left alone it would turn "caf\xe8" and
+// "caf\xe9" into the same name.
+func printable(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	text := strings.Builder{}
+	for index := 0; index < len(name); {
+		character, size := utf8.DecodeRuneInString(name[index:])
+		if character == utf8.RuneError && size == 1 {
+			fmt.Fprintf(&text, `\x%02x`, name[index])
+		} else {
+			text.WriteString(name[index : index+size])
+		}
+		index += size
+	}
+	return text.String()
 }

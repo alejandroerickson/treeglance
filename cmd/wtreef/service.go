@@ -82,10 +82,11 @@ func installService(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if status, isRunning := runningServer(); isRunning && !isInstalled {
+	status, isRunning := runningServer()
+	if isRunning && !isInstalled {
 		return fmt.Errorf("a wtreef is running already (process %d). Stop it, then run this again", status.PID)
 	}
-	if err := service.Install(ctx, program); err != nil {
+	if err := service.Install(ctx, program, status.PID); err != nil {
 		return err
 	}
 	if err := waitForService(); err != nil {
@@ -129,7 +130,7 @@ func waitForService() error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("it was installed but does not answer on port %s. Another program may have that port", defaultPort())
+	return fmt.Errorf("it was installed but does not answer on port %s. Another program, or another account's wtreef, may have that port", defaultPort())
 }
 
 func serviceStatus(ctx context.Context) int {

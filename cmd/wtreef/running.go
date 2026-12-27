@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/user"
 	"time"
 
 	"wtreef/internal/recent"
@@ -26,7 +27,18 @@ func defaultPort() string {
 	return port
 }
 
-// runningServer asks whether a wtreef has the default port, and which.
+// currentUser is the system's id for the account, "" when it has none.
+func currentUser() string {
+	account, err := user.Current()
+	if err != nil {
+		return ""
+	}
+	return account.Uid
+}
+
+// runningServer asks whether this account's wtreef has the default port, and
+// which. Another account's is none of ours: it has that person's GitHub login
+// and their list.
 func runningServer() (server.LocalStatus, bool) {
 	client := &http.Client{Timeout: runningTimeout}
 	response, err := client.Get("http://" + defaultLocalListenAddress + server.StatusPath)
@@ -38,7 +50,10 @@ func runningServer() (server.LocalStatus, bool) {
 	if err := json.NewDecoder(io.LimitReader(response.Body, runningBodyBytesMax)).Decode(&status); err != nil {
 		return server.LocalStatus{}, false
 	}
-	return status, response.StatusCode == http.StatusOK && status.App == server.LocalAppName
+	if response.StatusCode != http.StatusOK || status.App != server.LocalAppName || status.User != currentUser() {
+		return server.LocalStatus{}, false
+	}
+	return status, true
 }
 
 // handOver gives the change to the wtreef that is running, so that there is

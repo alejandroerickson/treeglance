@@ -90,10 +90,7 @@ func (source *pullRequests) Load(
 	if err != nil {
 		return fail(err)
 	}
-	store, err := localgit.OpenCommitStore(ctx, source.storeDirectory(pull.Repository))
-	if err != nil {
-		return fail(err)
-	}
+	store := localgit.NewCommitStore(source.storeDirectory(pull.Repository))
 	url := "https://github.com/" + pull.Repository.String() + ".git"
 	received := &localgit.FetchProgress{OnObjects: progress.Received}
 	if err := store.Fetch(ctx, url, token, storeName(id), mergeBase, pull.HeadSHA, received); err != nil {
@@ -120,15 +117,7 @@ func withFiles(pull pullrequest.PullRequest, files []pullrequest.ChangedFile) pu
 
 // Forget frees what was fetched for the pull request.
 func (source *pullRequests) Forget(ctx context.Context, id pullrequest.ID) error {
-	directory := source.storeDirectory(id.Repository())
-	if _, err := os.Stat(directory); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	store, err := localgit.OpenCommitStore(ctx, directory)
-	if err != nil {
-		return err
-	}
-	return store.Forget(ctx, storeName(id))
+	return localgit.NewCommitStore(source.storeDirectory(id.Repository())).Forget(ctx, storeName(id))
 }
 
 func (source *pullRequests) storeDirectory(repository pullrequest.Repository) string {

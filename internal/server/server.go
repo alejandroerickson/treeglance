@@ -29,9 +29,12 @@ const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 10 * time.Second
 	// writeTimeout outlasts buildTimeout so a slow GitHub fetch can finish.
-	writeTimeout   = buildTimeout + 15*time.Second
-	idleTimeout    = 120 * time.Second
-	headerBytesMax = 16 << 10
+	writeTimeout = buildTimeout + 15*time.Second
+	idleTimeout  = 120 * time.Second
+	// HeaderBytesMax is for the website. LocalHeaderBytesMax has room for the
+	// address of a map with many hidden files, which only its reader sends.
+	HeaderBytesMax      = 16 << 10
+	LocalHeaderBytesMax = 1 << 20
 )
 
 // GitHub is the subset of the GitHub client the server needs. progress may
@@ -102,7 +105,7 @@ func New(config Config) (*Server, error) {
 
 // NewHTTPServer sets every timeout and size limit explicitly instead of
 // relying on net/http's unbounded defaults.
-func NewHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+func NewHTTPServer(handler http.Handler, headerBytesMax int, logger *slog.Logger) *http.Server {
 	return &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: readHeaderTimeout,

@@ -440,11 +440,11 @@ func (server *LocalServer) startChange(request *http.Request) (any, error) {
 	if !isFromThisComputer(request) && !server.isShown(key) {
 		return nil, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "This change is not shared.", Advice: "Ask whoever runs wtreef for the address of the one that is."}
 	}
-	var started *job
+	ticketID := ""
 	if key.PullRequest != nil {
 		id, err := pullRequestID(*key.PullRequest)
 		assert(err == nil, "the key was checked")
-		started = server.jobs.start(key, pullRequestTimeout, func(ctx context.Context, progress *LoadProgress) ([]byte, error) {
+		ticketID = server.jobs.start(key, pullRequestTimeout, func(ctx context.Context, progress *LoadProgress) ([]byte, error) {
 			return server.readPullRequest(ctx, id, progress)
 		})
 	} else {
@@ -452,16 +452,16 @@ func (server *LocalServer) startChange(request *http.Request) (any, error) {
 			return nil, &Problem{Code: "folder_not_opened", Status: http.StatusForbidden, Title: "Show what changed in this folder?",
 				Advice: "It was not opened here before. Go on only if you know the folder: git runs in it."}
 		}
-		started = server.jobs.start(key, folderTimeout, func(ctx context.Context, _ *LoadProgress) ([]byte, error) {
+		ticketID = server.jobs.start(key, folderTimeout, func(ctx context.Context, _ *LoadProgress) ([]byte, error) {
 			return server.readFolder(ctx, key)
 		})
 	}
-	if started == nil {
+	if ticketID == "" {
 		return nil, &Problem{Code: "busy", Status: http.StatusServiceUnavailable, Title: "wtreef is busy with other changes.", Advice: "Try again when they are done."}
 	}
 	return struct {
 		ID string `json:"id"`
-	}{started.id}, nil
+	}{ticketID}, nil
 }
 
 func (server *LocalServer) isShown(key recent.Key) bool {
@@ -486,7 +486,7 @@ func (server *LocalServer) serveJob(writer http.ResponseWriter, request *http.Re
 	}
 	switch request.Method {
 	case http.MethodDelete:
-		asked.cancel()
+		server.jobs.cancel(id)
 		writer.WriteHeader(http.StatusNoContent)
 		return
 	case http.MethodGet:

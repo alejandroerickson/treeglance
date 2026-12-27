@@ -38,6 +38,8 @@ type LocalStatus struct {
 	API     int    `json:"api"`
 	Version string `json:"version"`
 	PID     int    `json:"pid"`
+	// User is the account it runs as, by the system's id for it.
+	User string `json:"user"`
 }
 
 // LocalAppName is LocalStatus.App.
@@ -189,10 +191,7 @@ func (server *LocalServer) isAllowedHost(hostHeader string) bool {
 	if len(server.config.AllowedHosts) == 0 {
 		return true
 	}
-	host, _, err := net.SplitHostPort(hostHeader)
-	if err != nil {
-		host = strings.TrimSuffix(strings.TrimPrefix(hostHeader, "["), "]")
-	}
+	host := hostName(hostHeader)
 	for _, allowed := range server.config.AllowedHosts {
 		if strings.EqualFold(host, allowed) {
 			return true
@@ -203,14 +202,32 @@ func (server *LocalServer) isAllowedHost(hostHeader string) bool {
 
 // isFromThisComputer is false for a request that came over the network,
 // which -listen can let in. There is no login, so where a request comes from
-// is all there is to go by.
+// is all there is to go by. It has to ask for this computer by name too:
+// where -listen lets any Host in, another website can use DNS rebinding to
+// ask from the browser on this one.
 func isFromThisComputer(request *http.Request) bool {
 	host, _, err := net.SplitHostPort(request.RemoteAddr)
 	if err != nil {
 		return false
 	}
 	address := net.ParseIP(host)
+	return address != nil && address.IsLoopback() && isLoopbackName(hostName(request.Host))
+}
+
+func isLoopbackName(name string) bool {
+	if strings.EqualFold(name, "localhost") {
+		return true
+	}
+	address := net.ParseIP(name)
 	return address != nil && address.IsLoopback()
+}
+
+func hostName(hostHeader string) string {
+	host, _, err := net.SplitHostPort(hostHeader)
+	if err != nil {
+		return strings.TrimSuffix(strings.TrimPrefix(hostHeader, "["), "]")
+	}
+	return host
 }
 
 // isFromOwnPage is false when another website's page made the browser ask.
