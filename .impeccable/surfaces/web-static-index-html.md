@@ -30,5 +30,4 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 ## Unresolved
 
 - The controls over the list of changed files.
-- What opening a file does in a local folder.
 - Whether Include and Exclude patterns stay beside Find.

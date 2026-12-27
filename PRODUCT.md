@@ -79,11 +79,15 @@ Decided for the redesign:
 - Colors keep one meaning each. No coloring by folder or by anything else.
 - Pasting a pull request URL works for GitHub.com.
 - Find keeps every tile in place and fades the ones that do not match.
+- Both kinds of change are compared on the reader's computer. A pull request is fetched with git into
+  a folder of wtreef's own, which holds both versions of every changed file.
+- Opening a file in a pull request shows its diff on GitHub. In a local folder, which has no diff on
+  GitHub, it opens the file in the reader's editor.
+- When the map first opens, the panel may cover its right quarter.
 
 Not decided:
 
 - What the controls over the list of changed files should be.
-- What opening a file does in a local folder, which has no diff on GitHub.
 - Whether the Include and Exclude patterns stay beside the one Find box.
 - What happens to `wtreef serve`, the website mode for public repositories.
 - GitHub Enterprise and other hosts.

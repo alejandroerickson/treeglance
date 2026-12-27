@@ -395,7 +395,7 @@ File types and kinds of change are buttons, not checkboxes.
 
 - **Style:** 26px high, 4px corners, 12px text: a small tile, the file name, the folder in the third text color (only the part below the area in the heading, cut from the left so its end stays visible), then the added and deleted counts in the text twins.
 - **Hover:** the hover tint. Pointing at a row also rings its tile on the map.
-- **Selected:** the press tint, and a Diff button appears in the row.
+- **Selected:** the press tint, and a button appears in the row: Diff in a pull request, which opens the file's diff on GitHub, or Open in a local folder, which opens the file in the reader's editor.
 
 ### Keys
 
