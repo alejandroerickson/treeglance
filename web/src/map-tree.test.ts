@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FileKind, LeafKind, type MapFile } from "./files.ts";
-import { areaAround, areasOf, areaTrail, buildMapTree, countFiles, eachFile, findArea, isWithin, layOut, type MapNode, nodeKey, sharedPrefixOf, SizeMode, weightOf } from "./map-tree.ts";
+import { areaAround, areasOf, areaTrail, buildMapTree, changeArea, changeBounds, eachFile, findArea, isWithin, layOut, type MapNode, nodeKey, sharedPrefixOf, SizeMode, weightOf } from "./map-tree.ts";
 import { makeFile, numbered } from "./test-support.ts";
 
 const none = () => false;
@@ -47,7 +47,12 @@ test("files beside folders are a group too, and at the top they are called that"
 
 test("what a tile weighs", () => {
   assert.equal(weightOf(makeFile("a", { additions: 0 }), SizeMode.lines), 1, "a change without lines still has a tile");
-  assert.equal(weightOf(makeFile("a", { kind: FileKind.untouched, additions: 0 }), SizeMode.lines), 0);
+  const untouched = (bytes: number, files = 1): number => weightOf(makeFile("a", { kind: FileKind.untouched, additions: 0, bytes, files }), SizeMode.lines);
+  assert.equal(untouched(3600), 10);
+  assert.equal(untouched(0), 1, "an empty file has a tile too");
+  assert.equal(untouched(1e9), 40, "a huge one does not take over");
+  assert.equal(untouched(7200, 2), 20, "a tile for two files is as large as two tiles");
+  assert.equal(weightOf(makeFile("a", { kind: FileKind.untouched, additions: 0, bytes: 0, files: 3 }), SizeMode.bytes), 180);
   assert.equal(weightOf(makeFile("a", { kind: FileKind.untouched, additions: 0, bytes: 700 }), SizeMode.bytes), 700);
   assert.equal(weightOf(makeFile("a", { kind: FileKind.moved, additions: 0, lines: 1000 }), SizeMode.lines), 200);
   assert.equal(weightOf(makeFile("a", { kind: FileKind.moved, additions: 0, lines: 3 }), SizeMode.lines), 8);
@@ -64,11 +69,62 @@ test("an untouched folder or the rest of one keep their place in the tree", () =
   const rest = makeFile("src", { leaf: LeafKind.rest, name: "", kind: FileKind.untouched, additions: 0, bytes: 500, files: 7 });
   const folder = makeFile("src/gen", { leaf: LeafKind.folder, kind: FileKind.untouched, additions: 0, bytes: 900, files: 30 });
   const root = build([makeFile("src/a.ts", { bytes: 100 }), rest, folder], SizeMode.bytes);
-  assert.equal(outline(root), "(src(src/untouched files(gen ) a.ts))");
-  assert.equal(countFiles(root), 38);
+  assert.equal(outline(root), "(src(a.ts src/untouched files(gen )))");
+  assert.deepEqual([root.files, root.changedFiles], [38, 1]);
 });
 
-/** The same files on every run. */
+const untouchedFiles = (folder: string, count: number): MapFile[] => Array.from({ length: count }, (_, index) => makeFile(`${folder}/u${index}.ts`, { kind: FileKind.untouched, additions: 0, bytes: 3600 }));
+const shareChanged = (files: readonly MapFile[], size: SizeMode = SizeMode.lines): number => {
+  const root = build(files, size);
+  return root.changeWeight / root.weight;
+};
+
+test("the change stays easy to see in a repository of any size, and a small one looks small", () => {
+  const changed = (count: number): MapFile[] => Array.from({ length: count }, (_, index) => makeFile(`src/c${index}.ts`));
+  const small = shareChanged([...changed(1), ...untouchedFiles("lib", 5000)]);
+  const large = shareChanged([...changed(200), ...untouchedFiles("lib", 5000)]);
+  assert.ok(small > 0.1 && small < 0.12, `${small}`);
+  assert.ok(large > 0.6 && large < 0.65, `${large}`);
+  assert.ok(Math.abs(shareChanged([...changed(1), ...untouchedFiles("lib", 50_000)]) - small) < 1e-9, "however large");
+  assert.ok(Math.abs(shareChanged([...changed(90), ...untouchedFiles("lib", 10)]) - 0.9) < 1e-9, "a few untouched files are no larger than the changed ones");
+  assert.equal(shareChanged([makeFile("a", { bytes: 100 }), makeFile("b", { kind: FileKind.untouched, additions: 0, bytes: 900 })], SizeMode.bytes), 0.1, "by file size it is what it is");
+});
+
+test("without a change there is no map", () => {
+  assert.equal(build(untouchedFiles("lib", 3)).children.length, 0);
+  assert.equal(build(untouchedFiles("lib", 3), SizeMode.bytes).children.length, 0);
+});
+
+test("what changed comes first and together, whatever is around it", () => {
+  const root = build([...untouchedFiles("a", 300), ...untouchedFiles("b", 300), makeFile("b/x.ts", { additions: 5 }), makeFile("c/x.ts", { additions: 90 }), makeFile("top.ts", { additions: 20 }), ...untouchedFiles("d/e", 2)]);
+  assert.deepEqual(root.children.map((child) => child.name), ["c", "top.ts", "b", "a", "d/e"]);
+  layOut(root, 1200, 800);
+  const bounds = changeBounds(root);
+  assert.ok(bounds !== null && bounds.x < 5 && bounds.y < 5);
+  const [largest] = root.children;
+  assert.ok(largest !== undefined && largest.x === 0 && largest.y === 0);
+  eachFile(root, (tile, file) => {
+    const isInside = tile.x >= bounds.x - 1e-6 && tile.y >= bounds.y - 1e-6 && tile.x + tile.width <= bounds.x + bounds.width + 1e-6 && tile.y + tile.height <= bounds.y + bounds.height + 1e-6;
+    if (file.kind !== FileKind.untouched) assert.ok(isInside, file.path);
+  });
+  assert.equal(changeBounds(build([])), null);
+});
+
+test("the area that everything changed in, as far in as there is one", () => {
+  const around = [...untouchedFiles("lib", 200), ...untouchedFiles("src/ui", 200)];
+  assert.equal(changeArea(build([...around, makeFile("src/api/a.ts"), makeFile("src/api/b.ts")])).path, "src/api");
+  const root = build([...around, makeFile("src/api/a.ts"), makeFile("docs/b.md")]);
+  assert.equal(changeArea(root), root);
+});
+
+test("around a change an untouched folder is one area, and inside one it opens like any other", () => {
+  const root = build([makeFile("src/a.ts"), ...untouchedFiles("lib/x", 400), ...untouchedFiles("lib/y", 400)]);
+  const lib = areasOf(root).find((area) => area.path === "lib");
+  assert.ok(lib !== undefined);
+  assert.deepEqual(areasOf(lib).map((area) => area.path), ["lib/x", "lib/y"]);
+});
+
+/** The same files on every run, a third of them untouched. */
 function randomFiles(count: number): MapFile[] {
   let seed = 7;
   const random = (): number => {
@@ -76,12 +132,12 @@ function randomFiles(count: number): MapFile[] {
     return seed / 4294967296;
   };
   const names = ["src", "api", "ui", "test", "docs", "core", "util"];
-  const kinds = [FileKind.new, FileKind.edited, FileKind.edited, FileKind.deleted, FileKind.moved];
+  const kinds = [FileKind.new, FileKind.edited, FileKind.deleted, FileKind.moved, FileKind.untouched, FileKind.untouched];
   return numbered(
     Array.from({ length: count }, (_, index) => {
       const folders = Array.from({ length: Math.floor(random() * 5) }, () => names[Math.floor(random() * names.length)] ?? "src");
       const kind = kinds[Math.floor(random() * kinds.length)] ?? FileKind.edited;
-      return makeFile([...folders, `file_${index}.ts`].join("/"), { kind, additions: Math.floor(Math.exp(random() * 8)), lines: 1000 });
+      return makeFile([...folders, `file_${index}.ts`].join("/"), { kind, additions: kind === FileKind.untouched ? 0 : Math.floor(Math.exp(random() * 8)), lines: 1000, bytes: Math.floor(Math.exp(random() * 12)) });
     }),
   );
 }

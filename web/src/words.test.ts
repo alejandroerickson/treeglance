@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodePullRequestData } from "./decode.ts";
+import { decodePullRequestData, NodeKind } from "./decode.ts";
 import { describeFailure } from "./failure.ts";
 import { FileKind, LeafKind } from "./files.ts";
 import { folderBelow, rowKeyTarget, sortFiles } from "./file-list.ts";
@@ -13,8 +13,9 @@ import { splitMono } from "./opening.ts";
 import { FileOrder } from "./query.ts";
 import { folderSteps, localPullRequestSteps, webSteps } from "./steps.ts";
 import { describeChange } from "./summary.ts";
-import { loadFixtureJson, makeFile, TINY_FIXTURE } from "./test-support.ts";
-import { describeFile, placeTooltip } from "./tooltip.ts";
+import { loadFixtureJson, makeFile, numbered, TINY_FIXTURE } from "./test-support.ts";
+import { buildMapTree, SizeMode } from "./map-tree.ts";
+import { describeFile, describeFolder, placeTooltip } from "./tooltip.ts";
 
 test("the steps say what is done, what is under way and how far", () => {
   const read = (steps: ReturnType<typeof folderSteps>): string => steps.map((step) => `${step.state}: ${step.label}${step.detail === "" ? "" : ` (${step.detail})`}`).join(", ");
@@ -28,7 +29,9 @@ test("the steps say what is done, what is under way and how far", () => {
 });
 
 test("a map that leaves something out says so", () => {
-  const data = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
+  const cut = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
+  assert.deepEqual(describeChange(cut).notes, ["The repository has 57 files, so its untouched folders are one tile each."]);
+  const data = { ...cut, tree: { ...cut.tree, kinds: cut.tree.kinds.map((kind) => (kind === NodeKind.collapsedDirectory ? NodeKind.file : kind)) } };
   assert.deepEqual(describeChange(data).notes, []);
   assert.match(describeChange({ ...data, truncatedFiles: true }).notes.join(" "), /Not every file is here/);
   const { pullRequest } = data;
@@ -54,6 +57,15 @@ test("what happened to a file", () => {
   assert.equal(describeFile(makeFile("a", { kind: FileKind.moved, additions: 0, movedFrom: "b/c.ts" })), "Moved from b/c.ts");
   assert.equal(describeFile(makeFile("a", { kind: FileKind.moved, additions: 50, movedFrom: "" })), "Moved, and edited, about 50% of the file");
   assert.equal(describeFile(makeFile("a", { kind: FileKind.untouched, leaf: LeafKind.folder, files: 12 })), "12 untouched files");
+});
+
+test("how many files of a folder changed", () => {
+  const untouched = { kind: FileKind.untouched, additions: 0 };
+  const files = numbered([makeFile("a/x"), makeFile("a/y", untouched), makeFile("b/x"), makeFile("b/y"), makeFile("c/x", untouched), makeFile("c/y", untouched)]);
+  const root = buildMapTree(files, SizeMode.lines, () => false);
+  const said = Object.fromEntries(root.children.map((folder) => [folder.name, describeFolder(folder)]));
+  assert.deepEqual(said, { a: "1 of 2 files changed", b: "2 changed files", c: "2 untouched files" });
+  assert.equal(describeFolder(root), "3 of 6 files changed");
 });
 
 test("words to type are told apart from the rest", () => {

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Camera, cameraOf, clampCamera, clearPart, fitCamera, flightCamera, homeCamera, isSameCamera, mapSize, type Rect, relativeView, type Viewport, zoomAt } from "./camera.ts";
+import { type Camera, cameraOf, clampCamera, clearPart, fitCamera, flightCamera, homeCamera, isSameCamera, mapSize, type Rect, relativeView, type Viewport, withinMap, zoomAt } from "./camera.ts";
 
 const WINDOW: Viewport = { width: 1440, height: 900, margin: 12, cover: 332 };
 const AREA: Rect = { x: 300, y: 200, width: 200, height: 100 };
@@ -26,6 +26,19 @@ test("an area larger than the clear part starts at its corner, and is never made
   const camera = fitCamera({ x: 0, y: 0, width: size.width, height: 200 }, WINDOW);
   assert.equal(camera.zoom, 1);
   near(onScreen(camera, 0, 0).x, 12, "its left edge");
+});
+
+test("a camera that opens on a corner of the map shows map, not the ground beside it", () => {
+  const size = mapSize(WINDOW);
+  const clear = clearPart(WINDOW);
+  const first = withinMap(fitCamera({ x: 0, y: 0, width: 100, height: 100 }, WINDOW), WINDOW);
+  near(onScreen(first, 0, 0).x, 12, "the left edge");
+  near(onScreen(first, 0, 0).y, 12, "the top edge");
+  const last = withinMap(fitCamera({ x: size.width - 100, y: size.height - 100, width: 100, height: 100 }, WINDOW), WINDOW);
+  near(onScreen(last, size.width, 0).x, clear.x + clear.width, "the right edge, beside the panel");
+  near(onScreen(last, 0, size.height).y, clear.y + clear.height, "the bottom edge");
+  const inside = fitCamera(AREA, WINDOW);
+  assert.deepEqual(withinMap(inside, WINDOW), inside);
 });
 
 test("zooming keeps the point under the pointer", () => {

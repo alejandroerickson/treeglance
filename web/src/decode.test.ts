@@ -109,12 +109,10 @@ const violations: ReadonlyArray<[string, (tree: TreeJson) => void, RegExp]> = [
   ["negative bytes", (tree) => (tree["bytes"]![6] = -1), /at least 0/],
   ["fractional additions", (tree) => (tree["additions"]![6] = 1.5), /integer/],
   ["short column", (tree) => tree["deletions"]!.pop(), /one entry per node/],
-  ["directory without changes", (tree) => {
-    tree["statuses"]![13] = 0;
-    tree["additions"]![13] = 0;
-    tree["statuses"]![14] = 0;
-    tree["additions"]![14] = 0;
-  }, /must contain a changed file/],
+  ["empty directory", (tree) => {
+    const added = { names: "empty", parents: 0, movedFrom: "" };
+    for (const [name, column] of Object.entries(tree)) column.push(name in added ? added[name as keyof typeof added] : 0);
+  }, /must not be empty/],
 ];
 
 for (const [name, mutate, message] of violations) {
@@ -122,6 +120,13 @@ for (const [name, mutate, message] of violations) {
     assert.throws(() => decodePullRequestData(tinyWithTree(mutate)), message);
   });
 }
+
+test("a folder needs no changes to have its files listed", () => {
+  const untouched = tinyWithTree((tree) => {
+    for (const node of [13, 14]) tree["statuses"]![node] = tree["additions"]![node] = tree["deletions"]![node] = tree["lines"]![node] = 0;
+  });
+  assert.equal(decodePullRequestData(untouched).tree.nodeCount, 15);
+});
 
 // Node 9 is the expanded folder src/util, and 7 the deleted file src/old.ts beside it.
 test("a changed file may have the name of a folder it replaced or was replaced by, once", () => {

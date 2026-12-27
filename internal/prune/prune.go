@@ -1,6 +1,7 @@
-// Package prune cuts the head commit's tree down to the changed files, their
-// ancestors, and each expanded directory's largest unchanged children, and
-// lays the result out as the wire format's parallel arrays.
+// Package prune puts the changed files into the head commit's tree and lays
+// the result out as the wire format's parallel arrays. Every file of the
+// repository is in it; only one too large to draw is cut down to the changed
+// files, their ancestors, and those directories' largest unchanged children.
 package prune
 
 import (
@@ -20,13 +21,13 @@ const (
 	KindRest               Kind = 3
 )
 
-// UnchangedChildrenMax is how many unchanged children an expanded directory
-// shows before the remainder merges into its rest node.
-const UnchangedChildrenMax = 32
+// UnchangedFilesMax is how many unchanged files a repository can have for all
+// of them to be listed. It is what a browser draws without stuttering.
+const UnchangedFilesMax = 120_000
 
-// NodesPerDirectoryMax counts an expanded directory, its shown unchanged
-// children, and its rest node: the contract's "expandedDirectories × 34".
-const NodesPerDirectoryMax = 1 + UnchangedChildrenMax + 1
+// UnchangedChildrenMax is how many unchanged children an expanded directory
+// shows in a larger one, before the remainder merges into its rest node.
+const UnchangedChildrenMax = 32
 
 // Nodes is the pruned tree as parallel arrays, field for field the wire
 // format's "tree" object. Kind and Status are int8 rather than uint8
@@ -47,6 +48,8 @@ type Nodes struct {
 // layout is the intermediate form between the inputs and Nodes: expanded
 // directories, changed files, and unchanged candidates, linked by index.
 type layout struct {
+	// isWhole is whether every unchanged file is listed.
+	isWhole                bool
 	directories            []directory
 	directoryIndexByPath   map[string]int32
 	changedFiles           []changedFile
@@ -84,16 +87,25 @@ type candidate struct {
 	fileCount int64
 }
 
-// Build prunes tree around files. It is deterministic: the output depends
-// only on the inputs' contents, not on the order of files. Tree order only
+// Build puts files into tree. It is deterministic: the output depends only
+// on the inputs' contents, not on the order of files. Tree order only
 // matters for malformed trees whose paths collide (see placeUnchangedFile).
 func Build(tree pullrequest.Tree, files []pullrequest.ChangedFile) Nodes {
+	return build(tree, files, UnchangedFilesMax)
+}
+
+func build(tree pullrequest.Tree, files []pullrequest.ChangedFile, unchangedFilesMax int) Nodes {
 	layout := newLayout(files)
+	layout.isWhole = layout.countUnchanged(tree) <= unchangedFilesMax
+	if layout.isWhole {
+		for index := 0; index < tree.Len(); index++ {
+			layout.addAncestorDirectories(tree.Path(index))
+		}
+	}
 	layout.placeTreeEntries(tree)
 	layout.selectUnchangedChildren()
 	nodes := layout.emit()
 	assert(len(nodes.Names) >= 1, "the root is always emitted")
-	assert(len(nodes.Names) <= layout.nodeCountMax(), "node count respects the contract's bound")
 	return nodes
 }
 
@@ -118,7 +130,21 @@ func newLayout(files []pullrequest.ChangedFile) *layout {
 	return result
 }
 
+func (layout *layout) countUnchanged(tree pullrequest.Tree) int {
+	count := 0
+	for index := 0; index < tree.Len(); index++ {
+		if _, isChanged := layout.changedFileIndexByPath[tree.Path(index)]; !isChanged {
+			count++
+		}
+	}
+	return count
+}
+
 func (layout *layout) addAncestorDirectories(path string) {
+	directoryPath, _ := splitPath(path)
+	if _, exists := layout.directoryIndexByPath[directoryPath]; exists {
+		return
+	}
 	parentIndex := int32(0)
 	for position := 0; position < len(path); position++ {
 		if path[position] != '/' {
@@ -230,8 +256,12 @@ func (layout *layout) addToRest(directoryIndex int32, bytes int64, fileCount int
 }
 
 // selectUnchangedChildren keeps each directory's largest candidates (ties by
-// name ascending) and merges the remainder into its rest node.
+// name ascending) and merges the remainder into its rest node, unless all of
+// them are listed.
 func (layout *layout) selectUnchangedChildren() {
+	if layout.isWhole {
+		return
+	}
 	compare := func(left int32, right int32) int {
 		return compareCandidates(layout.candidates[left], layout.candidates[right])
 	}
@@ -250,8 +280,13 @@ func (layout *layout) selectUnchangedChildren() {
 	}
 }
 
+// nodeCountMax is exact, but for directories without a rest node.
 func (layout *layout) nodeCountMax() int {
-	return len(layout.changedFiles) + len(layout.directories)*NodesPerDirectoryMax
+	count := len(layout.changedFiles)
+	for index := range layout.directories {
+		count += 2 + len(layout.directories[index].candidateIndexes)
+	}
+	return count
 }
 
 func compareCandidates(left candidate, right candidate) int {

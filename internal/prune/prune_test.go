@@ -12,8 +12,10 @@ import (
 )
 
 // Methodology: each test builds a synthetic head tree and changed-file list,
-// runs Build, checks every contract invariant with checkInvariants, then
-// checks the specific pruning rule under test by locating nodes by path.
+// lays it out, checks every contract invariant with checkInvariants, then
+// checks the specific rule under test by locating nodes by path. Most are
+// about what happens to a repository too large to list whole, so they use
+// buildCut; the ones about a whole one use Build.
 
 type entry struct {
 	path string
@@ -25,6 +27,47 @@ type change struct {
 	status    pullrequest.Status
 	additions int64
 	deletions int64
+}
+
+// buildCut lays out as if every repository were too large to list whole.
+func buildCut(tree pullrequest.Tree, files []pullrequest.ChangedFile) Nodes {
+	return build(tree, files, -1)
+}
+
+func TestBuildListsEveryFile(t *testing.T) {
+	tree := newTree(t, false,
+		entry{"docs/a.md", 10}, entry{"docs/deep/er/c.md", 30}, entry{"src/x.ts", 7}, entry{"src/lib/y.ts", 8}, entry{"empty", 0},
+	)
+	nodes := Build(tree, newFiles(t, change{"src/x.ts", pullrequest.StatusModified, 1, 1}, change{"src/gone.ts", pullrequest.StatusDeleted, 0, 3}))
+	checkInvariants(t, nodes)
+	wantPaths := []string{"", "docs", "docs/a.md", "docs/deep", "docs/deep/er", "docs/deep/er/c.md", "empty", "src", "src/gone.ts", "src/lib", "src/lib/y.ts", "src/x.ts"}
+	if got := fullPaths(nodes); !reflect.DeepEqual(got, wantPaths) {
+		t.Fatalf("layout = %v, want %v", got, wantPaths)
+	}
+	untouched := findNode(t, nodes, "docs/deep/er/c.md")
+	if nodes.Kinds[untouched] != KindFile || nodes.Statuses[untouched] != pullrequest.StatusUnchanged || nodes.Bytes[untouched] != 30 {
+		t.Fatalf("untouched file kind %d status %d bytes %d", nodes.Kinds[untouched], nodes.Statuses[untouched], nodes.Bytes[untouched])
+	}
+}
+
+func TestBuildCutsDownOnlyPastTheLimit(t *testing.T) {
+	entries := []entry{{"src/x.ts", 1}}
+	for index := range 100 {
+		entries = append(entries, entry{"docs/f" + strconv.Itoa(index), 10})
+	}
+	files := newFiles(t, change{"src/x.ts", pullrequest.StatusModified, 1, 1})
+	// The changed file does not count.
+	whole := build(newTree(t, false, entries...), files, 100)
+	checkInvariants(t, whole)
+	if len(whole.Names) != 104 || slices.Contains(whole.Kinds, KindCollapsedDirectory) {
+		t.Fatalf("%d nodes, want root, 2 folders and 101 files", len(whole.Names))
+	}
+	cut := build(newTree(t, false, entries...), files, 99)
+	checkInvariants(t, cut)
+	checkCut(t, cut)
+	if docs := findNode(t, cut, "docs"); cut.Kinds[docs] != KindCollapsedDirectory || cut.FileCounts[docs] != 100 {
+		t.Fatalf("docs kind %d files %d", cut.Kinds[docs], cut.FileCounts[docs])
+	}
 }
 
 func newTree(t *testing.T, truncated bool, entries ...entry) pullrequest.Tree {
@@ -70,8 +113,9 @@ func TestBuildKeepsLargestUnchangedChildrenAndMergesRest(t *testing.T) {
 		// Sizes repeat every 10 files, so ties are broken by name.
 		entries = append(entries, entry{fmt.Sprintf("f%02d.txt", index), int64(index%10) * 100})
 	}
-	nodes := Build(newTree(t, false, entries...), newFiles(t, change{"src/main.go", pullrequest.StatusModified, 3, 1}))
+	nodes := buildCut(newTree(t, false, entries...), newFiles(t, change{"src/main.go", pullrequest.StatusModified, 3, 1}))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 
 	expected := slices.Clone(entries[1:])
 	slices.SortFunc(expected, func(left entry, right entry) int {
@@ -120,8 +164,9 @@ func TestBuildRestNodeAppearsOnlyPastTheLimit(t *testing.T) {
 			for index := range unchangedCount {
 				entries = append(entries, entry{"dir/f" + strconv.Itoa(index), 10})
 			}
-			nodes := Build(newTree(t, false, entries...), newFiles(t, change{"dir/new.ts", pullrequest.StatusAdded, 1, 0}))
+			nodes := buildCut(newTree(t, false, entries...), newFiles(t, change{"dir/new.ts", pullrequest.StatusAdded, 1, 0}))
 			checkInvariants(t, nodes)
+			checkCut(t, nodes)
 			hasRest := hasNode(nodes, "dir/*rest*")
 			if hasRest != (unchangedCount > UnchangedChildrenMax) {
 				t.Fatalf("%d unchanged children: rest present = %v", unchangedCount, hasRest)
@@ -141,8 +186,9 @@ func TestBuildCollapsesUnchangedDirectories(t *testing.T) {
 		entry{"src/x.ts", 7},
 		entry{"src/lib/y.ts", 8},
 	)
-	nodes := Build(tree, newFiles(t, change{"src/x.ts", pullrequest.StatusModified, 1, 1}))
+	nodes := buildCut(tree, newFiles(t, change{"src/x.ts", pullrequest.StatusModified, 1, 1}))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	docs := findNode(t, nodes, "docs")
 	if nodes.Kinds[docs] != KindCollapsedDirectory || nodes.Bytes[docs] != 60 || nodes.FileCounts[docs] != 3 {
 		t.Fatalf("docs kind %d bytes %d files %d", nodes.Kinds[docs], nodes.Bytes[docs], nodes.FileCounts[docs])
@@ -163,11 +209,12 @@ func TestBuildDeletedFilesHaveZeroBytes(t *testing.T) {
 	// A deleted file is normally absent from the head tree; the second one is
 	// present to prove the status, not the lookup, decides.
 	tree := newTree(t, false, entry{"keep.ts", 100}, entry{"lib/stale.ts", 999})
-	nodes := Build(tree, newFiles(t,
+	nodes := buildCut(tree, newFiles(t,
 		change{"lib/gone.ts", pullrequest.StatusDeleted, 0, 40},
 		change{"lib/stale.ts", pullrequest.StatusDeleted, 0, 9},
 	))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	for _, path := range []string{"lib/gone.ts", "lib/stale.ts"} {
 		index := findNode(t, nodes, path)
 		if nodes.Kinds[index] != KindFile || nodes.Statuses[index] != pullrequest.StatusDeleted || nodes.Bytes[index] != 0 {
@@ -181,8 +228,9 @@ func TestBuildDeletedFilesHaveZeroBytes(t *testing.T) {
 
 func TestBuildChangedFileMissingFromTruncatedTree(t *testing.T) {
 	tree := newTree(t, true, entry{"a/present.ts", 5})
-	nodes := Build(tree, newFiles(t, change{"deep/er/missing.ts", pullrequest.StatusModified, 2, 2}))
+	nodes := buildCut(tree, newFiles(t, change{"deep/er/missing.ts", pullrequest.StatusModified, 2, 2}))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	missing := findNode(t, nodes, "deep/er/missing.ts")
 	if nodes.Bytes[missing] != 0 || nodes.Statuses[missing] != pullrequest.StatusModified || nodes.Additions[missing] != 2 {
 		t.Fatalf("missing file bytes %d status %d", nodes.Bytes[missing], nodes.Statuses[missing])
@@ -199,8 +247,9 @@ func TestBuildChangedFileMissingFromTruncatedTree(t *testing.T) {
 
 func TestBuildRootLevelChangedFile(t *testing.T) {
 	tree := newTree(t, false, entry{"README.md", 1234}, entry{"src/a.ts", 1})
-	nodes := Build(tree, newFiles(t, change{"README.md", pullrequest.StatusModified, 7, 3}))
+	nodes := buildCut(tree, newFiles(t, change{"README.md", pullrequest.StatusModified, 7, 3}))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	readme := findNode(t, nodes, "README.md")
 	if nodes.Parents[readme] != 0 || nodes.Bytes[readme] != 1234 || nodes.Additions[readme] != 7 || nodes.Deletions[readme] != 3 {
 		t.Fatalf("README.md parent %d bytes %d", nodes.Parents[readme], nodes.Bytes[readme])
@@ -216,8 +265,9 @@ func TestBuildWithoutChangedFiles(t *testing.T) {
 		entries = append(entries, entry{"d" + strconv.Itoa(index) + "/x.ts", int64(index)})
 		entries = append(entries, entry{"f" + strconv.Itoa(index), int64(index)})
 	}
-	nodes := Build(newTree(t, false, entries...), nil)
+	nodes := buildCut(newTree(t, false, entries...), nil)
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	if len(nodes.Names) != 1+UnchangedChildrenMax+1 {
 		t.Fatalf("want root, %d children and rest; got %d nodes", UnchangedChildrenMax, len(nodes.Names))
 	}
@@ -226,8 +276,9 @@ func TestBuildWithoutChangedFiles(t *testing.T) {
 		t.Fatalf("rest file count %d", nodes.FileCounts[rest])
 	}
 
-	empty := Build(newTree(t, false), nil)
+	empty := buildCut(newTree(t, false), nil)
 	checkInvariants(t, empty)
+	checkCut(t, empty)
 	if len(empty.Names) != 1 {
 		t.Fatalf("empty tree and no files must be just the root, got %d nodes", len(empty.Names))
 	}
@@ -235,8 +286,9 @@ func TestBuildWithoutChangedFiles(t *testing.T) {
 
 func TestBuildSubmodulesAreZeroByteFiles(t *testing.T) {
 	tree := newTree(t, false, entry{"vendor/lib", 0}, entry{"vendor/other", 0}, entry{"a.ts", 3})
-	nodes := Build(tree, newFiles(t, change{"vendor/lib", pullrequest.StatusModified, 1, 1}))
+	nodes := buildCut(tree, newFiles(t, change{"vendor/lib", pullrequest.StatusModified, 1, 1}))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	submodule := findNode(t, nodes, "vendor/lib")
 	other := findNode(t, nodes, "vendor/other")
 	if nodes.Bytes[submodule] != 0 || nodes.Kinds[other] != KindFile || nodes.FileCounts[other] != 1 {
@@ -253,12 +305,13 @@ func TestBuildResolvesFileDirectoryCollisions(t *testing.T) {
 		entry{"docs/guide.md", 30},
 		entry{"docs/api.md", 40},
 	)
-	nodes := Build(tree, newFiles(t,
+	nodes := buildCut(tree, newFiles(t,
 		change{"lib", pullrequest.StatusDeleted, 0, 5},
 		change{"lib/index.ts", pullrequest.StatusAdded, 10, 0},
 		change{"docs", pullrequest.StatusAdded, 1, 0},
 	))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	// The directory comes first, then the deleted file it replaced.
 	lib := findNode(t, nodes, "lib")
 	if nodes.Kinds[lib] != KindDirectory {
@@ -284,11 +337,12 @@ func TestBuildResolvesFileDirectoryCollisions(t *testing.T) {
 }
 
 func TestBuildShowsFileThatReplacedDirectory(t *testing.T) {
-	nodes := Build(newTree(t, false, entry{"lib", 12}, entry{"a.ts", 1}), newFiles(t,
+	nodes := buildCut(newTree(t, false, entry{"lib", 12}, entry{"a.ts", 1}), newFiles(t,
 		change{"lib/index.ts", pullrequest.StatusDeleted, 0, 10},
 		change{"lib", pullrequest.StatusAdded, 3, 0},
 	))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	added := slices.Index(nodes.Statuses, pullrequest.StatusAdded)
 	if added < 0 || nodes.Names[added] != "lib" || nodes.Kinds[added] != KindFile || nodes.Bytes[added] != 12 || nodes.Additions[added] != 3 {
 		t.Fatalf("the added file lib is missing: %v, statuses %v", fullPaths(nodes), nodes.Statuses)
@@ -303,8 +357,9 @@ func TestBuildMalformedTreeCollisionsKeepInvariants(t *testing.T) {
 		entry{"x", 1}, entry{"x/y", 2}, entry{"x", 3},
 		entry{"d/f", 4}, entry{"d/f/g", 5},
 	)
-	nodes := Build(tree, newFiles(t, change{"d/new", pullrequest.StatusAdded, 1, 0}))
+	nodes := buildCut(tree, newFiles(t, change{"d/new", pullrequest.StatusAdded, 1, 0}))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	total := int64(0)
 	for index := range nodes.Names {
 		total += nodes.Bytes[index]
@@ -318,11 +373,12 @@ func TestBuildLayoutIsPreOrderSortedByNameWithRestLast(t *testing.T) {
 	tree := newTree(t, false,
 		entry{"b/z.ts", 1}, entry{"b/a.ts", 2}, entry{"a.md", 3}, entry{"c/x", 4},
 	)
-	nodes := Build(tree, newFiles(t,
+	nodes := buildCut(tree, newFiles(t,
 		change{"b/z.ts", pullrequest.StatusModified, 1, 1},
 		change{"b/new/q.ts", pullrequest.StatusAdded, 1, 0},
 	))
 	checkInvariants(t, nodes)
+	checkCut(t, nodes)
 	wantPaths := []string{"", "a.md", "b", "b/a.ts", "b/new", "b/new/q.ts", "b/z.ts", "c"}
 	if got := fullPaths(nodes); !reflect.DeepEqual(got, wantPaths) {
 		t.Fatalf("layout = %v, want %v", got, wantPaths)
@@ -341,15 +397,22 @@ func TestBuildRandomTreesAreDeterministicAndConserveTotals(t *testing.T) {
 	for seed := uint64(1); seed <= 40; seed++ {
 		random := rand.New(rand.NewPCG(seed, seed*7919))
 		entries, changes, missingCount := randomInputs(random)
-		nodes := Build(newTree(t, false, entries...), newFiles(t, changes...))
-		checkInvariants(t, nodes)
-		checkConservation(t, nodes, entries, len(entries)+missingCount)
-		for range 3 {
-			random.Shuffle(len(changes), func(i, j int) { changes[i], changes[j] = changes[j], changes[i] })
-			random.Shuffle(len(entries), func(i, j int) { entries[i], entries[j] = entries[j], entries[i] })
-			shuffled := Build(newTree(t, false, entries...), newFiles(t, changes...))
-			if !reflect.DeepEqual(nodes, shuffled) {
-				t.Fatalf("seed %d: output depends on input order", seed)
+		for _, unchangedFilesMax := range []int{-1, UnchangedFilesMax} {
+			nodes := build(newTree(t, false, entries...), newFiles(t, changes...), unchangedFilesMax)
+			checkInvariants(t, nodes)
+			checkConservation(t, nodes, entries, len(entries)+missingCount)
+			if unchangedFilesMax < 0 {
+				checkCut(t, nodes)
+			} else if slices.Contains(nodes.Kinds, KindCollapsedDirectory) || slices.Contains(nodes.Kinds, KindRest) {
+				t.Fatalf("seed %d: a file has no node of its own", seed)
+			}
+			for range 3 {
+				random.Shuffle(len(changes), func(i, j int) { changes[i], changes[j] = changes[j], changes[i] })
+				random.Shuffle(len(entries), func(i, j int) { entries[i], entries[j] = entries[j], entries[i] })
+				shuffled := build(newTree(t, false, entries...), newFiles(t, changes...), unchangedFilesMax)
+				if !reflect.DeepEqual(nodes, shuffled) {
+					t.Fatalf("seed %d: output depends on input order", seed)
+				}
 			}
 		}
 	}
@@ -439,7 +502,7 @@ func BenchmarkBuildLargeTree(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		nodes := Build(tree, files)
+		nodes := buildCut(tree, files)
 		if len(nodes.Names) < len(files) {
 			b.Fatal("changed files missing")
 		}

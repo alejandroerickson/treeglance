@@ -20,8 +20,8 @@ export interface ViewQuery {
   readonly types: ReadonlySet<string>;
   /** Names of what is hidden, as the link has them; see hidden.ts. */
   readonly hidden: ReadonlySet<string>;
-  /** The area the reader is in, as nodeKey names it; "" for the whole change. */
-  readonly area: string;
+  /** The area the reader is in, as nodeKey names it, "" for the whole repository; null for where the map opens. */
+  readonly area: string | null;
   /** The path of the chosen file, "" for none. */
   readonly file: string;
   /** Where the camera is over the area, or null when it simply fills the window. */
@@ -29,6 +29,9 @@ export interface ViewQuery {
 }
 
 const PARAMETER = { size: "size", order: "sort", find: "find", kind: "kind", type: "type", hidden: "hidden", area: "in", file: "file", view: "at" } as const;
+
+/** Written for the whole repository, whose own key is "". */
+const WHOLE = "/";
 
 /** Names from links made before the map had a camera. */
 const OLD_AREA = "zoom";
@@ -43,6 +46,8 @@ const VIEW_PATTERN = /^(-?\d{1,3}(?:\.\d{1,5})?),(-?\d{1,3}(?:\.\d{1,5})?),(\d{1
 export function parseViewQuery(search: string, knownTypes: ReadonlySet<string>, knownKinds: ReadonlySet<FileKind>): ViewQuery {
   const parameters = new URLSearchParams(search);
   const size = parameters.get(PARAMETER.size);
+  const area = parameters.get(PARAMETER.area) ?? parameters.get(OLD_AREA);
+  const view = parseView(parameters.get(PARAMETER.view));
   return {
     size: size === SizeMode.bytes || size === OLD_BYTES ? SizeMode.bytes : SizeMode.lines,
     order: parameters.get(PARAMETER.order) === FileOrder.path ? FileOrder.path : FileOrder.mostChanged,
@@ -50,10 +55,16 @@ export function parseViewQuery(search: string, knownTypes: ReadonlySet<string>, 
     kinds: new Set(CHANGED_KINDS.filter((kind) => knownKinds.has(kind) && parameters.getAll(PARAMETER.kind).includes(kind))),
     types: new Set(parameters.getAll(PARAMETER.type).slice(0, TYPES_MAX).filter((type) => knownTypes.has(type))),
     hidden: new Set(parameters.getAll(PARAMETER.hidden).slice(0, HIDDEN_MAX).filter((name) => name !== "" && name.length <= PATH_LENGTH_MAX)),
-    area: parsePath(parameters.get(PARAMETER.area) ?? parameters.get(OLD_AREA) ?? ""),
+    area: parseArea(area, view),
     file: parsePath(parameters.get(PARAMETER.file) ?? ""),
-    view: parseView(parameters.get(PARAMETER.view)),
+    view,
   };
+}
+
+function parseArea(text: string | null, view: RelativeView | null): string | null {
+  const path = parsePath(text ?? "");
+  // Where the camera is means something only in an area. Older links name none in the whole of what they show.
+  return path !== "" || text === WHOLE || view !== null ? path : null;
 }
 
 /** "/docs/" and "docs" name the same folder. */
@@ -79,7 +90,7 @@ export function serializeViewQuery(query: ViewQuery, own: URLSearchParams): stri
   if (query.find !== "") parameters.set(PARAMETER.find, query.find);
   for (const kind of query.kinds) parameters.append(PARAMETER.kind, kind);
   for (const type of [...query.types].sort()) parameters.append(PARAMETER.type, type);
-  if (query.area !== "") parameters.set(PARAMETER.area, query.area);
+  if (query.area !== null) parameters.set(PARAMETER.area, query.area === "" ? WHOLE : query.area);
   if (query.file !== "") parameters.set(PARAMETER.file, query.file);
   if (query.view !== null) parameters.set(PARAMETER.view, serializeView(query.view));
   for (const name of [...query.hidden].slice(0, HIDDEN_MAX)) parameters.append(PARAMETER.hidden, name);

@@ -319,7 +319,7 @@ function checkTreeInvariants(tree: Tree): void {
     checkNodeValues(tree, index);
   }
   checkParentsAndNames(tree);
-  checkDirectoriesContainChanges(tree);
+  checkDirectoriesContainFiles(tree);
 }
 
 function checkNodeValues(tree: Tree, index: number): void {
@@ -392,17 +392,11 @@ function replacesDirectory(tree: Tree, a: number, b: number): boolean {
   return (isDirectory(a) && isChanged(b)) || (isChanged(a) && isDirectory(b));
 }
 
-function checkDirectoriesContainChanges(tree: Tree): void {
-  const changedBelow = new Uint32Array(tree.nodeCount);
+function checkDirectoriesContainFiles(tree: Tree): void {
+  const hasChildren = new Uint8Array(tree.nodeCount);
   for (let index = tree.nodeCount - 1; index >= 1; index--) {
-    if (tree.kinds[index] === NodeKind.file && tree.statuses[index] !== FileStatus.unchanged) {
-      changedBelow[index] = 1;
-    }
-    if (tree.kinds[index] === NodeKind.directory) {
-      assert((changedBelow[index] ?? 0) > 0, () => `directory ${index} must contain a changed file`);
-    }
-    const parent = tree.parents[index] ?? 0;
-    changedBelow[parent] = (changedBelow[parent] ?? 0) + (changedBelow[index] ?? 0);
+    if (tree.kinds[index] === NodeKind.directory) assert(hasChildren[index] === 1, () => `directory ${index} must not be empty`);
+    hasChildren[tree.parents[index] ?? 0] = 1;
   }
 }
 

@@ -8,7 +8,7 @@ import type { Rect } from "./camera.ts";
 import { closeContextMenu, type ContextMenuItem, createContextMenu, openContextMenu } from "./context-menu.ts";
 import type { ChangeKey } from "./decode-local.ts";
 import type { TreemapData } from "./decode.ts";
-import { diffUrl } from "./diff.ts";
+import { diffUrl, fileUrl } from "./diff.ts";
 import { append, button, element } from "./dom.ts";
 import { attachDropZone, handOverDrop } from "./drop-zone.ts";
 import { createFileList, createOpenButton, createOpenLink, type FileList, sortFiles } from "./file-list.ts";
@@ -18,8 +18,8 @@ import { type Controls, createControls, createPanelToggle, createPill, type Pane
 import { formatCount, plural } from "./format.ts";
 import { HIDDEN_MAX, hiddenName, isHiddenBy, knownHiddenNames } from "./hidden.ts";
 import { applyLook, type Look, type PairKey, resolveLook, type ThemeChoice } from "./look.ts";
-import { countMatches, describeCount } from "./map-draw.ts";
-import { areaTrail, eachFile, type MapNode, nodeKey, SizeMode, weightOf } from "./map-tree.ts";
+import { countMatches } from "./map-draw.ts";
+import { areaTrail, eachFile, type MapNode, nodeKey, SizeMode } from "./map-tree.ts";
 import { createMap, type MapPoint, type MapView, ZOOM_STEP } from "./map.ts";
 import type { Mode } from "./opening.ts";
 import { createPanel, type Panel } from "./panel.ts";
@@ -28,7 +28,7 @@ import { readPair, readThemeChoice, savePair, saveThemeChoice, themeOf, watchCom
 import { type FileOrder, parseViewQuery, serializeViewQuery } from "./query.ts";
 import { describeChange } from "./summary.ts";
 import { createToast, hideToast, runToastAction, showToast, type Toast, ToastTone } from "./toast.ts";
-import { createTooltip, describeFile, nodeTitle, type Tooltip } from "./tooltip.ts";
+import { createTooltip, describeFile, describeFolder, nodeTitle, type Tooltip } from "./tooltip.ts";
 
 /** The panel's width and the gaps on both sides of it. */
 const PANEL_COVER_PX = 332;
@@ -41,6 +41,8 @@ const LABELS_KEEP_CLEAR_PX = 4;
 interface View {
   readonly key: ChangeKey;
   readonly mode: Mode;
+  /** The commit that a pull request's files are shown as of; "" for a folder. */
+  readonly headSha: string;
   readonly files: readonly MapFile[];
   readonly map: MapView;
   readonly panel: Panel;
@@ -95,7 +97,7 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   const stage = element("div", "stage");
   stage.tabIndex = 0;
   stage.setAttribute("role", "application");
-  stage.setAttribute("aria-label", "Map of the changed files. Arrow keys move between folders and files, Enter goes in, Escape goes out.");
+  stage.setAttribute("aria-label", "Map of the repository with the changed files in it. Arrow keys move between folders and files, Enter goes in, Escape goes out.");
   page.append(stage);
   root.replaceChildren(page);
   // Before the parts are built: the map needs the size of the window it fills.
@@ -145,6 +147,7 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   const created: View = {
     key,
     mode,
+    headSha: data.kind === "pullRequest" ? data.pullRequest.headSha : "",
     files,
     map,
     panel,
@@ -216,9 +219,9 @@ function saveAddress(view: View): void {
         size: view.size,
         order: view.order,
         hidden: view.hidden,
-        area: nodeKey(map.focus),
+        area: map.isAtChange ? null : nodeKey(map.focus),
         file: map.selected?.file?.path ?? "",
-        view: map.view(),
+        view: map.isAtChange ? null : map.view(),
       },
       ownParameters(view.key),
     );
@@ -232,6 +235,7 @@ function saveAddress(view: View): void {
 function showPlace(view: View): void {
   const { map } = view;
   view.tooltip.hide();
+  view.controls.showHome(map.isAtChange);
   showFocus(view);
   const trail = areaTrail(map.focus);
   view.pill.show(trail.map((area, index) => ({ name: crumbName(area, trail[index - 1] ?? null), go: () => map.goTo(area) })));
@@ -244,7 +248,7 @@ function showPlace(view: View): void {
 }
 
 function crumbName(area: MapNode, outer: MapNode | null): string {
-  if (outer === null) return "Whole change";
+  if (outer === null) return "Whole repository";
   if (area.group !== null) return area.name;
   return outer.path !== "" && area.path.startsWith(`${outer.path}/`) ? area.path.slice(outer.path.length + 1) : area.path;
 }
@@ -266,6 +270,7 @@ function measurePill(view: View): void {
 
 /** The camera came to rest. */
 function rest(view: View): void {
+  view.controls.showHome(view.map.isAtChange);
   saveAddress(view);
   describeSelected(view);
 }
@@ -289,7 +294,7 @@ function panelLeft(view: View): number {
 function announce(view: View): void {
   const { selected, focus } = view.map;
   const node = selected ?? focus;
-  const what = node.file === null ? describeCount(node) : describeFile(node.file);
+  const what = node.file === null ? describeFolder(node) : describeFile(node.file);
   const lines = `${plural(node.additions, "line", "lines")} added, ${formatCount(node.deletions)} deleted`;
   const text = `${selected === null ? "In " : ""}${nodeTitle(node)}: ${what}, ${lines}`;
   if (view.announcer.textContent !== text) view.announcer.textContent = text;
@@ -318,19 +323,20 @@ function nextClick(view: View, node: MapNode): string {
   if (node !== view.map.selected) return "Click to select";
   if (!canOpen(view, file)) return "";
   const act = { mouse: "Another click", touch: "Another tap", keys: "Enter" }[view.lastInput];
-  return `${act} opens ${view.key.kind === "folder" ? "it in your editor" : "its diff on GitHub"}`;
+  return `${act} opens ${view.key.kind === "folder" ? "it in your editor" : isChanged(file) ? "its diff on GitHub" : "it on GitHub"}`;
 }
 
 /* ---- opening a file ---- */
 
 function canOpen(view: View, file: MapFile): boolean {
-  if (view.key.kind === "folder") return file.leaf === LeafKind.file && file.kind !== FileKind.deleted;
-  return isChanged(file);
+  return file.leaf === LeafKind.file && (view.key.kind === "pullRequest" || file.kind !== FileKind.deleted);
 }
 
 function openFile(view: View, file: MapFile): void {
   if (view.key.kind === "pullRequest") {
-    if (isChanged(file)) window.open(diffUrl(view.key.reference, file.path), "_blank", "noopener");
+    if (file.leaf !== LeafKind.file) return;
+    const { reference } = view.key;
+    window.open(isChanged(file) ? diffUrl(reference, file.path) : fileUrl(reference, view.headSha, file.path), "_blank", "noopener");
     return;
   }
   if (file.kind === FileKind.deleted) {
@@ -362,7 +368,7 @@ function openMenu(view: View, node: MapNode, point: MapPoint, byTouch: boolean):
   const items: ContextMenuItem[] = [];
   const { file } = node;
   if (file === null) items.push({ label: "Go in", shortcut: "Enter", run: () => view.map.goTo(node) });
-  else if (canOpen(view, file)) items.push({ label: view.key.kind === "folder" ? "Open in your editor" : "Open its diff on GitHub", shortcut: "", run: () => openFile(view, file) });
+  else if (canOpen(view, file)) items.push({ label: view.key.kind === "folder" ? "Open in your editor" : isChanged(file) ? "Open its diff on GitHub" : "Open on GitHub", shortcut: "", run: () => openFile(view, file) });
   items.push({ label: "Hide", shortcut: "H", run: () => hide(view, node) });
   if (node.path !== "") items.push({ label: "Copy path", shortcut: "", run: () => copyPath(view, node.path) });
   view.tooltip.hide();
@@ -414,7 +420,7 @@ function layOutAgain(view: View): void {
 
 function countHidden(view: View): number {
   if (view.hidden.size === 0) return 0;
-  return view.files.reduce((sum, file) => sum + (weightOf(file, view.size) > 0 && isHiddenBy(view.hidden, file) ? file.files : 0), 0);
+  return view.files.reduce((sum, file) => sum + (isHiddenBy(view.hidden, file) ? file.files : 0), 0);
 }
 
 /* ---- finding ---- */
@@ -505,6 +511,8 @@ function setPanelClosed(view: View, isClosed: boolean): void {
   const hadFocus = root.contains(document.activeElement);
   view.isPanelClosed = isClosed;
   root.classList.toggle("is-closed", isClosed);
+  // It covers less or more of the map now, so the change would fill another part of the window.
+  view.controls.showHome(view.map.isAtChange);
   root.inert = isClosed;
   if (isClosed && hadFocus) view.toggle.root.focus();
   showToggle(view, countHidden(view));
@@ -536,7 +544,7 @@ function lastNames(path: string): string {
 /** Under the filters it says already that no file matches; here only that there may be some elsewhere. */
 function emptyListNote(isHome: boolean, isSearching: boolean): string {
   if (!isSearching) return "Nothing changed here.";
-  return isHome ? "" : "Nothing in this folder matches. Go out to look in the whole change.";
+  return isHome ? "" : "Nothing in this folder matches. Go out to look in the whole repository.";
 }
 
 /** A map with nothing on it says why. */
@@ -546,7 +554,7 @@ function showEmpty(view: View, data: TreemapData): void {
   if (isAllHidden) {
     const again = button("button", "Show everything");
     again.addEventListener("click", () => setHidden(view, new Set()));
-    append(view.empty, append(message, element("b", "", "Every file is hidden.")), again);
+    append(view.empty, append(message, element("b", "", "Every changed file is hidden.")), again);
   } else if (data.kind === "branch") {
     append(view.empty, append(message, element("b", "", "Nothing changed yet."), ` This folder is the same as ${data.branch.baseRef}: no commits of its own, and no edits.`));
   } else {

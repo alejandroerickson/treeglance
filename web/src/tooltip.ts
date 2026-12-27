@@ -5,9 +5,8 @@ import type { Rect } from "./camera.ts";
 import { append, element } from "./dom.ts";
 import { changedShare } from "./fill.ts";
 import { changedLines, FileKind, KIND_LABELS, LeafKind, type MapFile } from "./files.ts";
-import { formatAdditions, formatBytes, formatDeletions, plural } from "./format.ts";
+import { formatAdditions, formatBytes, formatCount, formatDeletions, plural } from "./format.ts";
 import type { Look } from "./look.ts";
-import { describeCount } from "./map-draw.ts";
 import type { MapNode } from "./map-tree.ts";
 import type { Size } from "./placement.ts";
 import { smallTile } from "./small-tile.ts";
@@ -41,13 +40,20 @@ function shareText(file: MapFile): string {
   return `, about ${percent < 1 ? "1" : percent}% of the file`;
 }
 
+/** How many files are in a folder or a group, and how many of them changed. */
+export function describeFolder(node: MapNode): string {
+  if (node.changedFiles === 0) return plural(node.files, "untouched file", "untouched files");
+  if (node.changedFiles === node.files) return plural(node.files, "changed file", "changed files");
+  return `${formatCount(node.changedFiles)} of ${plural(node.files, "file", "files")} changed`;
+}
+
 /** The name of a folder, a group or a file, in full. */
 export function nodeTitle(node: MapNode): string {
   if (node.file !== null) {
     if (node.file.leaf === LeafKind.rest) return node.path === "" ? "The other files" : `The other files in ${node.path}/`;
     return node.file.leaf === LeafKind.folder ? `${node.path}/` : node.path;
   }
-  if (node.group === null) return node.path === "" ? "The whole change" : `${node.path}/`;
+  if (node.group === null) return node.path === "" ? "The whole repository" : `${node.path}/`;
   const kind = KIND_LABELS[node.group].toLowerCase();
   return node.path === "" ? `The ${kind} files at the top` : `The ${kind} files in ${node.path}/`;
 }
@@ -63,7 +69,7 @@ export function createTooltip(): Tooltip {
       const title = element("b", "tooltip-title");
       if (node.file !== null) title.append(smallTile(look, node.file));
       title.append(element("span", "", nodeTitle(node)));
-      const facts = append(element("span", "tooltip-facts"), element("span", "", node.file === null ? describeCount(node) : describeFile(node.file)));
+      const facts = append(element("span", "tooltip-facts"), element("span", "", node.file === null ? describeFolder(node) : describeFile(node.file)));
       if (node.additions > 0) facts.append(element("span", "add", formatAdditions(node.additions)));
       if (node.deletions > 0) facts.append(element("span", "del", formatDeletions(node.deletions)));
       // What makes the tile this large.

@@ -96,10 +96,10 @@ the same length `N ≥ 1`. Node `i` is described by the `i`-th element of each.
 
 | kind | name                 | meaning                                                         |
 |------|----------------------|-----------------------------------------------------------------|
-| 0    | directory            | expanded directory: it contains at least one changed file (root excepted) |
+| 0    | directory            | a directory whose children are listed                           |
 | 1    | file                 | a single file, changed or unchanged                             |
-| 2    | collapsed directory  | an unchanged directory shown as a single leaf                   |
-| 3    | rest                 | aggregate of the remaining unchanged entries of its parent      |
+| 2    | collapsed directory  | an unchanged directory shown as a single leaf, only in a very large repository |
+| 3    | rest                 | aggregate of unchanged entries of its parent that have no node of their own |
 
 **Statuses**: `0` unchanged, `1` added, `2` modified, `3` deleted, `4` renamed.
 GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
@@ -117,6 +117,7 @@ GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
 - Collapsed directories (kind 2) and rest nodes (kind 3): `statuses == 0`,
   `additions == deletions == 0`, `fileCounts ≥ 1`, `bytes` is the sum of the
   files they represent.
+- A directory other than the root has at least one child.
 - Rest nodes have `names == ""`. At most one rest node per directory.
 - Bytes of a name that are not UTF-8 are written as `\xe9`, in `names` and
   `movedFrom`.
@@ -132,7 +133,13 @@ GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
 - The full path of a node is its ancestors' names joined with `/`, excluding
   the root. Rest nodes have no path.
 
-**Pruning** (server side, deterministic)
+**Which files are there** (server side, deterministic)
+
+Every changed file and every file of the head commit is a file node, and all of
+their ancestors are directories.
+
+Only a repository with more than 120,000 unchanged files is cut down, and the
+page says so:
 
 1. Every changed file becomes a file node; all of its ancestors become
    expanded directories.
@@ -142,15 +149,15 @@ GitHub's `COPIED` maps to `1`, `CHANGED` (mode change) maps to `2`.
 3. Remaining unchanged children of that directory, if any, are merged into one
    rest node.
 
-So the node count is bounded by `changedFiles + expandedDirectories × 34`.
+Then the node count is bounded by `changedFiles + expandedDirectories × 34`.
 
 **Edge cases**
 
 - *File/directory replacement*: a path can be a file on one side of the diff
   and a directory on the other (`lib` deleted, `lib/x.ts` added, or the
   reverse). Both hold changes, so both are nodes, with the same parent and
-  name. An unchanged entry whose name is taken is merged into its parent's
-  rest node, so byte totals stay correct.
+  name. An unchanged entry whose name is taken otherwise is merged into its
+  parent's rest node, so byte totals stay correct.
 - *Sibling order* is unspecified. The server happens to emit depth-first with
   children sorted by name and the rest node last; clients must not rely on it.
 - *Zero-byte leaves*: deleted files and submodules have `bytes == 0`. A client

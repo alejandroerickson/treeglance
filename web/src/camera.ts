@@ -26,8 +26,8 @@ export interface Viewport {
   readonly cover: number;
 }
 
-/** Deep enough to read the smallest file of a change of a million lines. */
-export const ZOOM_MAX = 1200;
+/** Deep enough to read the smallest file of a change of a million lines, with the repository around it. */
+export const ZOOM_MAX = 2000;
 /** Past the edges of the map, this much of the ground can be pulled into view once zoomed in. */
 const OVERSCROLL_PX = 90;
 /** Around an area that the camera fits: room for its neighbors to show where it is. */
@@ -75,6 +75,15 @@ export function fitCamera(area: Rect, viewport: Viewport): Camera {
 function centerOn(point: { readonly x: number; readonly y: number }, zoom: number, viewport: Viewport): Camera {
   const clear = clearPart(viewport);
   return { zoom, x: point.x - (clear.x + clear.width / 2) / zoom, y: point.y - (clear.y + clear.height / 2) / zoom };
+}
+
+/** Moves a camera that shows ground past an edge of the map back to that edge, so that the clear part of the window has only map in it. */
+export function withinMap(camera: Camera, viewport: Viewport): Camera {
+  const { zoom } = camera;
+  const size = mapSize(viewport);
+  const clear = clearPart(viewport);
+  const inside = (value: number, start: number, length: number, mapLength: number): number => Math.max(-start / zoom, Math.min(mapLength - (start + length) / zoom, value));
+  return { zoom, x: inside(camera.x, clear.x, clear.width, size.width), y: inside(camera.y, clear.y, clear.height, size.height) };
 }
 
 /**

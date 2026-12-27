@@ -49,7 +49,7 @@ Kept from wtreef today:
 
 - One Go binary that uses only the standard library. The client is plain TypeScript with no runtime
   dependencies: the map is drawn on a canvas and the rest is DOM.
-- Tiles can be sized by lines changed, or by file size with the unchanged files around them.
+- Tiles can be sized by lines changed, or by file size.
 - A panel on the right with the filters and the list of changed files.
 - Hiding a file or folder, and undoing that.
 - Opening a file's diff on GitHub.
@@ -69,7 +69,12 @@ Decided for the redesign:
   the camera. Hidden, it leaves one icon at the top right, which fades while the pointer is far.
 - Finding files, the file-type buttons, the kinds of change, the list of changed files and the choice
   of colors live in the panel. There is no toolbar across the top.
-- Zoom, see the whole change, and keys are always at the bottom center, outside the panel.
+- The map is always the whole repository, untouched files included. There is no switch for it: the
+  owner asked to be able to zoom out to all of it every time. It opens on the part that changed, and
+  one button goes between that and the whole repository.
+- By lines changed, untouched files have no size of their own. They are drawn small, so that a large
+  change keeps about two thirds of the map, and a change of a few files looks as small as it is.
+- Zoom, the change or the whole repository, and keys are always at the bottom center, outside the panel.
 - File types are buttons, not checkboxes.
 - Dark and light themes.
 - The reader chooses the pair of colors. GitHub's green and red is the default, because it is what
@@ -82,7 +87,8 @@ Decided for the redesign:
   its strength how much of the file changed. New files have a still gloss. The file that is pointed at
   opens into what was left alone, added and deleted.
 - In each folder, new files sit together and edited files sit together.
-- One Find box takes the place of the Include and Exclude patterns.
+- In every folder, what changed comes first and the untouched rest sits together after it.
+- One Find box takes the place of the Include and Exclude patterns. It finds changed files.
 - The list of files follows the camera, and is ordered by most changed or by path.
 - wtreef keeps running: `wtreef service install` starts it at every sign-in with what each system has for
   that. Starting it is one command, never a surprise.
@@ -90,7 +96,7 @@ Decided for the redesign:
 - Find keeps every tile in place and fades the ones that do not match.
 - Both kinds of change are compared on the reader's computer. A pull request is fetched with git into
   a folder of wtreef's own, which holds both versions of every changed file.
-- Opening a file in a pull request shows its diff on GitHub. In a local folder, which has no diff on
+- Opening a file in a pull request shows its diff on GitHub, or an untouched file itself. In a local folder, which has no diff on
   GitHub, it opens the file in the reader's editor.
 - When the map first opens, the panel may cover its right quarter.
 

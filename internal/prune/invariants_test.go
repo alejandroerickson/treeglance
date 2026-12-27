@@ -16,6 +16,17 @@ func checkInvariants(t *testing.T, nodes Nodes) {
 		checkNode(t, nodes, index)
 	}
 	checkSiblings(t, nodes)
+	for index := 1; index < count; index++ {
+		if nodes.Kinds[index] == KindDirectory && len(childrenOf(nodes, index)) == 0 {
+			t.Fatalf("directory %d (%q) is empty", index, nodes.Names[index])
+		}
+	}
+}
+
+// checkCut verifies what the contract says about a repository that is too
+// large to be listed whole.
+func checkCut(t *testing.T, nodes Nodes) {
+	t.Helper()
 	checkExpandedDirectoriesHoldChanges(t, nodes)
 	checkPruningBounds(t, nodes)
 }
@@ -172,8 +183,10 @@ func checkPruningBounds(t *testing.T, nodes Nodes) {
 			t.Fatalf("directory %d shows %d unchanged children", parent, count)
 		}
 	}
-	if len(nodes.Names) > changedFiles+directories*NodesPerDirectoryMax {
-		t.Fatalf("%d nodes exceed bound %d + %d x %d", len(nodes.Names), changedFiles, directories, NodesPerDirectoryMax)
+	// A directory, its shown unchanged children, and its rest node: the contract's "expandedDirectories × 34".
+	const nodesPerDirectoryMax = 1 + UnchangedChildrenMax + 1
+	if len(nodes.Names) > changedFiles+directories*nodesPerDirectoryMax {
+		t.Fatalf("%d nodes exceed bound %d + %d x %d", len(nodes.Names), changedFiles, directories, nodesPerDirectoryMax)
 	}
 }
 

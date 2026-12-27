@@ -247,7 +247,7 @@ Each name exists once per theme (`dark-…` and `light-…`).
 - **Text** (`fg`, `fg2`, `fg3`): main text; second lines, counts and group headings; placeholders and the folder part of a path.
 - **Left alone** (`same`): a moved file with no edits, and the part of an opened tile that did not change.
 - **Faint** and **even**: what an edited file's color is mixed from. Faint is near the ground (`#1b1d23` in dark, `#ffffff` in light) and is where a color fades to when little of the file changed. Even is a gray (`#9c9b9e`, `#85848a`) for as many lines added as deleted.
-- **Untouched file** (`still`): a file with no change at all. It appears only when tiles are sized by file size.
+- **Untouched file** (`still`): a file with no change at all. It is the closest to the ground of all fills, so that the repository around a change stays in the background.
 - **Glass** (`glass`), **edge** (`edge`), **shine** (`shine`): the fill of a floating surface at 78 percent, its hairline border, and the 1px highlight along its top inside edge.
 - **Line** (`line`): borders of controls and dividers inside the panel.
 - **Hover** (`hover`) and **press** (`press`): tints of the text color, laid over whatever is below. Hover is also the fill of a text field. Press is also the fill of the selected row in the file list.
@@ -296,7 +296,7 @@ The map is laid out in the whole window, 12px inside its edges. The chrome float
 - **Panel:** 320px wide, 12px inside the top, right and bottom edges, full height. It covers the map. The reader can drag the map 332px to the left, also before zooming in, to see what is under it, or hide it with its icon or **P**.
 - **Panel order, top to bottom:** where the change comes from, its title and its totals; Find; the kinds of change (these chips are also the legend); file types; the files in the area the camera is in; then, at the foot, what sizes the tiles, the colors and the theme. Chips, swatches and the theme have no visible heading, only an accessible name.
 - **The panel's icon:** one 34px button, 12px from the top right, for both hiding and showing. It never moves. With the panel hidden it is the only thing left there, on its own piece of glass. It is at 50 percent opacity while the pointer is more than 240px away and solid within 80px. It is always solid on touch screens and when it has the keyboard focus. A 6px dot on it says that a search, a filter or hidden files are changing the map while the panel is hidden.
-- **Controls:** zoom out, zoom in, see the whole change, and keys, in a 34px glass bar at the bottom center of the window. It is not part of the panel and does not move when the panel comes or goes. The keys popover opens above it.
+- **Controls:** zoom out, zoom in, one button that goes to the whole change and from there to the whole repository, and keys, in a 34px glass bar at the bottom center of the window. It is not part of the panel and does not move when the panel comes or goes. The keys popover opens above it.
 - **Where-you-are pill:** 34px high, 12px from the top left. It appears only once the reader is inside an area. Area labels on the map move out of its way.
 - **The camera and the panel:** flying into an area lands it in the space left of an open panel, so the panel does not cover what the reader asked for. Opening or closing the panel does not move the camera.
 - **Under 900px wide** the panel starts hidden, and opens above the controls. Pages without a map go to one column.
@@ -344,7 +344,8 @@ Small, flat and gray, so the map stays the loudest thing on the screen.
 
 The map is drawn on a canvas. Its layout is made once; a hover or selection only draws a ring, and opens the tile it is on when that was edited.
 
-- **Areas and labels:** an area is a folder. Its label sits top left on a plate (4px corners) with the partial path, the number of files, and the added and deleted lines written in the text twins. The folder part of the path is in the second text color and the last part in the main one.
+- **The repository around the change:** what changed starts at the top left of every folder, and what did not is laid out together after it, so gray never comes between two changes. By lines changed, a large change keeps about 65 percent of the map, and one of 5 files half of that; a repository of any size shares the rest, with files sized by the square root of their size. The map opens where the changed files fill the window, or on all of it when they are spread out.
+- **Areas and labels:** an area is a folder. Its label sits top left on a plate (4px corners) with the partial path, the number of files, and the added and deleted lines written in the text twins. The folder part of the path is in the second text color and the last part in the main one. When a folder has untouched files too, its count reads "12 changed" instead of "12 files". An untouched folder has only its name, in the third text color with no plate, and is drawn as one block until its files have about 16 square pixels each.
 - **Hover:** a 1.25px ring in the text color at 75 percent, over a 3.5px ring in the ground color.
 - **Selected:** a 2px ring in the text color over a 5px ring in the ground color.
 - **Filtered:** tiles that do not match the search or the chips drop to 13 percent opacity. Nothing else is ever dimmed.
@@ -358,7 +359,7 @@ A tile is one color, from faint to full. Three colors on every tile were tried f
 - **Edited:** one flat color. Its hue goes from the deleted color, through gray, to the added color, by the balance of the two: gray within 12 percent of even, then 60, 85 and 100 percent of the hue from 12, 40 and 70 percent. Its strength says how much of the file changed: 62, 74, 87 and 100 percent of the way from faint, stepping at 15, 40 and 90 percent of the file. So an edit is never quite the color of a new or deleted file unless all of it changed, and then it still has no gloss and no hatch.
 - **Deleted:** the deleted color, with a diagonal hatch in the ground color at 42 percent. The hatch is drawn when the tile is at least 5px. A label on a deleted tile sits on a clear patch of the deleted color.
 - **Moved:** the left-alone gray, or the color of its edits, with a 1px dashed outline (3px dashes) set 2.5px inside the tile at 70 percent. Drawn when the tile is at least 12px.
-- **Untouched:** the untouched-file gray. It appears only when tiles are sized by file size.
+- **Untouched:** the untouched-file gray, flat.
 - **Opened:** the edited tile that is pointed at or chosen shows its parts, from top to bottom: left alone, added, deleted. Each is as tall as its true share of the file, and never thinner than 2px. The ring goes 3px outside the tile, so that all three can be seen. A name that runs over two parts is written in the ink that suits each.
 - **Together:** in every folder that holds files of more than one kind, or files beside folders, the files of each kind sit together in a group of their own, called after the folder ("src/new files"). It keeps new files from making a checkerboard with edited ones.
 - **Small tile:** the same fill at 12 by 12px, used in chips, list rows and the tooltip. It is the legend. The Edited chip has a strip of five instead: all deleted, a little deleted, as much added as deleted, a little added, all added.
@@ -425,7 +426,7 @@ A folder can be dropped anywhere, on the opening page or on a map. While it is d
 
 - Say each thing once. If the heading, the control or the row beside it already says it, leave it out.
 - Name a button by what it does: Show, Cancel, Try again, Clear.
-- The same words everywhere: *go in* and *go out*, *the whole change*, *lines added* and *lines deleted*, *new*, *edited*, *deleted*, *moved*, *untouched*.
+- The same words everywhere: *go in* and *go out*, *the whole change* (everything that changed), *the whole repository*, *lines added* and *lines deleted*, *new*, *edited*, *deleted*, *moved*, *untouched*.
 - An error says what is wrong in its first sentence and what to do in its second.
 - A pull request and a local folder use the same screen and the same words. Only the first two lines differ: `owner/repo #123` and its title, or the folder and "branch, compared with base".
 

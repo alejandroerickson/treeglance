@@ -9,7 +9,7 @@ import { FileKind, LeafKind, type MapFile } from "./files.ts";
 import { formatAdditions, formatCount, formatDeletions, plural } from "./format.ts";
 import type { Look } from "./look.ts";
 import { paintOpenTile, paintTile } from "./map-paint.ts";
-import { areasOf, countFiles, eachFile, type MapNode, sharedPrefixOf } from "./map-tree.ts";
+import { areasOf, eachFile, type MapNode, sharedPrefixOf } from "./map-tree.ts";
 import { fitFileName, fitFolderPath } from "./text-fit.ts";
 
 export const MAP_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
@@ -37,6 +37,8 @@ export interface Scene {
 
 /** A folder smaller than this on screen is drawn as one. */
 const FOLDER_SIDE_MIN = 2.5;
+/** An untouched folder is drawn as one until its files have about this many square pixels each. */
+const UNTOUCHED_TILE_AREA_MIN = 16;
 const TILE_SIDE_MIN = 0.6;
 const FADED_OPACITY = 0.13;
 const TILE_GAP_MAX = 1;
@@ -140,6 +142,12 @@ function drawTiles(context: CanvasRenderingContext2D, scene: Scene, node: MapNod
   if (!isSeen(scene, rect)) return;
   if (node.file !== null) {
     drawTile(context, scene, node, node.file, rect);
+  } else if (node.changedFiles === 0 && rect.width * rect.height < node.files * UNTOUCHED_TILE_AREA_MIN) {
+    const box = tileBox(scene, rect);
+    context.globalAlpha = scene.matches === null ? 1 : FADED_OPACITY;
+    context.fillStyle = scene.look.still;
+    context.fillRect(box.x, box.y, box.width, box.height);
+    context.globalAlpha = 1;
   } else if (Math.min(rect.width, rect.height) < FOLDER_SIDE_MIN) {
     context.globalAlpha = scene.matches !== null && countMatches(node, scene.matches) === 0 ? FADED_OPACITY : 1;
     context.fillStyle = folderFill(scene.look, node);
@@ -150,13 +158,17 @@ function drawTiles(context: CanvasRenderingContext2D, scene: Scene, node: MapNod
   }
 }
 
-function drawTile(context: CanvasRenderingContext2D, scene: Scene, node: MapNode, file: MapFile, rect: Rect): void {
+/** On whole pixels, and with a gap to the next one. */
+function tileBox(scene: Scene, rect: Rect): Rect {
   const snap = (value: number): number => (scene.isMoving ? value : Math.round(value));
   const x = snap(rect.x);
   const y = snap(rect.y);
   const gap = Math.min(TILE_GAP_MAX, rect.width * TILE_GAP_SHARE, rect.height * TILE_GAP_SHARE);
-  const width = Math.max(TILE_SIDE_MIN, snap(rect.x + rect.width) - x - gap);
-  const height = Math.max(TILE_SIDE_MIN, snap(rect.y + rect.height) - y - gap);
+  return { x, y, width: Math.max(TILE_SIDE_MIN, snap(rect.x + rect.width) - x - gap), height: Math.max(TILE_SIDE_MIN, snap(rect.y + rect.height) - y - gap) };
+}
+
+function drawTile(context: CanvasRenderingContext2D, scene: Scene, node: MapNode, file: MapFile, rect: Rect): void {
+  const { x, y, width, height } = tileBox(scene, rect);
   context.globalAlpha = isFaded(scene, file) ? FADED_OPACITY : 1;
   if (isOpen(scene, node)) {
     paintOpenTile(context, scene.look, file, x, y, width, height);
@@ -189,6 +201,7 @@ function folderFill(look: Look, folder: MapNode): string {
 
 export function countMatches(node: MapNode, matches: Uint8Array): number {
   let count = 0;
+  if (node.changedFiles === 0) return count;
   eachFile(node, (_, file) => {
     count += matches[file.index] ?? 0;
   });
@@ -325,20 +338,17 @@ interface LabelPart {
   readonly color: string;
 }
 
-/** How many files changed in an area, or how many are there when none did. */
-export function describeCount(area: MapNode): string {
-  return area.changedFiles > 0 ? plural(area.changedFiles, "file", "files") : plural(countFiles(area), "untouched file", "untouched files");
-}
 
-/** The second line of an area's label: its files and lines, or how many of its files match. */
+/** The second line of an area's label: its files and lines, or how many of its files match. Untouched ones have only a name. */
 function areaFacts(scene: Scene, area: MapNode): LabelPart[] {
   const { look, matches } = scene;
+  if (area.changedFiles === 0) return [];
   if (matches !== null) {
-    if (area.changedFiles === 0) return [];
     const count = countMatches(area, matches);
     return count === 0 ? [] : [{ text: `${formatCount(count)} of ${formatCount(area.changedFiles)} match`, color: look.fg2 }];
   }
-  const facts = [{ text: describeCount(area), color: look.fg2 }];
+  const count = area.changedFiles === area.files ? plural(area.files, "file", "files") : `${formatCount(area.changedFiles)} changed`;
+  const facts = [{ text: count, color: look.fg2 }];
   if (area.additions > 0) facts.push({ text: formatAdditions(area.additions), color: look.addText });
   if (area.deletions > 0) facts.push({ text: formatDeletions(area.deletions), color: look.delText });
   return facts;
@@ -362,8 +372,8 @@ function drawAreaLabel(context: CanvasRenderingContext2D, scene: Scene, area: Ma
   const width = right - x;
   const height = bottom - y;
   if (width < AREA_LABEL_WIDTH_MIN || height < AREA_LABEL_HEIGHT_MIN) return null;
-  const size = width > 190 && height > 110 ? LARGE_TEXT_SIZE : TEXT_SIZE;
-  const titleFont = `600 ${size}px ${MAP_FONT}`;
+  const size = area.changedFiles > 0 && width > 190 && height > 110 ? LARGE_TEXT_SIZE : TEXT_SIZE;
+  const titleFont = `${area.changedFiles > 0 ? 600 : 500} ${size}px ${MAP_FONT}`;
   const title = fitFolderPath(areaTitle(area, scene.focus), (text) => textWidth(context, titleFont, text) <= width - 24);
   if (title === "") return null;
   const facts = areaFacts(scene, area);
@@ -384,14 +394,16 @@ function drawAreaLabel(context: CanvasRenderingContext2D, scene: Scene, area: Ma
     if (overlapping(scene.avoid, box()) !== undefined) return null;
   }
   const placed = box();
-  context.fillStyle = look.plate;
-  context.beginPath();
-  context.roundRect(placed.x, placed.y, placed.width, placed.height, AREA_RADIUS);
-  context.fill();
+  if (area.changedFiles > 0) {
+    context.fillStyle = look.plate;
+    context.beginPath();
+    context.roundRect(placed.x, placed.y, placed.width, placed.height, AREA_RADIUS);
+    context.fill();
+  }
   const lastName = title.lastIndexOf("/") + 1;
   let textX = x + 11;
   context.font = titleFont;
-  context.fillStyle = look.fg2;
+  context.fillStyle = area.changedFiles > 0 ? look.fg2 : look.fg3;
   context.fillText(title.slice(0, lastName), textX, y + size + 6);
   textX += textWidth(context, titleFont, title.slice(0, lastName));
   context.font = titleFont;

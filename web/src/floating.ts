@@ -18,6 +18,8 @@ export interface Controls {
   readonly keys: HTMLElement;
   readonly areKeysOpen: () => boolean;
   readonly showKeys: (isOpen: boolean) => void;
+  /** Whether the map is where it opens: from there, the way home is out to the whole repository. */
+  readonly showHome: (isAtChange: boolean) => void;
 }
 
 /** What each key does, in words that the page uses elsewhere too. */
@@ -30,8 +32,8 @@ function keyRows(isApple: boolean): ReadonlyArray<readonly [keys: ReadonlyArray<
     [[key("←"), key("↑"), key("↓"), key("→")], "Next folder or file that way"],
     [["Pinch, or ", key(isApple ? "⌘" : "Ctrl"), " scroll"], "Zoom"],
     [["Drag, or scroll"], "Move the map"],
-    [[key("0")], "See the whole change"],
-    [[key("/")], "Find files"],
+    [[key("0")], "See the whole change, or from there the whole repository"],
+    [[key("/")], "Find changed files"],
     [[key("H")], "Hide what the pointer is on"],
     [[key("P")], "Hide or show the panel"],
   ];
@@ -69,6 +71,15 @@ export function createControls(actions: ControlActions, isApple: boolean): Contr
     if (keys.hidden || !(event.target instanceof Node) || keys.contains(event.target) || toggle.contains(event.target)) return;
     showKeys(false);
   });
+  const home = iconButton("change", "", "", actions.onHome);
+  const showHome = (isAtChange: boolean): void => {
+    const label = isAtChange ? "See the whole repository" : "See the whole change";
+    if (home.getAttribute("aria-label") === label) return;
+    home.setAttribute("aria-label", label);
+    home.title = `${label} (0)`;
+    home.replaceChildren(icon(isAtChange ? "fit" : "change"));
+  };
+  showHome(true);
   const root = element("div", "controls glass");
   root.setAttribute("role", "toolbar");
   root.setAttribute("aria-label", "Move around the map");
@@ -76,11 +87,11 @@ export function createControls(actions: ControlActions, isApple: boolean): Contr
     root,
     iconButton("minus", "Zoom out", "Zoom out (−)", actions.onZoomOut),
     iconButton("plus", "Zoom in", "Zoom in (+)", actions.onZoomIn),
-    iconButton("fit", "See the whole change", "See the whole change (0)", actions.onHome),
+    home,
     element("span", "controls-line"),
     toggle,
   );
-  return { root, keys, areKeysOpen: () => !keys.hidden, showKeys };
+  return { root, keys, areKeysOpen: () => !keys.hidden, showKeys, showHome };
 }
 
 /* ---- where the reader is ---- */
@@ -92,7 +103,7 @@ export interface Crumb {
 
 export interface Pill {
   readonly root: HTMLElement;
-  /** From the whole change to the area the reader is in. Shown only inside one. */
+  /** From the whole repository to the area the reader is in. Shown only inside one. */
   readonly show: (crumbs: readonly Crumb[]) => void;
 }
 

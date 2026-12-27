@@ -12,7 +12,7 @@ import { FileOrder, FIND_LENGTH_MAX, parseViewQuery, serializeViewQuery, type Vi
 
 const TYPES = new Set([".ts", ".md", "no extension", ".a,b"]);
 const KINDS = new Set<FileKind>([FileKind.new, FileKind.edited]);
-const FIRST: ViewQuery = { size: SizeMode.lines, order: FileOrder.mostChanged, find: "", kinds: new Set(), types: new Set(), hidden: new Set(), area: "", file: "", view: null };
+const FIRST: ViewQuery = { size: SizeMode.lines, order: FileOrder.mostChanged, find: "", kinds: new Set(), types: new Set(), hidden: new Set(), area: null, file: "", view: null };
 
 const parse = (search: string): ViewQuery => parseViewQuery(search, TYPES, KINDS);
 const serialize = (query: ViewQuery): string => serializeViewQuery(query, new URLSearchParams());
@@ -41,6 +41,14 @@ test("what the page's address needs comes first and stays", () => {
   const own = new URLSearchParams([["path", "/code/my app"]]);
   assert.equal(serializeViewQuery({ ...FIRST, area: "src/api" }, own), "?path=/code/my+app&in=src/api");
   assert.equal(serializeViewQuery(FIRST, own), "?path=/code/my+app");
+});
+
+test("the whole repository is not where a change opens", () => {
+  assert.equal(serialize({ ...FIRST, area: "" }), "?in=/");
+  assert.deepEqual(parse("?in=/"), { ...FIRST, area: "" });
+  const moved = { ...FIRST, area: "", view: { x: 0.5, y: 0.25, zoom: 3 } };
+  assert.deepEqual(parse(serialize(moved)), moved);
+  assert.equal(parse("?at=0.5,0.25,3").area, "", "links made while it was where a change opened");
 });
 
 test("links from before the map had a camera still lead to the place", () => {

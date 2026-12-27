@@ -20,6 +20,7 @@ import {
   type RelativeView,
   relativeView,
   type Viewport,
+  withinMap,
   zoomAt,
 } from "./camera.ts";
 import { element } from "./dom.ts";
@@ -27,7 +28,7 @@ import type { MapFile } from "./files.ts";
 import { attachLongPress, isLongPressClick, longPressOpenedMenu } from "./long-press.ts";
 import type { Look } from "./look.ts";
 import { drawMap, type Scene, screenRect } from "./map-draw.ts";
-import { areaAround, areaTrail, areasOf, buildMapTree, eachFile, findArea, layOut, type MapNode, nodeKey, type SizeMode } from "./map-tree.ts";
+import { areaAround, areaTrail, areasOf, buildMapTree, changeArea, changeBounds, eachFile, findArea, layOut, type MapNode, nodeKey, type SizeMode } from "./map-tree.ts";
 
 /** Between the map and the edges of the window. */
 export const MAP_MARGIN = 12;
@@ -38,6 +39,8 @@ const HIT_SLOP_PX = 8;
 const DRAG_START_PX = 5;
 /** Once an area fills this much of the clear part of the window, the reader is in it. */
 const INSIDE_SHARE = 0.7;
+/** Closer to the whole repository than this, the map opens on that. */
+const CHANGE_ZOOM_MIN = 1.1;
 const WHEEL_LINE_PX = 16;
 const WHEEL_ZOOM_STEP_MAX = 0.1;
 
@@ -73,9 +76,12 @@ export interface MapView {
   rectOf: (node: MapNode) => Rect;
   /** The tile of a file, or null when it is hidden. */
   tileOf: (file: MapFile) => MapNode | null;
-  /** Goes in; the whole change is `root`. */
+  /** True where the map opens: over everything that changed. */
+  readonly isAtChange: boolean;
+  /** Goes in; the whole repository is `root`. */
   goTo: (area: MapNode) => void;
   goOut: () => void;
+  /** To where everything that changed fills the window, or from there to the whole repository. */
   goHome: () => void;
   zoomBy: (factor: number) => void;
   /** Flies to a file and chooses it. */
@@ -92,8 +98,8 @@ export interface MapView {
   setFiles: (size: SizeMode, isHidden: (file: MapFile) => boolean) => void;
   /** Where the camera is, seen from the area the reader is in; null when that is simply filling the window. */
   view: () => RelativeView | null;
-  /** Puts the reader where a link says, without a flight. */
-  start: (areaKey: string, filePath: string, view: RelativeView | null) => void;
+  /** Puts the reader where a link says, without a flight; null for where the map opens. */
+  start: (areaKey: string | null, filePath: string, view: RelativeView | null) => void;
   redraw: () => void;
 }
 
@@ -114,8 +120,12 @@ interface MapState {
   look: Look;
   width: number;
   height: number;
-  /** The running flight's animation frame, or 0. */
+  /** What changed is in this part of the map; null when nothing did. */
+  change: Rect | null;
+  /** The running flight's animation frame, or 0, */
   flight: number;
+  /** and where it goes. */
+  destination: Camera;
   drawRequested: boolean;
 }
 
@@ -143,7 +153,9 @@ export function createMap(stage: HTMLElement, files: readonly MapFile[], size: S
     look,
     width: 0,
     height: 0,
+    change: null,
     flight: 0,
+    destination: { x: 0, y: 0, zoom: 1 },
     drawRequested: false,
   };
   const view = createView(stage, state);
@@ -180,11 +192,17 @@ function createView(stage: HTMLElement, state: MapState): MapView {
     get isFlying() {
       return state.flight !== 0;
     },
+    get isAtChange() {
+      return isAtChange(state);
+    },
     rectOf: (node) => screenRect(state.camera, node),
     tileOf: (file) => state.tileByFile.get(file) ?? null,
     goTo: (area) => goTo(state, area, null),
     goOut: () => goOut(state),
-    goHome: () => goTo(state, state.root, null),
+    goHome: () => {
+      if (isAtChange(state)) goTo(state, state.root, null);
+      else goToChange(state);
+    },
     zoomBy: (factor) => zoomBy(state, factor),
     reveal: (file) => {
       const tile = state.tileByFile.get(file);
@@ -216,6 +234,25 @@ function viewportOf(state: MapState): Viewport {
 function fitted(state: MapState, area: MapNode): Camera {
   const viewport = viewportOf(state);
   return area === state.root ? homeCamera(viewport) : fitCamera(area, viewport);
+}
+
+/** Where the map opens: what changed fills the window, with the rest of the repository around it. */
+function changeCamera(state: MapState): Camera {
+  const viewport = viewportOf(state);
+  if (state.change === null) return homeCamera(viewport);
+  const camera = fitCamera(state.change, viewport);
+  return camera.zoom < CHANGE_ZOOM_MIN ? homeCamera(viewport) : withinMap(camera, viewport);
+}
+
+/** The reader starts in the whole repository, or in the area that everything changed in when the map opens on that. */
+function openingArea(state: MapState): MapNode {
+  const area = isHomeZoom(changeCamera(state)) ? state.root : changeArea(state.root);
+  areasOf(area);
+  return area;
+}
+
+function isAtChange(state: MapState): boolean {
+  return isSameCamera(state.flight === 0 ? state.camera : state.destination, changeCamera(state));
 }
 
 /* ---- drawing ---- */
@@ -259,20 +296,33 @@ function resize(state: MapState, stage: HTMLElement): void {
   const backingHeight = Math.round(height * pixelRatio);
   const isFirst = state.width === 0;
   if (!isFirst && width === state.width && height === state.height && state.canvas.width === backingWidth) return;
-  const view = isFirst ? null : currentView(state);
+  const place = isFirst ? null : currentPlace(state);
   stopFlight(state);
   state.width = width;
   state.height = height;
   state.canvas.width = backingWidth;
   state.canvas.height = backingHeight;
-  relayout(state, view);
+  relayout(state, place);
 }
 
-function relayout(state: MapState, view: RelativeView | null): void {
+/** Where the reader stays when the map is laid out again: over the change, or as seen from the area they are in. */
+type Place = "change" | RelativeView | null;
+
+function currentPlace(state: MapState): Place {
+  return isAtChange(state) ? "change" : currentView(state);
+}
+
+function relayout(state: MapState, place: Place): void {
   if (state.width === 0) return;
   const size = mapSize(viewportOf(state));
   layOut(state.root, size.width, size.height);
-  state.camera = view === null ? fitted(state, state.focus) : cameraOf(view, state.focus, fitted(state, state.focus), viewportOf(state));
+  state.change = changeBounds(state.root);
+  if (place === "change") {
+    state.camera = changeCamera(state);
+    state.focus = openingArea(state);
+  } else {
+    state.camera = place === null ? fitted(state, state.focus) : cameraOf(place, state.focus, fitted(state, state.focus), viewportOf(state));
+  }
   // At once: a canvas that was just resized is empty.
   draw(state);
 }
@@ -315,6 +365,7 @@ function prefersStillness(): boolean {
 
 function flyTo(state: MapState, target: Camera, onLanded: () => void): void {
   stopFlight(state);
+  state.destination = target;
   const land = (): void => {
     state.flight = 0;
     state.camera = target;
@@ -349,23 +400,24 @@ function moveCamera(state: MapState, camera: Camera): void {
 }
 
 /**
- * The reader is in whichever area fills most of the window, so zooming by
- * hand goes in and out as clicking does. (x, y) is what they zoomed on.
+ * The reader is in whichever area fills most of the window, so zooming and
+ * moving by hand go in and out as clicking does. (x, y) is what they zoomed on.
  */
 function followCamera(state: MapState, x: number, y: number): void {
+  const { camera } = state;
   const clear = clearPart(viewportOf(state));
-  const mapX = x / state.camera.zoom + state.camera.x;
-  const mapY = y / state.camera.zoom + state.camera.y;
-  let focus = state.root;
-  while (!isHomeZoom(state.camera)) {
-    const inside = areasOf(focus).find((area) => area.file === null && contains(area, mapX, mapY));
+  const mapX = x / camera.zoom + camera.x;
+  const mapY = y / camera.zoom + camera.y;
+  let area = state.root;
+  while (!isHomeZoom(camera)) {
+    const inside = areasOf(area).find((part) => part.file === null && contains(part, mapX, mapY));
     if (inside === undefined) break;
-    const share = Math.max((inside.width * state.camera.zoom) / clear.width, (inside.height * state.camera.zoom) / clear.height);
+    const share = Math.max((inside.width * camera.zoom) / clear.width, (inside.height * camera.zoom) / clear.height);
     if (share < INSIDE_SHARE) break;
-    focus = inside;
+    area = inside;
   }
-  if (focus === state.focus) return;
-  state.focus = focus;
+  if (area === state.focus) return;
+  state.focus = area;
   state.selected = null;
   state.callbacks.onChange();
 }
@@ -392,6 +444,14 @@ function goTo(state: MapState, area: MapNode, selected: MapNode | null): void {
   // Areas link to the one around them once that has been opened.
   areasOf(area);
   flyTo(state, fitted(state, area), () => {});
+  state.callbacks.onChange();
+}
+
+function goToChange(state: MapState): void {
+  state.focus = openingArea(state);
+  state.selected = null;
+  state.hovered = null;
+  flyTo(state, changeCamera(state), () => {});
   state.callbacks.onChange();
 }
 
@@ -495,6 +555,7 @@ function nearestTo(from: MapNode, candidates: readonly MapNode[]): MapNode | nul
 function setFiles(state: MapState, size: SizeMode, isHidden: (file: MapFile) => boolean): void {
   const focusKey = nodeKey(state.focus);
   const selectedFile = state.selected?.file ?? null;
+  const place = isAtChange(state) ? "change" : null;
   stopFlight(state);
   state.size = size;
   state.isHidden = isHidden;
@@ -502,18 +563,21 @@ function setFiles(state: MapState, size: SizeMode, isHidden: (file: MapFile) => 
   state.tileByFile = indexTiles(state.root);
   state.focus = findArea(state.root, focusKey);
   areasOf(state.focus);
+  state.selected = null;
+  state.hovered = null;
+  relayout(state, place);
   const selected = selectedFile === null ? undefined : state.tileByFile.get(selectedFile);
   state.selected = selected !== undefined && selected.area === state.focus ? selected : null;
-  state.hovered = null;
-  relayout(state, null);
+  requestDraw(state);
   state.callbacks.onChange();
 }
 
-function start(state: MapState, areaKey: string, filePath: string, view: RelativeView | null): void {
-  state.focus = areaKey === "" ? state.root : findArea(state.root, areaKey);
-  const areas = areasOf(state.focus);
-  state.selected = filePath === "" ? null : (areas.find((area) => area.file !== null && area.path === filePath) ?? null);
-  relayout(state, view);
+function start(state: MapState, areaKey: string | null, filePath: string, view: RelativeView | null): void {
+  state.focus = findArea(state.root, areaKey ?? "");
+  areasOf(state.focus);
+  relayout(state, areaKey === null ? "change" : view);
+  state.selected = filePath === "" ? null : (areasOf(state.focus).find((area) => area.file !== null && area.path === filePath) ?? null);
+  requestDraw(state);
   state.callbacks.onChange();
 }
 

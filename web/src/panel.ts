@@ -56,7 +56,7 @@ export interface PanelState {
 export interface Panel {
   readonly root: HTMLElement;
   readonly show: (state: PanelState) => void;
-  /** Over the list: the area the reader is in, "" for the whole change. */
+  /** Over the list: the area the reader is in, "" for the whole repository. */
   readonly showArea: (name: string, title: string, count: number) => void;
   readonly focusFind: () => void;
 }
@@ -90,8 +90,8 @@ export function createPanel(facts: ChangeFacts, changed: readonly MapFile[], lis
   /* ---- finding ---- */
   const find = element("input", "field-input");
   find.type = "text";
-  find.placeholder = "Find files";
-  find.setAttribute("aria-label", "Find files");
+  find.placeholder = "Find changed files";
+  find.setAttribute("aria-label", "Find changed files");
   find.setAttribute("aria-keyshortcuts", "/");
   find.autocomplete = "off";
   find.spellcheck = false;
@@ -223,7 +223,7 @@ export function createPanel(facts: ChangeFacts, changed: readonly MapFile[], lis
       const clear = button("text-button", "Clear");
       clear.addEventListener("click", actions.onClearFilters);
       found.hidden = !isFiltering(filters);
-      const sentence = state.matchCount === 0 ? "No file matches" : `${formatCount(state.matchCount)} of ${plural(changed.length, "file matches", "files match")}`;
+      const sentence = state.matchCount === 0 ? "No changed file matches" : `${formatCount(state.matchCount)} of ${plural(changed.length, "changed file matches", "changed files match")}`;
       if (!found.hidden) found.replaceChildren(element("span", "", sentence), clear);
       else found.replaceChildren();
       hiddenLine.hidden = state.hiddenCount === 0;
@@ -247,7 +247,7 @@ export function createPanel(facts: ChangeFacts, changed: readonly MapFile[], lis
       showTypes(filters.types);
     },
     showArea: (name, title, count) => {
-      areaName.textContent = name === "" ? "Files" : name;
+      areaName.textContent = name === "" ? "Changed files" : name;
       areaCount.textContent = name === "" ? "" : formatCount(count);
       areaTitle.title = title;
     },
@@ -282,7 +282,7 @@ function createHeader(facts: ChangeFacts, hiddenLine: HTMLElement): HTMLElement 
   if (href === "") append(source, element("b", "", strong), ` ${rest}`);
   else append(source, `${rest} `, element("b", "", strong));
   source.title = href === "" ? rest : "Open it on GitHub";
-  const totals = append(element("p", "panel-line"), append(element("span", ""), element("b", "", formatCount(facts.changedFiles)), facts.changedFiles === 1 ? " file" : " files"));
+  const totals = append(element("p", "panel-line"), append(element("span", ""), element("b", "", formatCount(facts.changedFiles)), facts.changedFiles === 1 ? " changed file" : " changed files"));
   if (facts.additions > 0) totals.append(element("span", "add", formatAdditions(facts.additions)));
   if (facts.deletions > 0) totals.append(element("span", "del", formatDeletions(facts.deletions)));
   hiddenLine.hidden = true;

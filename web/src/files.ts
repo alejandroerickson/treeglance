@@ -1,6 +1,6 @@
 // The files of a change, as the map, the list and the filters use them. A
-// tree's leaves become a flat list here: changed files, and, when tiles are
-// sized by file size, the untouched files around them.
+// tree's leaves become a flat list here: changed files, and the untouched
+// files around them.
 
 import { assert } from "./assert.ts";
 import type { Preview } from "./decode-local.ts";

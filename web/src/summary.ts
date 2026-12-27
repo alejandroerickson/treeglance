@@ -2,7 +2,7 @@
 // that they see all of it. A pull request and a folder read the same; only
 // the first two lines differ. Pure.
 
-import type { Branch, ChangeSummary, PullRequest, PullRequestData, TreemapData } from "./decode.ts";
+import { type Branch, type ChangeSummary, FileStatus, NodeKind, type PullRequest, type PullRequestData, type Tree, type TreemapData } from "./decode.ts";
 import { pullRequestUrl } from "./diff.ts";
 import { formatChurn, formatCount, plural } from "./format.ts";
 import type { ChangeFacts } from "./panel.ts";
@@ -16,7 +16,15 @@ export interface ChangeDescription extends ChangeFacts {
 }
 
 export function describeChange(data: TreemapData): ChangeDescription {
-  return data.kind === "branch" ? describeBranch(data.branch) : describePullRequest(data);
+  const facts = data.kind === "branch" ? describeBranch(data.branch) : describePullRequest(data);
+  return { ...facts, notes: [...facts.notes, ...foldedIn(data.tree)] };
+}
+
+/** Every file has a tile of its own, unless the server found them too many; see "Which files are there" in docs/wire-format.md. */
+function foldedIn(tree: Tree): string[] {
+  if (!tree.kinds.includes(NodeKind.collapsedDirectory)) return [];
+  const files = tree.fileCounts.reduce((sum, count, node) => sum + (tree.statuses[node] === FileStatus.deleted ? 0 : count), 0);
+  return [`The repository has ${formatCount(files)} files, so its untouched folders are one tile each.`];
 }
 
 function describeBranch(branch: Branch): ChangeDescription {

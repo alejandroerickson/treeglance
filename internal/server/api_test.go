@@ -55,7 +55,7 @@ func TestAPIServesTreeWithGzipNegotiation(t *testing.T) {
 	if decoded.Version != 1 || decoded.PullRequest.Owner != "L2Beat" || decoded.PullRequest.HeadSHA != testHeadSHA {
 		t.Fatalf("decoded = %+v", decoded)
 	}
-	wantNames := []string{"", "README.md", "packages", "backend", "frontend", "index.ts"}
+	wantNames := []string{"", "README.md", "packages", "backend", "main.ts", "frontend", "index.ts"}
 	if strings.Join(decoded.Tree.Names, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("names = %v", decoded.Tree.Names)
 	}

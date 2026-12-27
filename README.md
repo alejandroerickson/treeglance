@@ -1,9 +1,10 @@
 # wtreef
 
 See a whole change at a glance: every file of a pull request or a branch on
-one map, as large as the lines it changed.
+one map, as large as the lines it changed, with the rest of the repository
+around it.
 
-![A pull request to Astro in wtreef: a map of its 118 files. New files are green and glossy, deleted ones red and striped, and edited ones shade from green through gray to red. A panel on the right lists the files.](https://raw.githubusercontent.com/alejandroerickson/wtreef/main/docs/screenshot.png)
+![A pull request to Astro in wtreef: a map of the repository with the 118 files that changed in it. New files are green and glossy, deleted ones red and striped, and edited ones shade from green through gray to red. Untouched files are dark gray around them. A panel on the right lists the changed files.](https://raw.githubusercontent.com/alejandroerickson/wtreef/main/docs/screenshot.png)
 
 wtreef runs on your own computer, and stays running. You paste a pull
 request's link, or drop a folder on the page, and fly over the map. git
@@ -109,11 +110,15 @@ wtreef https://github.com/owner/repo/pull/123
 | edited | one color. Its hue says whether more lines were added or deleted, with gray for as many of each. Its strength says how much of the file changed, from faint to full |
 | deleted | the second color, with stripes |
 | moved | gray, or the color of its edits, with a dashed outline |
+| untouched | the darkest gray, or the lightest in the light theme |
 
-A tile is as large as the number of lines that changed. Point at an edited
-file and its tile opens into three parts: what was left alone, what was added
-and what was deleted. Tiles can also be as large as their files, with the
-untouched files around them.
+The map is the whole repository, and it opens on the part that changed. A
+changed file's tile is as large as the number of lines that changed. Untouched
+files are drawn small, so that a change is easy to see in a repository of any
+size. To see everything at its real size, choose *File size* in the panel.
+
+Point at an edited file and its tile opens into three parts: what was left
+alone, what was added and what was deleted.
 
 The colors are GitHub's green and red. Blue and amber are easier to tell
 apart with color blindness; lime and violet are there too. The page is dark,
@@ -126,13 +131,13 @@ The map never rearranges. You go closer to it.
 | | |
 |---|---|
 | Click, or `Enter` | go into a folder, or select a file |
-| Click it again | open the file: its diff on GitHub, or the file in your editor |
+| Click it again | open the file: on GitHub, at its diff if it has one, or in your editor |
 | `Esc` | go out |
 | Arrow keys | the next folder or file that way |
 | Pinch, or `Ctrl` / `⌘` and scroll | zoom |
 | Drag, or scroll | move the map |
-| `0` | see the whole change |
-| `/` | find files. The ones that don't match fade, and stay where they are |
+| `0` | see the whole change, and from there the whole repository |
+| `/` | find changed files. The ones that don't match fade, and stay where they are |
 | `H` | hide what the pointer is on |
 | `P` | hide or show the panel |
 
