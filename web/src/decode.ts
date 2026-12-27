@@ -22,7 +22,6 @@ export const API_ERROR_CODES = [
   "too_many_requests",
   "upstream_error",
   "github_rate_limited",
-  "local_error",
   "internal_error",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -33,7 +32,6 @@ const HTTP_STATUS_BY_ERROR_CODE: Readonly<Record<ApiErrorCode, number>> = {
   too_many_requests: 429,
   upstream_error: 502,
   github_rate_limited: 503,
-  local_error: 500,
   internal_error: 500,
 };
 
@@ -52,12 +50,18 @@ export interface PullRequest {
   readonly additions: number;
   readonly deletions: number;
   readonly changedFiles: number;
+  /** GitHub's own counts when the ones above are git's, or null when they are the same thing. */
+  readonly onGitHub: ChangeSummary | null;
 }
 
-/** A local branch: the working tree against where it left its base (GET /api/local). */
+/** A local folder's branch: the working tree against where it left its base. */
 export interface Branch {
   /** The checkout's directory name. */
   readonly repo: string;
+  /** The checkout's full path. */
+  readonly folder: string;
+  /** The same as people write it, with "~" for home. */
+  readonly place: string;
   /** "" when HEAD is detached. */
   readonly headRef: string;
   readonly baseRef: string;
@@ -70,7 +74,7 @@ export interface Branch {
   readonly changedFiles: number;
 }
 
-/** What the header totals describe: a pull request or a branch, as a whole. */
+/** A change as a whole. */
 export interface ChangeSummary {
   readonly additions: number;
   readonly deletions: number;
@@ -88,6 +92,10 @@ export interface Tree {
   readonly additions: Uint32Array;
   readonly deletions: Uint32Array;
   readonly fileCounts: Uint32Array;
+  /** How long an edited or moved file is now; 0 when that is not known. */
+  readonly lines: Uint32Array;
+  /** Where a moved file was; "" for the others, and when that is not known. */
+  readonly movedFrom: readonly string[];
 }
 
 export interface PullRequestData {
@@ -109,13 +117,13 @@ export interface BranchData {
   readonly fetchedAtMs: number;
 }
 
-/** Everything the treemap view can show. */
+/** Everything the map can show. */
 export type TreemapData = PullRequestData | BranchData;
 
 export const LOAD_STAGES = ["idle", "pullRequest", "files", "tree"] as const;
 export type LoadStage = (typeof LOAD_STAGES)[number];
 
-/** How far the server has come building a pull request (GET /api/progress). */
+/** How far the website has come building a pull request (GET /api/progress). */
 export interface LoadProgress {
   readonly stage: LoadStage;
   readonly filesFetched: number;
@@ -140,7 +148,7 @@ const LISTED_FILES_MAX = 3000;
 const SHA_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const GITHUB_URL_PREFIX = "https://github.com/";
 
-type JsonObject = Readonly<Record<string, unknown>>;
+export type JsonObject = Readonly<Record<string, unknown>>;
 type IntegerColumn = Int32Array | Uint8Array | Uint32Array | Float64Array;
 
 export function decodePullRequestData(json: unknown): PullRequestData {
@@ -160,7 +168,7 @@ export function decodePullRequestData(json: unknown): PullRequestData {
   };
 }
 
-/** The local server shows a branch, or a pull request that it read with git. */
+/** The local server shows a folder's branch, or a pull request that it read with git. */
 export function decodeLocalData(json: unknown): TreemapData {
   const object = expectObject(json, "response");
   return "pullRequest" in object ? decodePullRequestData(object) : decodeBranchData(object);
@@ -195,6 +203,8 @@ function decodeBranch(value: unknown): Branch {
   assert(SHA_PATTERN.test(headSha), "branch.headSha must be a commit hash");
   return {
     repo,
+    folder: expectString(object["folder"], "branch.folder"),
+    place: expectString(object["place"], "branch.place"),
     headRef: expectString(object["headRef"], "branch.headRef"),
     baseRef,
     baseSha,
@@ -237,6 +247,16 @@ function decodePullRequest(value: unknown): PullRequest {
     additions: expectInteger(object["additions"], 0, Number.MAX_SAFE_INTEGER, "pullRequest.additions"),
     deletions: expectInteger(object["deletions"], 0, Number.MAX_SAFE_INTEGER, "pullRequest.deletions"),
     changedFiles: expectInteger(object["changedFiles"], 0, Number.MAX_SAFE_INTEGER, "pullRequest.changedFiles"),
+    onGitHub: object["onGitHub"] === undefined ? null : decodeSummary(object["onGitHub"], "pullRequest.onGitHub"),
+  };
+}
+
+function decodeSummary(value: unknown, context: string): ChangeSummary {
+  const object = expectObject(value, context);
+  return {
+    additions: expectInteger(object["additions"], 0, Number.MAX_SAFE_INTEGER, `${context}.additions`),
+    deletions: expectInteger(object["deletions"], 0, Number.MAX_SAFE_INTEGER, `${context}.deletions`),
+    changedFiles: expectInteger(object["changedFiles"], 0, Number.MAX_SAFE_INTEGER, `${context}.changedFiles`),
   };
 }
 
@@ -251,13 +271,9 @@ function decodeTree(value: unknown): Tree {
   assert(nodeCount >= 1, "tree must contain at least the root");
   assert(nodeCount <= UINT32_MAX, "tree is too large to index");
 
-  const names: string[] = new Array<string>(nodeCount);
-  for (let index = 0; index < nodeCount; index++) {
-    names[index] = expectString(namesJson[index], "tree.names[]");
-  }
   const tree: Tree = {
     nodeCount,
-    names,
+    names: decodeTextColumn(object["names"], nodeCount, "names"),
     parents: decodeColumn(object["parents"], new Int32Array(nodeCount), -1, 2147483647, "parents"),
     kinds: decodeColumn(object["kinds"], new Uint8Array(nodeCount), 0, NODE_KIND_MAX, "kinds"),
     statuses: decodeColumn(object["statuses"], new Uint8Array(nodeCount), 0, FILE_STATUS_MAX, "statuses"),
@@ -265,6 +281,8 @@ function decodeTree(value: unknown): Tree {
     additions: decodeColumn(object["additions"], new Uint32Array(nodeCount), 0, UINT32_MAX, "additions"),
     deletions: decodeColumn(object["deletions"], new Uint32Array(nodeCount), 0, UINT32_MAX, "deletions"),
     fileCounts: decodeColumn(object["fileCounts"], new Uint32Array(nodeCount), 0, UINT32_MAX, "fileCounts"),
+    lines: decodeColumn(object["lines"], new Uint32Array(nodeCount), 0, UINT32_MAX, "lines"),
+    movedFrom: decodeTextColumn(object["movedFrom"], nodeCount, "movedFrom"),
   };
   checkTreeInvariants(tree);
   return tree;
@@ -286,6 +304,12 @@ function decodeColumn<Column extends IntegerColumn>(
   return column;
 }
 
+function decodeTextColumn(value: unknown, length: number, name: string): string[] {
+  const values = expectArray(value, `tree.${name}`);
+  assert(values.length === length, `tree.${name} must have one entry per node`);
+  return values.map((text) => expectString(text, `tree.${name}[]`));
+}
+
 /** Checks every tree invariant from the contract. */
 function checkTreeInvariants(tree: Tree): void {
   assert(tree.names[0] === "", "root name must be empty");
@@ -305,6 +329,8 @@ function checkNodeValues(tree: Tree, index: number): void {
   const deletions = tree.deletions[index] ?? -1;
   const fileCount = tree.fileCounts[index] ?? -1;
   const bytes = tree.bytes[index] ?? -1;
+  if (status === FileStatus.unchanged) assert(tree.lines[index] === 0, () => `unchanged node ${index} must not say how long it is`);
+  if (status !== FileStatus.renamed) assert(tree.movedFrom[index] === "", () => `node ${index} did not move`);
   if (kind === NodeKind.directory) {
     assert(status === 0, () => `directory ${index} must not carry a status`);
     assert(bytes === 0, () => `directory ${index} must not carry bytes`);
@@ -380,7 +406,6 @@ function checkDirectoriesContainChanges(tree: Tree): void {
   }
 }
 
-/** Decodes a non-200 API response. `json` is the parsed body. */
 export function decodeLoadProgress(json: unknown): LoadProgress {
   const object = expectObject(json, "progress");
   const stage = expectString(object["stage"], "stage");
@@ -398,6 +423,7 @@ function isLoadStage(text: string): text is LoadStage {
   return (LOAD_STAGES as readonly string[]).includes(text);
 }
 
+/** Decodes a non-200 response of the website. `json` is the parsed body. */
 export function decodeApiError(httpStatus: number, json: unknown, retryAfterHeader: string | null, nowMs: number): ApiError {
   const object = expectObject(json, "error response");
   const code = expectString(object["error"], "error");
@@ -425,28 +451,28 @@ export function parseRetryAfter(header: string | null, nowMs: number): number | 
   return Math.max(0, Math.ceil((dateMs - nowMs) / 1000));
 }
 
-function expectObject(value: unknown, context: string): JsonObject {
+export function expectObject(value: unknown, context: string): JsonObject {
   assert(typeof value === "object" && value !== null && !Array.isArray(value), `${context} must be an object`);
   return value as JsonObject;
 }
 
-function expectArray(value: unknown, context: string): readonly unknown[] {
+export function expectArray(value: unknown, context: string): readonly unknown[] {
   assert(Array.isArray(value), `${context} must be an array`);
   return value;
 }
 
-function expectString(value: unknown, context: string): string {
+export function expectString(value: unknown, context: string): string {
   assert(typeof value === "string", () => `${context} must be a string`);
   return value;
 }
 
-function expectBoolean(value: unknown, context: string): boolean {
+export function expectBoolean(value: unknown, context: string): boolean {
   assert(typeof value === "boolean", `${context} must be a boolean`);
   return value;
 }
 
 /** Called once per value of every tree column, so a valid value returns before any check builds its message. */
-function expectInteger(value: unknown, minimum: number, maximum: number, context: string): number {
+export function expectInteger(value: unknown, minimum: number, maximum: number, context: string): number {
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum) return value;
   assert(typeof value === "number", `${context} must be a number`);
   assert(Number.isSafeInteger(value), `${context} must be an integer`);

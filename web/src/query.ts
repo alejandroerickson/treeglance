@@ -1,198 +1,94 @@
-// View state <-> URL query string, so a shared link reproduces the view.
-// Parsing is forgiving by design: unknown keys and invalid values are
-// ignored, because links outlive data (a type chip may not exist in a
-// different PR) and people edit URLs by hand.
-//
-// Hidden files and folders are node indices in the view and paths in the
-// URL, one repeated parameter each: `hidden=docs&hidden=README.md`. Paths
-// can contain commas, so they cannot share one comma-separated value.
+// The view of a change, written in the page's address, so that a link shows
+// what its sender saw. Parsing is forgiving by design: unknown keys and
+// invalid values are ignored, because links outlive data (a file type may be
+// gone from the change) and people edit addresses by hand.
 
-import { assert } from "./assert.ts";
-import { FileStatus } from "./decode.ts";
-import { FileView } from "./file-tree.ts";
-import { HIDDEN_NODES_MAX, HIDDEN_PATH_LENGTH_MAX } from "./hidden.ts";
-import { DEFAULT_FILTERS, type Filters, SizeMode } from "./model.ts";
-import { EMPTY_PATH_PATTERN, PATH_PATTERN_LENGTH_MAX, type PathPattern, parsePathPattern, patternSource } from "./pattern.ts";
+import type { RelativeView } from "./camera.ts";
+import { CHANGED_KINDS, FileKind } from "./files.ts";
+import { HIDDEN_MAX } from "./hidden.ts";
+import { SizeMode } from "./map-tree.ts";
 
-/** What this PR has to filter by. A link may name statuses, types and paths from another PR; those are dropped. */
-export interface FilterVocabulary {
-  readonly typeKeys: ReadonlySet<string>;
-  /** Bit `1 << status` set for each status at least one changed file has. */
-  readonly statusMask: number;
-  /** Every path that can be hidden, to its node; see buildHideableNodeByPath. */
-  readonly nodeByPath: ReadonlyMap<string, number>;
-}
+export const FileOrder = { mostChanged: "mostChanged", path: "path" } as const;
+export type FileOrder = (typeof FileOrder)[keyof typeof FileOrder];
 
 export interface ViewQuery {
-  readonly filters: Filters;
-  /** Path of the zoomed directory; "" is the repository root. */
-  readonly zoomPath: string;
-  readonly fileView: FileView;
+  readonly size: SizeMode;
+  readonly order: FileOrder;
+  readonly find: string;
+  readonly kinds: ReadonlySet<FileKind>;
+  /** File extensions, as extensionOf gives them. */
+  readonly types: ReadonlySet<string>;
+  /** Names of what is hidden, as the link has them; see hidden.ts. */
+  readonly hidden: ReadonlySet<string>;
+  /** The area the reader is in, as nodeKey names it; "" for the whole change. */
+  readonly area: string;
+  /** The path of the chosen file, "" for none. */
+  readonly file: string;
+  /** Where the camera is over the area, or null when it simply fills the window. */
+  readonly view: RelativeView | null;
 }
 
-/** The Tree view is the default; only the List view is written to the URL. */
-export const DEFAULT_FILE_VIEW: FileView = FileView.tree;
+const PARAMETER = { size: "size", order: "sort", find: "find", kind: "kind", type: "type", hidden: "hidden", area: "in", file: "file", view: "at" } as const;
 
-const PARAMETER = {
-  size: "size",
-  hiddenStatuses: "hide",
-  hiddenTypes: "hideType",
-  unchanged: "unchanged",
-  generated: "generated",
-  include: "include",
-  exclude: "exclude",
-  hidden: "hidden",
-  zoom: "zoom",
-  files: "files",
-} as const;
+/** Names from links made before the map had a camera. */
+const OLD_AREA = "zoom";
+const OLD_BYTES = "context";
 
-const LIST_SEPARATOR = ",";
-const ZOOM_PATH_LENGTH_MAX = 4096;
-const LIST_ITEMS_MAX = 64;
+export const FIND_LENGTH_MAX = 256;
+const PATH_LENGTH_MAX = 4096;
+const TYPES_MAX = 64;
+const VIEW_PATTERN = /^(-?\d{1,3}(?:\.\d{1,5})?),(-?\d{1,3}(?:\.\d{1,5})?),(\d{1,4}(?:\.\d{1,4})?)$/;
 
-const STATUS_NAMES: ReadonlyArray<readonly [FileStatus, string]> = [
-  [FileStatus.added, "added"],
-  [FileStatus.modified, "modified"],
-  [FileStatus.deleted, "deleted"],
-  [FileStatus.renamed, "renamed"],
-];
-
-export function parseViewQuery(search: string, vocabulary: FilterVocabulary): ViewQuery {
+/** `knownTypes` are the ones in this change; a filter for another could not be seen, nor taken off. */
+export function parseViewQuery(search: string, knownTypes: ReadonlySet<string>, knownKinds: ReadonlySet<FileKind>): ViewQuery {
   const parameters = new URLSearchParams(search);
-  const filters: Filters = {
-    sizeMode: parseSizeMode(parameters.get(PARAMETER.size)),
-    // A hidden status with no files has no checkbox to show it again, so it would only keep Reset lit.
-    hiddenStatuses: parseHiddenStatuses(parameters.get(PARAMETER.hiddenStatuses)) & vocabulary.statusMask,
-    hiddenTypes: parseHiddenTypes(parameters.get(PARAMETER.hiddenTypes), vocabulary.typeKeys),
-    showUnchanged: parameters.get(PARAMETER.unchanged) !== "0",
-    showGenerated: parameters.get(PARAMETER.generated) !== "0",
-    include: parsePatternParameter(parameters.get(PARAMETER.include)),
-    exclude: parsePatternParameter(parameters.get(PARAMETER.exclude)),
-    hiddenNodes: parseHiddenNodes(parameters.getAll(PARAMETER.hidden), vocabulary.nodeByPath),
-  };
+  const size = parameters.get(PARAMETER.size);
   return {
-    filters,
-    zoomPath: parseZoomPath(parameters.get(PARAMETER.zoom)),
-    fileView: parseFileView(parameters.get(PARAMETER.files)),
+    size: size === SizeMode.bytes || size === OLD_BYTES ? SizeMode.bytes : SizeMode.lines,
+    order: parameters.get(PARAMETER.order) === FileOrder.path ? FileOrder.path : FileOrder.mostChanged,
+    find: (parameters.get(PARAMETER.find) ?? "").slice(0, FIND_LENGTH_MAX),
+    kinds: new Set(CHANGED_KINDS.filter((kind) => knownKinds.has(kind) && parameters.getAll(PARAMETER.kind).includes(kind))),
+    types: new Set(parameters.getAll(PARAMETER.type).slice(0, TYPES_MAX).filter((type) => knownTypes.has(type))),
+    hidden: new Set(parameters.getAll(PARAMETER.hidden).slice(0, HIDDEN_MAX).filter((name) => name !== "" && name.length <= PATH_LENGTH_MAX)),
+    area: parsePath(parameters.get(PARAMETER.area) ?? parameters.get(OLD_AREA) ?? ""),
+    file: parsePath(parameters.get(PARAMETER.file) ?? ""),
+    view: parseView(parameters.get(PARAMETER.view)),
   };
-}
-
-function parseSizeMode(value: string | null): SizeMode {
-  if (value === SizeMode.churn) return SizeMode.churn;
-  if (value === SizeMode.context) return SizeMode.context;
-  return DEFAULT_FILTERS.sizeMode;
-}
-
-function parseFileView(value: string | null): FileView {
-  if (value === FileView.list) return FileView.list;
-  if (value === FileView.tree) return FileView.tree;
-  return DEFAULT_FILE_VIEW;
-}
-
-function splitList(value: string | null): string[] {
-  if (value === null || value === "") return [];
-  return value.split(LIST_SEPARATOR).slice(0, LIST_ITEMS_MAX);
-}
-
-function parseHiddenStatuses(value: string | null): number {
-  let mask = 0;
-  for (const item of splitList(value)) {
-    const entry = STATUS_NAMES.find(([, name]) => name === item);
-    if (entry !== undefined) mask |= 1 << entry[0];
-  }
-  return mask;
-}
-
-function parseHiddenTypes(value: string | null, knownTypeKeys: ReadonlySet<string>): ReadonlySet<string> {
-  const hidden = new Set<string>();
-  for (const item of splitList(value)) {
-    const key = unescapeListItem(item);
-    if (knownTypeKeys.has(key)) hidden.add(key);
-  }
-  return hidden;
-}
-
-/** An extension can hold a comma ("notes.a,b"), which would split it in two. "%" is escaped too, so that unescaping is exact. */
-function escapeListItem(item: string): string {
-  return item.replace(/%/g, "%25").replace(/,/g, "%2C");
-}
-
-function unescapeListItem(item: string): string {
-  return item.replace(/%2C/g, LIST_SEPARATOR).replace(/%25/g, "%");
-}
-
-/**
- * An invalid pattern is kept, so the input shows what the link said along
- * with why it is ignored. Over-long text is dropped instead: it can never
- * become valid, and echoing it back would only bloat the URL.
- */
-function parsePatternParameter(value: string | null): PathPattern {
-  if (value === null) return EMPTY_PATH_PATTERN;
-  if (value.length > PATH_PATTERN_LENGTH_MAX) return EMPTY_PATH_PATTERN;
-  return parsePathPattern(value);
-}
-
-function parseZoomPath(value: string | null): string {
-  if (value === null) return "";
-  if (value.length > ZOOM_PATH_LENGTH_MAX) return "";
-  return trimSlashes(value);
-}
-
-function trimLeadingSlashes(path: string): string {
-  return path.replace(/^\/+/, "");
 }
 
 /** "/docs/" and "docs" name the same folder. */
-function trimSlashes(path: string): string {
-  return path.replace(/^\/+|\/+$/g, "");
+function parsePath(text: string): string {
+  return text.length > PATH_LENGTH_MAX ? "" : text.replace(/^\/+|\/+$/g, "");
+}
+
+function parseView(text: string | null): RelativeView | null {
+  const match = VIEW_PATTERN.exec(text ?? "");
+  if (match === null) return null;
+  const zoom = Number(match[3]);
+  return zoom > 0 ? { x: Number(match[1]), y: Number(match[2]), zoom } : null;
 }
 
 /**
- * Paths become nodes, in link order. Only the first HIDDEN_NODES_MAX values
- * are read, so a hand-edited link cannot make parsing unbounded; over-long,
- * unknown and repeated paths are dropped.
+ * "" for the view a change opens with, otherwise "?..." with what differs
+ * from it. `own` is what the page's address needs whatever the view is.
  */
-function parseHiddenNodes(values: readonly string[], nodeByPath: ReadonlyMap<string, number>): ReadonlySet<number> {
-  const hidden = new Set<number>();
-  for (const value of values.slice(0, HIDDEN_NODES_MAX)) {
-    if (value.length > HIDDEN_PATH_LENGTH_MAX) continue;
-    // With its trailing "/" first: that can be what tells a folder from a file.
-    const node = nodeByPath.get(trimLeadingSlashes(value)) ?? nodeByPath.get(trimSlashes(value));
-    if (node !== undefined) hidden.add(node);
-  }
-  assert(hidden.size <= HIDDEN_NODES_MAX, "the hidden set is bounded");
-  assert(!hidden.has(0), "the root has no path, so no link can hide it");
-  return hidden;
+export function serializeViewQuery(query: ViewQuery, own: URLSearchParams): string {
+  const parameters = new URLSearchParams(own);
+  if (query.size !== SizeMode.lines) parameters.set(PARAMETER.size, query.size);
+  if (query.order !== FileOrder.mostChanged) parameters.set(PARAMETER.order, query.order);
+  if (query.find !== "") parameters.set(PARAMETER.find, query.find);
+  for (const kind of query.kinds) parameters.append(PARAMETER.kind, kind);
+  for (const type of [...query.types].sort()) parameters.append(PARAMETER.type, type);
+  if (query.area !== "") parameters.set(PARAMETER.area, query.area);
+  if (query.file !== "") parameters.set(PARAMETER.file, query.file);
+  if (query.view !== null) parameters.set(PARAMETER.view, serializeView(query.view));
+  for (const name of [...query.hidden].slice(0, HIDDEN_MAX)) parameters.append(PARAMETER.hidden, name);
+  // These are legal in a query string; leaving them unescaped keeps shared links readable.
+  const text = parameters.toString().replace(/%2F/g, "/").replace(/%2C/g, ",").replace(/%7E/g, "~");
+  return text === "" ? "" : `?${text}`;
 }
 
-/** Returns "" for the default view, otherwise "?..." with only non-default values. `linkPaths` names hidden nodes; see buildLinkPaths. */
-export function serializeViewQuery(query: ViewQuery, linkPaths: readonly string[]): string {
-  const { filters } = query;
-  const parameters = new URLSearchParams();
-  if (filters.sizeMode !== DEFAULT_FILTERS.sizeMode) parameters.set(PARAMETER.size, filters.sizeMode);
-  const hiddenStatusNames = STATUS_NAMES.filter(([status]) => (filters.hiddenStatuses & (1 << status)) !== 0);
-  if (hiddenStatusNames.length > 0) {
-    parameters.set(PARAMETER.hiddenStatuses, hiddenStatusNames.map(([, name]) => name).join(LIST_SEPARATOR));
-  }
-  if (filters.hiddenTypes.size > 0) {
-    parameters.set(PARAMETER.hiddenTypes, [...filters.hiddenTypes].sort().map(escapeListItem).join(LIST_SEPARATOR));
-  }
-  if (!filters.showUnchanged) parameters.set(PARAMETER.unchanged, "0");
-  if (!filters.showGenerated) parameters.set(PARAMETER.generated, "0");
-  const include = patternSource(filters.include);
-  if (include !== "") parameters.set(PARAMETER.include, include);
-  const exclude = patternSource(filters.exclude);
-  if (exclude !== "") parameters.set(PARAMETER.exclude, exclude);
-  assert(filters.hiddenNodes.size <= HIDDEN_NODES_MAX, "a link can carry every hidden node");
-  for (const node of filters.hiddenNodes) {
-    const path = linkPaths[node] ?? "";
-    assert(path !== "", "hidden nodes have a path");
-    parameters.append(PARAMETER.hidden, path);
-  }
-  if (query.zoomPath !== "") parameters.set(PARAMETER.zoom, query.zoomPath);
-  if (query.fileView !== DEFAULT_FILE_VIEW) parameters.set(PARAMETER.files, query.fileView);
-  // "/" and "," are legal in a query string; leaving them unescaped keeps shared links readable.
-  const text = parameters.toString().replace(/%2F/g, "/").replace(/%2C/g, ",");
-  assert(!text.startsWith("?"), "URLSearchParams serializes without a leading ?");
-  return text === "" ? "" : `?${text}`;
+function serializeView(view: RelativeView): string {
+  const rounded = (value: number, digits: number): string => String(Number(value.toFixed(digits)));
+  return `${rounded(view.x, 5)},${rounded(view.y, 5)},${rounded(view.zoom, 4)}`;
 }

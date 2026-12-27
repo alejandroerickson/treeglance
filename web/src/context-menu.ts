@@ -8,7 +8,6 @@
 import { assert } from "./assert.ts";
 import { append, button, element, pathText } from "./dom.ts";
 import { placeAtPoint } from "./placement.ts";
-import { arrowStep } from "./segmented.ts";
 
 /** Keeps the pointer off the menu; see placeAtPoint. */
 const POINTER_GAP_PX = 2;
@@ -183,6 +182,11 @@ export function menuKeyTarget(labels: readonly string[], focused: number, key: s
     if ((labels[candidate] ?? "").toLowerCase().startsWith(letter)) return candidate;
   }
   return -1;
+}
+
+/** +1 for the next item, -1 for the one before. */
+function arrowStep(key: string): number {
+  return key === "ArrowDown" ? 1 : -1;
 }
 
 function itemIndexOf(menu: ContextMenu, target: EventTarget | null): number {

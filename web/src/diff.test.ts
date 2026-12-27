@@ -7,39 +7,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { decodePullRequestData } from "./decode.ts";
-import { createDiffUrls, diffUrl } from "./diff.ts";
-import { buildTreeIndex } from "./model.ts";
+import { diffUrl, pullRequestUrl } from "./diff.ts";
+import { filesOfTree, isChanged } from "./files.ts";
 import { sha256Hex } from "./sha256.ts";
-import { loadFixtureJson, REAL_FIXTURE, TINY_FIXTURE } from "./test-support.ts";
+import { loadFixtureJson, REAL_FIXTURE } from "./test-support.ts";
 
 const expectedHash = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
-test("without a pull request, as for a local branch, no file links anywhere", () => {
-  const data = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
-  const index = buildTreeIndex(data.tree);
-  const urls = createDiffUrls(null, index.paths);
-  for (const node of index.changedFiles) assert.equal(diffUrl(urls, node), "");
-});
-
 test("links each changed file to its anchor in the files tab", () => {
-  const data = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
-  const index = buildTreeIndex(data.tree);
-  const urls = createDiffUrls(data.pullRequest, index.paths);
-  for (const node of index.changedFiles) {
-    const path = index.paths[node] ?? "";
-    assert.equal(diffUrl(urls, node), `https://github.com/wtreef/example/pull/1/files#diff-${expectedHash(path)}`);
-    assert.equal(diffUrl(urls, node), urls.urls[node], "a link is hashed once and kept");
-  }
-  assert.equal(urls.urls[5], "", "unchanged LICENSE is never hashed");
-});
-
-test("every changed path of a real pull request hashes as node:crypto does", () => {
   const data = decodePullRequestData(loadFixtureJson(REAL_FIXTURE));
-  const index = buildTreeIndex(data.tree);
-  for (const node of index.changedFiles) {
-    const path = index.paths[node] ?? "";
-    assert.equal(sha256Hex(path), expectedHash(path), path);
-  }
+  const changed = filesOfTree(data.tree).filter(isChanged);
+  assert.equal(changed.length, data.pullRequest.changedFiles);
+  assert.equal(pullRequestUrl(data.pullRequest), data.pullRequest.url);
+  for (const file of changed) assert.equal(diffUrl(data.pullRequest, file.path), `${data.pullRequest.url}/files#diff-${expectedHash(file.path)}`);
 });
 
 test("hashes across block boundaries and multi-byte characters", () => {

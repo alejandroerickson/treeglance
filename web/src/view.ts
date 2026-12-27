@@ -1,775 +1,623 @@
-// The pull request view controller. One state object; events only mutate
-// it and set dirty flags, and a single requestAnimationFrame callback does
-// the work in a fixed order. That batches pointer moves to one hit test
-// per frame and keeps relayout to resize, filter, zoom and mode changes.
-//
-// Every file and folder also has secondary actions: right-click (or a long
-// press, or the context menu key on a row) opens a menu, Alt-click and H
-// hide. They all end in runNodeAction, so each action has one
-// implementation whichever way it was asked for.
+// The page with the map: it holds what the reader chose, and connects the
+// map, the panel over it and the page's address. The map (map.ts) knows only
+// where the camera is; everything it is told comes from here.
 
-import { assert } from "./assert.ts";
-import { type ChangeSummary, NodeKind, type TreemapData, type Tree } from "./decode.ts";
-import { createDiffUrls, type DiffUrls, diffUrl } from "./diff.ts";
-import { type ContextMenu, createContextMenu, type MenuOpening, openContextMenu } from "./context-menu.ts";
-import { type ControlTooltip, hideControlTooltip, installControlTooltip } from "./control-tooltip.ts";
-import { createControls, type Controls, type ControlsCallbacks, syncControls } from "./controls.ts";
-import { append, element } from "./dom.ts";
-import { emptyMapText } from "./empty-map.ts";
-import { type FileView, withFolderExpanded } from "./file-tree.ts";
-import { createFilterSection, type FilterSectionCallbacks, syncFilterSection } from "./filter-section.ts";
-import {
-  buildHideableNodeByPath,
-  buildLinkPaths,
-  HIDDEN_NODES_MAX,
-  isHideableNode,
-  isInsideHiddenSubtree,
-  nearestShownAncestor,
-  NO_HIDDEN_NODES,
-  withNodeHidden,
-  withNodeShown,
-} from "./hidden.ts";
-import { hitTest, isDirectoryFrameHit, NO_NODE } from "./hit.ts";
-import { chainEnd, chainTop, computeLayout, createLayout, type Layout, LayoutFlag } from "./layout.ts";
-import { attachLongPress, isLongPressClick, longPressOpenedMenu } from "./long-press.ts";
-import {
-  buildTreeIndex,
-  computeSubtreeMembership,
-  computeWeights,
-  type Filters,
-  filtersEqual,
-  findDirectoryByPath,
-  isChangedFile,
-  patternSubjects,
-  presentStatusMask,
-  type TreeIndex,
-  withDefaultCategoryFilters,
-} from "./model.ts";
-import { displayPath, NodeAction, nodeMenuItems } from "./node-actions.ts";
-import type { PathPattern } from "./pattern.ts";
-import { checkPattern, type PatternWorker } from "./pattern-check.ts";
-import { altKeyLabel, currentPlatform } from "./platform.ts";
-import { parseViewQuery, serializeViewQuery } from "./query.ts";
-import { type ChartPalette, computeTileStyles, drawBase, drawHighlight, readChartPalette, type TileStyles } from "./render.ts";
-import {
-  type ChangedFilesInput,
-  createSidebar,
-  highlightRow,
-  renderChangedFiles,
-  rowNodeOf,
-  type Sidebar,
-  type SidebarCallbacks,
-  syncFileViewChoice,
-} from "./sidebar.ts";
-import { createToast, runToastAction, showToast, type Toast, ToastTone } from "./toast.ts";
-import { createTooltip, describeNode, fillTooltip, hideTooltip, moveTooltip, type Tooltip } from "./tooltip.ts";
-import { describeHeaderTotals, sumShownChanges } from "./totals.ts";
-import { createHeader, createTruncationBanner, type Header, syncHeaderTotals } from "./ui.ts";
+import { ownParameters } from "./address.ts";
+import { openInEditor } from "./api-local.ts";
+import type { Rect } from "./camera.ts";
+import { closeContextMenu, type ContextMenuItem, createContextMenu, openContextMenu } from "./context-menu.ts";
+import type { ChangeKey } from "./decode-local.ts";
+import type { TreemapData } from "./decode.ts";
+import { diffUrl } from "./diff.ts";
+import { append, button, element } from "./dom.ts";
+import { attachDropZone, handOverDrop } from "./drop-zone.ts";
+import { createFileList, createOpenButton, createOpenLink, type FileList, sortFiles } from "./file-list.ts";
+import { extensionOf, FileKind, filesOfTree, isChanged, LeafKind, type MapFile } from "./files.ts";
+import { type Filters, isFiltering, matchFiles, NO_FILTERS } from "./filters.ts";
+import { type Controls, createControls, createPanelToggle, createPill, type PanelToggle, type Pill } from "./floating.ts";
+import { formatCount, plural } from "./format.ts";
+import { HIDDEN_MAX, hiddenName, isHiddenBy, knownHiddenNames } from "./hidden.ts";
+import { applyLook, type Look, type PairKey, resolveLook, type ThemeChoice } from "./look.ts";
+import { countMatches, describeCount } from "./map-draw.ts";
+import { areaTrail, eachFile, type MapNode, nodeKey, SizeMode, weightOf } from "./map-tree.ts";
+import { createMap, type MapPoint, type MapView, ZOOM_STEP } from "./map.ts";
+import type { Mode } from "./opening.ts";
+import { createPanel, type Panel } from "./panel.ts";
+import { currentPlatform, isApplePlatform } from "./platform.ts";
+import { readPair, readThemeChoice, savePair, saveThemeChoice, themeOf, watchComputerTheme } from "./preferences.ts";
+import { type FileOrder, parseViewQuery, serializeViewQuery } from "./query.ts";
+import { describeChange } from "./summary.ts";
+import { createToast, hideToast, runToastAction, showToast, type Toast, ToastTone } from "./toast.ts";
+import { createTooltip, describeFile, nodeTitle, type Tooltip } from "./tooltip.ts";
 
-/** Mirrors the narrow-screen breakpoint in style.css, where the sidebar stacks under the map. */
-const NARROW_LAYOUT_QUERY = "(max-width: 860px)";
+/** The panel's width and the gaps on both sides of it. */
+const PANEL_COVER_PX = 332;
+/** In a narrower window the panel would leave too little of the map, so it starts closed. */
+const NARROW_WIDTH_PX = 900;
+/** Browsers allow about 100 changes of the address in half a minute. */
+const ADDRESS_DELAY_MS = 350;
+const LABELS_KEEP_CLEAR_PX = 4;
 
-const HoverSource = { none: 0, canvas: 1, list: 2 } as const;
-type HoverSource = (typeof HoverSource)[keyof typeof HoverSource];
-
-export interface ViewState {
-  readonly data: TreemapData;
-  readonly tree: Tree;
-  readonly index: TreeIndex;
-  /** "⌥" or "Alt", as hints name the hide modifier on this platform. */
-  readonly altKey: string;
-  readonly diffUrls: DiffUrls;
-  /** How the URL names each node; see buildLinkPaths. */
-  readonly linkPaths: readonly string[];
-  filters: Filters;
-  zoomNode: number;
-  fileView: FileView;
-  /** Folders closed in the Tree view, by node. In memory only: it outlives filter and zoom changes, not the page. */
-  collapsedFolders: ReadonlySet<number>;
-  readonly weights: Float64Array;
-  readonly insideZoom: Uint8Array;
-  readonly layout: Layout;
-  palette: ChartPalette;
-  styles: TileStyles;
-  width: number;
-  height: number;
-  pixelRatio: number;
-  /** Pointer in canvas coordinates, for hit testing. */
-  pointerX: number;
-  pointerY: number;
-  /** Pointer in viewport coordinates, for placing the tooltip. */
-  pointerClientX: number;
-  pointerClientY: number;
-  pointerInside: boolean;
-  hoveredNode: number;
-  hoverSource: HoverSource;
-  weightsDirty: boolean;
-  layoutDirty: boolean;
-  baseDirty: boolean;
-  pointerDirty: boolean;
-  overlayDirty: boolean;
-  controlsDirty: boolean;
-  /** Only filters change the header's totals: zoom and hover never do. */
-  totalsDirty: boolean;
-  urlDirty: boolean;
-  listDirty: boolean;
-  highlightDirty: boolean;
-  frameRequested: boolean;
-}
-
-interface MapElements {
-  readonly container: HTMLElement;
-  readonly base: HTMLCanvasElement;
-  readonly overlay: HTMLCanvasElement;
-  readonly baseContext: CanvasRenderingContext2D;
-  readonly overlayContext: CanvasRenderingContext2D;
-  readonly empty: HTMLElement;
-}
-
-export interface View {
-  readonly state: ViewState;
-  readonly header: Header;
-  readonly map: MapElements;
+interface View {
+  readonly key: ChangeKey;
+  readonly mode: Mode;
+  readonly files: readonly MapFile[];
+  readonly map: MapView;
+  readonly panel: Panel;
+  readonly list: FileList;
+  readonly pill: Pill;
   readonly controls: Controls;
-  readonly sidebar: Sidebar;
+  readonly toggle: PanelToggle;
   readonly tooltip: Tooltip;
-  readonly menu: ContextMenu;
   readonly toast: Toast;
-  readonly controlTooltip: ControlTooltip;
+  readonly menu: ReturnType<typeof createContextMenu>;
+  readonly announcer: HTMLElement;
+  readonly empty: HTMLElement;
+  filters: Filters;
+  /** What the chip under the pointer would do, while nothing else is looked for. */
+  preview: Partial<Filters> | null;
+  matches: Uint8Array | null;
+  size: SizeMode;
+  order: FileOrder;
+  hidden: ReadonlySet<string>;
+  theme: ThemeChoice;
+  pair: PairKey;
+  look: Look;
+  isPanelClosed: boolean;
+  /** Where the where-you-are pill is, which area labels keep clear of. */
+  pillBox: Rect | null;
+  /** What the list shows, so that it is only built again for something else. */
+  listKey: string;
+  /** Only changes made with the keys or by touch show the tooltip; a mouse shows it by pointing. */
+  lastInput: "mouse" | "touch" | "keys";
+  addressTimer: number;
 }
 
-/** `startPatternWorker` starts the worker that tries out patterns; until those in the link are checked, `root` keeps what it shows. */
-export async function mountTreemapView(root: HTMLElement, data: TreemapData, search: string, startPatternWorker: () => PatternWorker): Promise<View> {
-  const state = createState(data, search);
-  const check = (pattern: PathPattern) => checkPattern(pattern, patternSubjects(state.tree, state.index), startPatternWorker);
-  const [include, exclude] = await Promise.all([check(state.filters.include), check(state.filters.exclude)]);
-  state.filters = { ...state.filters, include, exclude };
-  const map = createMapElements();
-  // Control and sidebar callbacks need the view, which holds them; they
-  // only run after mount, by which time `view` is assigned.
+export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, mode: Mode): void {
+  const files = filesOfTree(data.tree);
+  const changed = files.filter(isChanged);
+  const query = parseViewQuery(window.location.search, new Set(changed.map(extensionOf)), new Set(changed.map((file) => file.kind)));
+  const facts = describeChange(data);
+  document.title = `${facts.pageTitle} · wtreef`;
+
+  const theme = readThemeChoice();
+  const pair = readPair();
+  const look = resolveLook(themeOf(theme), pair);
+  applyLook(document.documentElement, look);
+
+  // The parts call back only once there is a view: nothing happens before the reader does something.
   let view: View | null = null;
-  const getView = (): View => {
-    assert(view !== null, "events fire only after mount");
-    return view;
+  const withView = (use: (view: View) => void): void => {
+    if (view !== null) use(view);
   };
-  const controls = createControls(controlsCallbacks(getView, check));
-  const filterSection = createFilterSection(state.tree, state.index, filterCallbacks(getView), !window.matchMedia(NARROW_LAYOUT_QUERY).matches);
-  const sidebar = createSidebar(filterSection, state.tree, state.index, sidebarCallbacks(getView));
+
+  const page = element("div", "map-page");
+  const stage = element("div", "stage");
+  stage.tabIndex = 0;
+  stage.setAttribute("role", "application");
+  stage.setAttribute("aria-label", "Map of the changed files. Arrow keys move between folders and files, Enter goes in, Escape goes out.");
+  page.append(stage);
+  root.replaceChildren(page);
+  // Before the parts are built: the map needs the size of the window it fills.
+  const map = createMap(stage, files, query.size, look, {
+    cover: () => (view === null ? coverOf(isNarrow()) : coverOf(view.isPanelClosed)),
+    avoid: () => (view?.pillBox == null ? [] : [view.pillBox]),
+    onChange: () => withView(showPlace),
+    onRest: () => withView(rest),
+    onHover: (node, point) => withView((current) => showHover(current, node, point)),
+    onOpenFile: (file) => withView((current) => openFile(current, file)),
+    onMenu: (node, point, byTouch) => withView((current) => openMenu(current, node, point, byTouch)),
+  });
+  const list = createFileList({
+    onPoint: (file) => map.pointAt(file),
+    onChoose: (file) => withView((current) => chooseFile(current, file)),
+    onMenu: (file, point) => withView((current) => openFileMenu(current, file, point)),
+    onLeave: () => stage.focus(),
+    createOpener: (file) => (view === null ? null : createOpener(view, file)),
+  });
+  const panel = createPanel(facts, changed, list, {
+    onFind: (find) => withView((current) => setFilters(current, { ...current.filters, find })),
+    onLeaveFind: () => stage.focus(),
+    onToggleKind: (kind) => withView((current) => setFilters(current, { ...current.filters, kinds: toggled(current.filters.kinds, kind) })),
+    onToggleType: (type) => withView((current) => setFilters(current, { ...current.filters, types: toggled(current.filters.types, type) })),
+    onPreview: (preview) => withView((current) => showPreview(current, preview)),
+    onClearFilters: () => withView(clearFilters),
+    onShowHidden: () => withView((current) => setHidden(current, new Set())),
+    onSize: (size) => withView((current) => setSize(current, size)),
+    onOrder: (order) => withView((current) => setOrder(current, order)),
+    onPair: (next) => withView((current) => setLook(current, current.theme, next)),
+    onTheme: (next) => withView((current) => setLook(current, next, current.pair)),
+  });
+  const pill = createPill(() => map.goOut());
+  const controls = createControls(
+    { onZoomOut: () => map.zoomBy(1 / ZOOM_STEP), onZoomIn: () => map.zoomBy(ZOOM_STEP), onHome: () => map.goHome() },
+    isApplePlatform(currentPlatform()),
+  );
+  const toggle = createPanelToggle(panel.root.id, () => withView((current) => setPanelClosed(current, !current.isPanelClosed)));
+  const tooltip = createTooltip();
   const toast = createToast();
   const menu = createContextMenu();
-  view = { state, header: createHeader(data), map, controls, sidebar, tooltip: createTooltip(), menu, toast, controlTooltip: installControlTooltip() };
+  const announcer = element("p", "visually-hidden");
+  announcer.setAttribute("role", "status");
+  const empty = element("div", "map-empty");
+  append(page, empty, pill.root, controls.root, toggle.root, panel.root, controls.keys, tooltip.root, toast.root, announcer, menu.root);
 
-  const shell = element("div", "pr-view");
-  shell.append(view.header.root);
-  const banner = createTruncationBanner(data, state.index.changedFiles.length);
-  if (banner !== null) shell.append(banner);
-  shell.append(controls.root);
-  map.container.append(toast.root);
-  shell.append(append(element("div", "pr-main"), map.container, sidebar.root), view.tooltip.root, view.controlTooltip.root, menu.root);
-  root.replaceChildren(shell);
-  document.title = `${viewTitle(data)} · wtreef`;
-
-  attachMapEvents(view);
-  attachWindowEvents(view);
-  requestFrame(view);
-  return view;
-}
-
-function viewTitle(data: TreemapData): string {
-  if (data.kind === "pullRequest") return `${data.pullRequest.owner}/${data.pullRequest.repo}#${data.pullRequest.number}`;
-  return `${data.branch.repo}: ${data.branch.headRef === "" ? "HEAD" : data.branch.headRef}`;
-}
-
-/** Only a pull request has diffs to open: a local branch is not on GitHub as such. */
-function hasDiffs(data: TreemapData): boolean {
-  return data.kind === "pullRequest";
-}
-
-function changeSummary(data: TreemapData): ChangeSummary {
-  return data.kind === "pullRequest" ? data.pullRequest : data.branch;
-}
-
-function repositoryName(data: TreemapData): string {
-  return data.kind === "pullRequest" ? data.pullRequest.repo : data.branch.repo;
-}
-
-function updateFilters(getView: () => View, change: (filters: Filters) => Filters): void {
-  const view = getView();
-  applyFilters(view, change(view.state.filters));
-}
-
-function controlsCallbacks(getView: () => View, check: (pattern: PathPattern) => Promise<PathPattern>): ControlsCallbacks {
-  const update = (change: (filters: Filters) => Filters) => updateFilters(getView, change);
-  return {
-    onSizeMode: (mode) => update((filters) => ({ ...filters, sizeMode: mode })),
-    checkPattern: check,
-    onInclude: (pattern) => update((filters) => ({ ...filters, include: pattern })),
-    onExclude: (pattern) => update((filters) => ({ ...filters, exclude: pattern })),
-    onZoom: (node) => zoomTo(getView(), node),
+  const created: View = {
+    key,
+    mode,
+    files,
+    map,
+    panel,
+    list,
+    pill,
+    controls,
+    toggle,
+    tooltip,
+    toast,
+    menu,
+    announcer,
+    empty,
+    filters: { find: query.find, kinds: query.kinds, types: query.types },
+    preview: null,
+    matches: null,
+    size: query.size,
+    order: query.order,
+    hidden: knownHiddenNames(query.hidden, files),
+    theme,
+    pair,
+    look,
+    isPanelClosed: isNarrow(),
+    pillBox: null,
+    listKey: "",
+    lastInput: "mouse",
+    addressTimer: 0,
   };
-}
-
-function filterCallbacks(getView: () => View): FilterSectionCallbacks {
-  const update = (change: (filters: Filters) => Filters) => updateFilters(getView, change);
-  return {
-    onToggleStatus: (status) => update((filters) => ({ ...filters, hiddenStatuses: filters.hiddenStatuses ^ (1 << status) })),
-    onToggleType: (key) => update((filters) => ({ ...filters, hiddenTypes: toggledSet(filters.hiddenTypes, key) })),
-    onToggleUnchanged: () => update((filters) => ({ ...filters, showUnchanged: !filters.showUnchanged })),
-    onToggleGenerated: () => update((filters) => ({ ...filters, showGenerated: !filters.showGenerated })),
-    onShowHidden: (node) => showNode(getView(), node),
-    onShowAllHidden: () => update((filters) => ({ ...filters, hiddenNodes: NO_HIDDEN_NODES })),
-    onReset: () => update(withDefaultCategoryFilters),
-  };
-}
-
-function sidebarCallbacks(getView: () => View): SidebarCallbacks {
-  return {
-    onHoverRow: (node) => hoverFromList(getView(), node),
-    onLeaveRows: () => leaveList(getView()),
-    onFileView: (fileView) => setFileView(getView(), fileView),
-    onFolderExpanded: (top, end, expanded) => setFolderExpanded(getView(), top, end, expanded),
-    onRowMenu: (node, opening) => openNodeMenu(getView(), node, opening),
-    onHideRow: (node) => hideNode(getView(), node),
-  };
-}
-
-function toggledSet(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
-  const next = new Set(set);
-  if (next.has(key)) {
-    next.delete(key);
-  } else {
-    next.add(key);
+  view = created;
+  if (created.hidden.size > 0) map.setFiles(query.size, (file) => isHiddenBy(created.hidden, file));
+  created.matches = matchFiles(files, created.filters);
+  map.setMatches(created.matches);
+  map.start(query.area, query.file, query.view);
+  showEmpty(created, data);
+  setPanelClosed(created, created.isPanelClosed);
+  showPanel(created);
+  attachKeys(created);
+  watchComputerTheme(() => setLook(created, created.theme, created.pair));
+  window.addEventListener("resize", () => measurePill(created));
+  if (mode === "local") {
+    attachDropZone(page, (dropped) => {
+      handOverDrop(dropped);
+      window.location.assign("/");
+    });
   }
+  stage.focus({ preventScroll: true });
+}
+
+function isNarrow(): boolean {
+  return window.innerWidth < NARROW_WIDTH_PX;
+}
+
+/** In a narrow window the panel covers nearly all of the map, so the camera does not make room for it. */
+function coverOf(isPanelClosed: boolean): number {
+  return isPanelClosed || isNarrow() ? 0 : PANEL_COVER_PX;
+}
+
+function toggled<Item>(items: ReadonlySet<Item>, item: Item): ReadonlySet<Item> {
+  const next = new Set(items);
+  if (!next.delete(item)) next.add(item);
   return next;
 }
 
-function createState(data: TreemapData, search: string): ViewState {
-  const { tree } = data;
-  const index = buildTreeIndex(tree);
-  const palette = readChartPalette(readCssToken);
-  const linkPaths = buildLinkPaths(tree, index.paths);
-  const query = parseViewQuery(search, {
-    typeKeys: new Set(index.typeBuckets.map((bucket) => bucket.key)),
-    statusMask: presentStatusMask(index),
-    nodeByPath: buildHideableNodeByPath(tree, linkPaths),
-  });
-  // A link can zoom into a folder it also hides; the view opens on the deepest folder still shown.
-  const zoomNode = nearestShownAncestor(tree, query.filters.hiddenNodes, Math.max(0, findDirectoryByPath(tree, index, query.zoomPath)));
-  return {
-    data,
-    tree,
-    index,
-    altKey: altKeyLabel(currentPlatform()),
-    diffUrls: createDiffUrls(data.kind === "pullRequest" ? data.pullRequest : null, index.paths),
-    linkPaths,
-    filters: query.filters,
-    zoomNode,
-    fileView: query.fileView,
-    collapsedFolders: new Set(),
-    weights: new Float64Array(tree.nodeCount),
-    insideZoom: new Uint8Array(tree.nodeCount),
-    layout: createLayout(tree.nodeCount),
-    palette,
-    styles: computeTileStyles(tree, index, palette),
-    width: 0,
-    height: 0,
-    pixelRatio: window.devicePixelRatio || 1,
-    pointerX: 0,
-    pointerY: 0,
-    pointerClientX: 0,
-    pointerClientY: 0,
-    pointerInside: false,
-    hoveredNode: NO_NODE,
-    hoverSource: HoverSource.none,
-    weightsDirty: true,
-    layoutDirty: true,
-    baseDirty: true,
-    pointerDirty: false,
-    overlayDirty: true,
-    controlsDirty: true,
-    totalsDirty: true,
-    // Rewrite the URL once so ignored or invalid parameters disappear from it.
-    urlDirty: true,
-    listDirty: true,
-    highlightDirty: true,
-    frameRequested: false,
-  };
+/* ---- the address ---- */
+
+function saveAddress(view: View): void {
+  window.clearTimeout(view.addressTimer);
+  view.addressTimer = window.setTimeout(() => {
+    const { map, filters } = view;
+    const query = serializeViewQuery(
+      {
+        ...filters,
+        find: filters.find.trim(),
+        size: view.size,
+        order: view.order,
+        hidden: view.hidden,
+        area: nodeKey(map.focus),
+        file: map.selected?.file?.path ?? "",
+        view: map.view(),
+      },
+      ownParameters(view.key),
+    );
+    window.history.replaceState(window.history.state, "", window.location.pathname + query);
+  }, ADDRESS_DELAY_MS);
 }
 
-function readCssToken(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name);
+/* ---- where the reader is ---- */
+
+/** The reader went somewhere, or chose something. */
+function showPlace(view: View): void {
+  const { map } = view;
+  view.tooltip.hide();
+  const trail = areaTrail(map.focus);
+  view.pill.show(trail.map((area, index) => ({ name: crumbName(area, trail[index - 1] ?? null), go: () => map.goTo(area) })));
+  measurePill(view);
+  // First, so that a list of other files opens on the chosen one.
+  view.list.select(map.selected?.file ?? null);
+  showList(view);
+  announce(view);
+  saveAddress(view);
 }
 
-function createMapElements(): MapElements {
-  const container = element("div", "map");
-  const base = element("canvas", "map-canvas");
-  const overlay = element("canvas", "map-canvas map-overlay");
-  base.setAttribute("aria-hidden", "true");
-  overlay.setAttribute("role", "img");
-  overlay.setAttribute("aria-label", "Treemap of the repository; changed files are colored. The file list is the accessible equivalent.");
-  const empty = element("div", "map-empty");
-  empty.hidden = true;
-  container.append(base, overlay, empty);
-  const baseContext = base.getContext("2d", { alpha: false });
-  const overlayContext = overlay.getContext("2d", { alpha: true });
-  assert(baseContext !== null, "canvas 2d context is available");
-  assert(overlayContext !== null, "canvas 2d context is available");
-  return { container, base, overlay, baseContext, overlayContext, empty };
+function crumbName(area: MapNode, outer: MapNode | null): string {
+  if (outer === null) return "Whole change";
+  if (area.group !== null) return area.name;
+  return outer.path !== "" && area.path.startsWith(`${outer.path}/`) ? area.path.slice(outer.path.length + 1) : area.path;
 }
 
-function requestFrame(view: View): void {
-  if (view.state.frameRequested) return;
-  view.state.frameRequested = true;
-  requestAnimationFrame(() => runFrame(view));
+function measurePill(view: View): void {
+  const { root } = view.pill;
+  const box = root.hidden ? null : root.getBoundingClientRect();
+  view.pillBox =
+    box === null
+      ? null
+      : {
+          x: box.left - LABELS_KEEP_CLEAR_PX,
+          y: box.top - LABELS_KEEP_CLEAR_PX,
+          width: box.width + 2 * LABELS_KEEP_CLEAR_PX,
+          height: box.height + 2 * LABELS_KEEP_CLEAR_PX,
+        };
+  view.map.redraw();
 }
 
-/** The only place that does work. Order matters: each step may dirty the next. */
-function runFrame(view: View): void {
-  const { state } = view;
-  state.frameRequested = false;
-  if (state.weightsDirty) {
-    computeWeights(state.tree, state.index, state.filters, state.weights);
-    computeSubtreeMembership(state.tree, state.zoomNode, state.insideZoom);
-    state.weightsDirty = false;
-    state.layoutDirty = true;
-    state.listDirty = true;
-  }
-  if (state.layoutDirty) {
-    relayout(view);
-    state.layoutDirty = false;
-    state.baseDirty = true;
-    state.pointerDirty = true;
-  }
-  if (state.baseDirty) {
-    drawBase(view.map.baseContext, sceneOf(state), state.pixelRatio);
-    state.baseDirty = false;
-  }
-  if (state.pointerDirty) {
-    updateCanvasHover(view);
-    state.pointerDirty = false;
-  }
-  if (state.overlayDirty) {
-    const outlined = nearestLaidOutAncestor(state, state.hoveredNode);
-    drawHighlight(view.map.overlayContext, sceneOf(state), outlined, state.pixelRatio);
-    state.overlayDirty = false;
-  }
-  runDomUpdates(view);
+function rest(view: View): void {
+  saveAddress(view);
+  const { selected } = view.map;
+  if (view.lastInput === "mouse" || selected === null || selected.file === null) return;
+  const tile = view.map.rectOf(selected);
+  showTooltip(view, selected, { x: tile.x + 20, y: tile.y + tile.height / 2 });
 }
 
-function runDomUpdates(view: View): void {
-  const { state } = view;
-  if (state.controlsDirty) {
-    syncControls(view.controls, {
-      filters: state.filters,
-      tree: state.tree,
-      zoomNode: state.zoomNode,
-      repositoryName: repositoryName(state.data),
-    });
-    syncFilterSection(view.sidebar.filter, state.filters);
-    syncFileViewChoice(view.sidebar, state.fileView);
-    state.controlsDirty = false;
-  }
-  if (state.totalsDirty) {
-    assert(!state.weightsDirty, "totals are summed over the weights for the current filters");
-    const shown = sumShownChanges(state.tree, state.index, state.weights);
-    const scope = state.data.kind === "pullRequest" ? "pullRequest" : "branch";
-    syncHeaderTotals(view.header, describeHeaderTotals(changeSummary(state.data), state.index, state.filters, shown, scope));
-    state.totalsDirty = false;
-  }
-  if (state.listDirty) {
-    renderChangedFiles(view.sidebar, changedFilesInput(state));
-    state.listDirty = false;
-    state.highlightDirty = true;
-  }
-  if (state.highlightDirty) {
-    highlightRow(view.sidebar, state.hoveredNode, state.hoverSource === HoverSource.canvas);
-    state.highlightDirty = false;
-  }
-  if (state.urlDirty) {
-    const zoomPath = state.index.paths[state.zoomNode] ?? "";
-    const query = serializeViewQuery({ filters: state.filters, zoomPath, fileView: state.fileView }, state.linkPaths);
-    history.replaceState(history.state, "", `${window.location.pathname}${query}`);
-    state.urlDirty = false;
-  }
+/** What a screen reader hears when the reader goes in, out or along. */
+function announce(view: View): void {
+  const { selected, focus } = view.map;
+  const node = selected ?? focus;
+  const what = node.file === null ? describeCount(node) : describeFile(node.file);
+  const lines = `${plural(node.additions, "line", "lines")} added, ${formatCount(node.deletions)} deleted`;
+  const text = `${selected === null ? "In " : ""}${nodeTitle(node)}: ${what}, ${lines}`;
+  if (view.announcer.textContent !== text) view.announcer.textContent = text;
 }
 
-function changedFilesInput(state: ViewState): ChangedFilesInput {
-  return {
-    fileView: state.fileView,
-    tree: state.tree,
-    index: state.index,
-    weights: state.weights,
-    insideZoom: state.insideZoom,
-    zoomNode: state.zoomNode,
-    zoomPath: state.index.paths[state.zoomNode] ?? "",
-    collapsedFolders: state.collapsedFolders,
-    diffUrls: state.diffUrls,
-  };
-}
+/* ---- pointing at a tile ---- */
 
-/** A hovered list row may point at a file too small to draw; outline the closest drawn folder instead. */
-function nearestLaidOutAncestor(state: ViewState, node: number): number {
-  let current = node;
-  for (let depth = 0; current > 0 && depth < state.tree.nodeCount; depth++) {
-    if (((state.layout.flags[current] ?? 0) & LayoutFlag.laidOut) !== 0) return current;
-    current = state.tree.parents[current] ?? 0;
-  }
-  return NO_NODE;
-}
-
-function sceneOf(state: ViewState) {
-  return {
-    tree: state.tree,
-    index: state.index,
-    layout: state.layout,
-    styles: state.styles,
-    palette: state.palette,
-  };
-}
-
-function relayout(view: View): void {
-  const { state, map } = view;
-  const backingWidth = Math.max(1, Math.round(state.width * state.pixelRatio));
-  const backingHeight = Math.max(1, Math.round(state.height * state.pixelRatio));
-  for (const canvas of [map.base, map.overlay]) {
-    if (canvas.width !== backingWidth) canvas.width = backingWidth;
-    if (canvas.height !== backingHeight) canvas.height = backingHeight;
-  }
-  computeLayout(state.tree, state.index, state.weights, state.zoomNode, state.width, state.height, state.layout);
-  map.empty.hidden = state.layout.drawCount > 0 || state.width === 0;
-  if (!map.empty.hidden) map.empty.textContent = emptyMapText(state.data, state.index.changedFiles.length, state.filters);
-  state.overlayDirty = true;
-}
-
-function updateCanvasHover(view: View): void {
-  const { state, map } = view;
-  if (state.hoverSource === HoverSource.list) return;
-  const node = state.pointerInside
-    ? hitTest(state.tree, state.index, state.layout, state.pointerX, state.pointerY)
-    : NO_NODE;
-  // Inside a folder chain, the chain's top owns the frame (and the outline); its end owns the details.
-  const hovered = node === state.layout.rootNode || node === NO_NODE ? NO_NODE : chainTop(state.tree, state.layout, node);
-  // CSSOM, not a style attribute: the CSP forbids inline styles but allows this.
-  const cursor = isClickable(state, hovered) ? "pointer" : "default";
-  if (map.overlay.style.cursor !== cursor) map.overlay.style.cursor = cursor;
-  // The menu covers part of the map; a tooltip on top of it would hide what it says it acts on.
-  if (hovered === NO_NODE || view.menu.isOpen) {
-    hideTooltip(view.tooltip);
-  } else {
-    const described = chainEnd(state.layout, hovered);
-    if (view.tooltip.node !== described) fillTooltip(view.tooltip, described, describeNode(state.tree, state.index, described, state.altKey, hasDiffs(state.data)));
-    moveTooltip(view.tooltip, state.pointerClientX, state.pointerClientY);
-  }
-  if (hovered === state.hoveredNode) return;
-  state.hoveredNode = hovered;
-  state.hoverSource = hovered === NO_NODE ? HoverSource.none : HoverSource.canvas;
-  state.overlayDirty = true;
-  state.highlightDirty = true;
-}
-
-function hoverFromList(view: View, node: number): void {
-  const { state } = view;
-  if (state.hoveredNode === node && state.hoverSource === HoverSource.list) return;
-  state.hoveredNode = node;
-  state.hoverSource = HoverSource.list;
-  hideTooltip(view.tooltip);
-  state.overlayDirty = true;
-  state.highlightDirty = true;
-  requestFrame(view);
-}
-
-function leaveList(view: View): void {
-  const { state } = view;
-  if (state.hoverSource !== HoverSource.list) return;
-  state.hoveredNode = NO_NODE;
-  state.hoverSource = HoverSource.none;
-  state.overlayDirty = true;
-  state.highlightDirty = true;
-  requestFrame(view);
-}
-
-function isClickable(state: ViewState, node: number): boolean {
-  if (node === NO_NODE) return false;
-  if (isChangedFile(state.tree, node)) return hasDiffs(state.data);
-  return isDirectoryFrameHit(state.tree, state.layout, node);
-}
-
-/** Single entry point for filter changes: every filter feeds the weights, so any change reruns them. */
-function applyFilters(view: View, next: Filters): void {
-  const { state } = view;
-  if (filtersEqual(state.filters, next)) return;
-  state.filters = next;
-  state.weightsDirty = true;
-  state.controlsDirty = true;
-  state.totalsDirty = true;
-  state.urlDirty = true;
-  requestFrame(view);
-}
-
-function attachMapEvents(view: View): void {
-  const { state, map } = view;
-  map.overlay.addEventListener("pointermove", (event) => {
-    state.pointerX = event.offsetX;
-    state.pointerY = event.offsetY;
-    state.pointerClientX = event.clientX;
-    state.pointerClientY = event.clientY;
-    state.pointerInside = true;
-    state.pointerDirty = true;
-    if (state.hoverSource === HoverSource.list) state.hoverSource = HoverSource.none;
-    requestFrame(view);
-  });
-  map.overlay.addEventListener("pointerleave", () => {
-    state.pointerInside = false;
-    state.pointerDirty = true;
-    requestFrame(view);
-  });
-  attachMapActionEvents(view);
-  const resizeObserver = new ResizeObserver((entries) => {
-    const entry = entries[entries.length - 1];
-    if (entry === undefined) return;
-    state.width = Math.floor(entry.contentRect.width);
-    state.height = Math.floor(entry.contentRect.height);
-    state.pixelRatio = window.devicePixelRatio || 1;
-    state.layoutDirty = true;
-    requestFrame(view);
-  });
-  resizeObserver.observe(map.container);
-}
-
-/**
- * Click opens a changed file's diff or zooms into a folder; Alt-click
- * hides; right-click or a long press opens the menu. A long press ends in
- * a click, which is swallowed.
- */
-function attachMapActionEvents(view: View): void {
-  const { state, map } = view;
-  const press = attachLongPress(map.overlay, (point) => {
-    const node = mapTargetAt(state, point.offsetX, point.offsetY);
-    if (node !== NO_NODE) openNodeMenu(view, node, { clientX: point.clientX, clientY: point.clientY, byTouch: true });
-  });
-  map.overlay.addEventListener("click", (event) => {
-    if (isLongPressClick(press)) return;
-    const node = mapTargetAt(state, event.offsetX, event.offsetY);
-    if (node === NO_NODE) return;
-    if (event.altKey) {
-      if (isHideableNode(state.tree, node)) hideNode(view, node);
-    } else if (isChangedFile(state.tree, node)) {
-      if (hasDiffs(state.data)) runNodeAction(view, node, NodeAction.openDiff);
-    } else if (state.tree.kinds[node] === NodeKind.directory) {
-      runNodeAction(view, node, NodeAction.zoom);
-    }
-  });
-  map.overlay.addEventListener("contextmenu", (event) => {
-    const node = mapTargetAt(state, event.offsetX, event.offsetY);
-    // Rest tiles and the space around the map keep the browser's own menu.
-    if (node === NO_NODE || nodeMenuItems(state.tree, node, hasDiffs(state.data)).length === 0) return;
-    event.preventDefault();
-    if (longPressOpenedMenu(press)) return;
-    openNodeMenu(view, node, { clientX: event.clientX, clientY: event.clientY, byTouch: false });
-  });
-}
-
-/**
- * The node a click at a canvas point acts on: the tile under it, or for a
- * folder frame the folder its header names (the end of its chain). The
- * zoomed folder's own padding acts on nothing.
- */
-function mapTargetAt(state: ViewState, x: number, y: number): number {
-  const node = hitTest(state.tree, state.index, state.layout, x, y);
-  if (node === NO_NODE || node === state.layout.rootNode) return NO_NODE;
-  if (!isDirectoryFrameHit(state.tree, state.layout, node)) return node;
-  return chainEnd(state.layout, chainTop(state.tree, state.layout, node));
-}
-
-function openNodeMenu(view: View, node: number, opening: MenuOpening): void {
-  const { state } = view;
-  const items = nodeMenuItems(state.tree, node, hasDiffs(state.data)).map((item) => ({
-    label: item.label,
-    shortcut: item.shortcut,
-    run: () => runNodeAction(view, node, item.action),
-  }));
-  if (items.length === 0) return;
-  hideTooltip(view.tooltip);
-  hideControlTooltip(view.controlTooltip);
-  openContextMenu(view.menu, displayPath(state.tree, state.index.paths, node), items, opening);
-}
-
-function runNodeAction(view: View, node: number, action: NodeAction): void {
-  const { state } = view;
-  if (action === NodeAction.openDiff) {
-    assert(isChangedFile(state.tree, node), "only changed files have a diff");
-    assert(hasDiffs(state.data), "only pull requests have diffs to open");
-    window.open(diffUrl(state.diffUrls, node), "_blank", "noopener,noreferrer");
-  } else if (action === NodeAction.zoom) {
-    zoomTo(view, node);
-  } else if (action === NodeAction.hide) {
-    hideNode(view, node);
-  } else {
-    copyPath(view, node);
-  }
-}
-
-/** Hides `node` with everything below it, and offers to undo exactly that. */
-function hideNode(view: View, node: number): void {
-  const { state } = view;
-  const { hiddenNodes } = state.filters;
-  assert(isHideableNode(state.tree, node), "only nodes with a path can be hidden");
-  // Input can arrive between a hide and the frame that redraws without it.
-  if (isInsideHiddenSubtree(state.tree, hiddenNodes, node)) return;
-  if (hiddenNodes.size >= HIDDEN_NODES_MAX) {
-    const text = `Up to ${HIDDEN_NODES_MAX} files and folders can be hidden. Show some again first.`;
-    showToast(view.toast, { text, path: "", tone: ToastTone.error, action: null });
+function showHover(view: View, node: MapNode | null, point: MapPoint): void {
+  if (node === null || node === view.map.focus || view.menu.isOpen) {
+    view.tooltip.hide();
     return;
   }
-  applyFilters(view, { ...state.filters, hiddenNodes: withNodeHidden(hiddenNodes, state.tree, node) });
-  const shownZoom = nearestShownAncestor(state.tree, state.filters.hiddenNodes, state.zoomNode);
-  if (shownZoom !== state.zoomNode) zoomTo(view, shownZoom);
-  clearHover(view);
-  const path = displayPath(state.tree, state.index.paths, node);
-  showToast(view.toast, { text: "Hidden", path, tone: ToastTone.info, action: { label: "Undo", run: () => showNode(view, node) } });
+  showTooltip(view, node, { x: point.clientX, y: point.clientY });
 }
 
-function showNode(view: View, node: number): void {
-  const { state } = view;
-  // Undo can come after Reset or the Hidden list already showed it again.
-  if (!state.filters.hiddenNodes.has(node)) return;
-  applyFilters(view, { ...state.filters, hiddenNodes: withNodeShown(state.filters.hiddenNodes, node) });
+function showTooltip(view: View, node: MapNode, pointer: { readonly x: number; readonly y: number }): void {
+  view.tooltip.show(node, view.map.rectOf(node), pointer, view.look, view.size === SizeMode.bytes, nextClick(view, node));
 }
 
-function copyPath(view: View, node: number): void {
-  const path = view.state.index.paths[node] ?? "";
-  assert(path !== "", "only nodes with a path have a menu");
-  // The Clipboard API exists only on secure pages; the type says it is always there.
+/** What another click does; "" when it does nothing. */
+function nextClick(view: View, node: MapNode): string {
+  const { file } = node;
+  const isByKeys = view.lastInput === "keys";
+  if (file === null) return isByKeys ? "Enter goes in" : "Click to go in";
+  if (node !== view.map.selected) return isByKeys ? "Enter selects it" : "Click to select";
+  if (!canOpen(view, file)) return "";
+  const where = view.key.kind === "folder" ? "opens it in your editor" : "opens its diff on GitHub";
+  return isByKeys ? `Enter ${where}` : `Another click ${where}`;
+}
+
+/* ---- opening a file ---- */
+
+function canOpen(view: View, file: MapFile): boolean {
+  if (view.key.kind === "folder") return file.leaf === LeafKind.file && file.kind !== FileKind.deleted;
+  return isChanged(file);
+}
+
+function openFile(view: View, file: MapFile): void {
+  if (view.key.kind === "pullRequest") {
+    if (isChanged(file)) window.open(diffUrl(view.key.reference, file.path), "_blank", "noopener");
+    return;
+  }
+  if (file.kind === FileKind.deleted) {
+    showToast(view.toast, { text: "Deleted, so there is nothing to open:", path: file.path, tone: ToastTone.info, action: null });
+    return;
+  }
+  if (file.leaf !== LeafKind.file) return;
+  void openInEditor(view.key.folder, file.path).then((answer) => {
+    if (answer.kind === "done") return;
+    const { message, advice } = answer.problem;
+    showToast(view.toast, { text: `${message} ${advice.replaceAll("`", "")}`.trim(), path: "", tone: ToastTone.error, action: null });
+  });
+}
+
+function createOpener(view: View, file: MapFile): HTMLElement | null {
+  if (!canOpen(view, file)) return null;
+  return view.key.kind === "pullRequest" ? createOpenLink(diffUrl(view.key.reference, file.path)) : createOpenButton(() => openFile(view, file));
+}
+
+/** A row does what its tile does: the first time it goes there, and then it opens. */
+function chooseFile(view: View, file: MapFile): void {
+  if (view.map.selected?.file === file) openFile(view, file);
+  else view.map.reveal(file);
+}
+
+/* ---- the menu of a tile or a row ---- */
+
+function openMenu(view: View, node: MapNode, point: MapPoint, byTouch: boolean): void {
+  const items: ContextMenuItem[] = [];
+  const { file } = node;
+  if (file === null) items.push({ label: "Go in", shortcut: "Enter", run: () => view.map.goTo(node) });
+  else if (canOpen(view, file)) items.push({ label: view.key.kind === "folder" ? "Open in your editor" : "Open its diff on GitHub", shortcut: "", run: () => openFile(view, file) });
+  items.push({ label: "Hide", shortcut: "H", run: () => hide(view, node) });
+  if (node.path !== "") items.push({ label: "Copy path", shortcut: "", run: () => copyPath(view, node.path) });
+  view.tooltip.hide();
+  openContextMenu(view.menu, nodeTitle(node), items, { clientX: point.clientX, clientY: point.clientY, byTouch });
+}
+
+function openFileMenu(view: View, file: MapFile, point: MapPoint): void {
+  const node = view.map.tileOf(file);
+  if (node !== null) openMenu(view, node, point, false);
+}
+
+function copyPath(view: View, path: string): void {
+  // Missing on a page that another computer opens without https.
   const clipboard: Clipboard | undefined = navigator.clipboard;
+  const refused = (): void => showToast(view.toast, { text: "The browser did not allow copying:", path, tone: ToastTone.error, action: null });
   if (clipboard === undefined) {
-    showToast(view.toast, { text: "Copying needs a secure (HTTPS) page.", path: "", tone: ToastTone.error, action: null });
+    refused();
     return;
   }
-  clipboard.writeText(path).then(
-    () => showToast(view.toast, { text: "Copied", path, tone: ToastTone.info, action: null }),
-    (error: unknown) => {
-      const reason = error instanceof Error && error.message !== "" ? error.message : "the browser refused";
-      showToast(view.toast, { text: `Could not copy the path: ${reason}`, path: "", tone: ToastTone.error, action: null });
+  clipboard.writeText(path).then(() => showToast(view.toast, { text: "Copied", path, tone: ToastTone.info, action: null }), refused);
+}
+
+/* ---- hiding ---- */
+
+function hide(view: View, node: MapNode): void {
+  const name = hiddenName(node);
+  if (name === "") return;
+  if (view.hidden.size >= HIDDEN_MAX) {
+    showToast(view.toast, { text: `Only ${HIDDEN_MAX} things can be hidden at a time.`, path: "", tone: ToastTone.error, action: null });
+    return;
+  }
+  const before = view.hidden;
+  setHidden(view, new Set([...before, name]));
+  showToast(view.toast, { text: "Hidden:", path: nodeTitle(node), tone: ToastTone.info, action: { label: "Undo", run: () => setHidden(view, before) } });
+}
+
+function setHidden(view: View, hidden: ReadonlySet<string>): void {
+  view.hidden = hidden;
+  if (hidden.size === 0) hideToast(view.toast);
+  layOutAgain(view);
+}
+
+/** The files, or what sizes them, are others now: the one time the map is laid out again. */
+function layOutAgain(view: View): void {
+  view.map.setFiles(view.size, (file) => isHiddenBy(view.hidden, file));
+  view.empty.hidden = view.map.root.children.length > 0;
+  showPanel(view);
+}
+
+function countHidden(view: View): number {
+  if (view.hidden.size === 0) return 0;
+  return view.files.reduce((sum, file) => sum + (weightOf(file, view.size) > 0 && isHiddenBy(view.hidden, file) ? file.files : 0), 0);
+}
+
+/* ---- finding ---- */
+
+function setFilters(view: View, filters: Filters): void {
+  view.filters = filters;
+  view.preview = null;
+  applyFilters(view);
+  saveAddress(view);
+}
+
+function clearFilters(view: View): void {
+  setFilters(view, NO_FILTERS);
+  view.panel.focusFind();
+}
+
+/** Pointing at a chip only says what it would do when nothing else is on. */
+function showPreview(view: View, preview: Partial<Filters> | null): void {
+  const next = isFiltering(view.filters) ? null : preview;
+  if (next === view.preview) return;
+  view.preview = next;
+  applyFilters(view);
+}
+
+function applyFilters(view: View): void {
+  view.matches = matchFiles(view.files, view.preview === null ? view.filters : { ...NO_FILTERS, ...view.preview });
+  view.map.setMatches(view.matches);
+  view.listKey = "";
+  showPanel(view);
+}
+
+/* ---- how it looks ---- */
+
+function setSize(view: View, size: SizeMode): void {
+  if (size === view.size) return;
+  view.size = size;
+  layOutAgain(view);
+  saveAddress(view);
+}
+
+function setOrder(view: View, order: FileOrder): void {
+  view.order = order;
+  showPanel(view);
+  saveAddress(view);
+}
+
+function setLook(view: View, theme: ThemeChoice, pair: PairKey): void {
+  if (theme !== view.theme) saveThemeChoice(theme);
+  if (pair !== view.pair) savePair(pair);
+  view.theme = theme;
+  view.pair = pair;
+  view.look = resolveLook(themeOf(theme), pair);
+  applyLook(document.documentElement, view.look);
+  view.map.setLook(view.look);
+  view.listKey = "";
+  showPanel(view);
+}
+
+/* ---- the panel ---- */
+
+function showPanel(view: View): void {
+  const { filters, matches } = view;
+  const hiddenCount = countHidden(view);
+  view.panel.show({
+    filters,
+    size: view.size,
+    order: view.order,
+    pair: view.pair,
+    theme: view.theme,
+    look: view.look,
+    matchCount: matches === null ? 0 : matches.reduce((sum, match) => sum + match, 0),
+    hiddenCount,
+  });
+  showToggle(view, hiddenCount);
+  showList(view);
+}
+
+function showToggle(view: View, hiddenCount: number): void {
+  const notes: string[] = [];
+  if (isFiltering(view.filters)) notes.push("A search or filter is on");
+  if (hiddenCount > 0) notes.push(`${plural(hiddenCount, "file is", "files are")} hidden`);
+  view.toggle.show(view.isPanelClosed, notes);
+}
+
+/** The map does not hear about it: whatever floats over it never moves it. */
+function setPanelClosed(view: View, isClosed: boolean): void {
+  const { root } = view.panel;
+  const hadFocus = root.contains(document.activeElement);
+  view.isPanelClosed = isClosed;
+  root.classList.toggle("is-closed", isClosed);
+  root.inert = isClosed;
+  if (isClosed && hadFocus) view.toggle.root.focus();
+  showToggle(view, countHidden(view));
+}
+
+/** The list follows the camera: it holds the files of the area the reader is in. */
+function showList(view: View): void {
+  const { map, matches } = view;
+  const area = map.focus;
+  const key = [nodeKey(area), view.order, view.size, [...view.hidden].join("\n")].join("\t");
+  if (key === view.listKey) return;
+  view.listKey = key;
+  const all: MapFile[] = [];
+  eachFile(area, (_, file) => {
+    if (isChanged(file)) all.push(file);
+  });
+  const files = matches === null ? all : all.filter((file) => matches[file.index] === 1);
+  const isHome = area === map.root;
+  view.list.show(sortFiles(files, view.order), area.path, view.look, emptyListNote(isHome, matches !== null));
+  const total = plural(all.length, "changed file", "changed files");
+  const found = matches === null ? total : `${formatCount(countMatches(area, matches))} of ${total} match`;
+  view.panel.showArea(isHome ? "" : area.group !== null ? area.name : lastNames(area.path), isHome ? found : `${nodeTitle(area)}: ${found}`, files.length);
+}
+
+function lastNames(path: string): string {
+  return path.split("/").slice(-2).join("/");
+}
+
+function emptyListNote(isHome: boolean, isSearching: boolean): string {
+  if (!isSearching) return "Nothing changed here.";
+  return isHome ? "No file matches." : "Nothing in this folder matches. Go out to look in the whole change.";
+}
+
+/** A map with nothing on it says why. */
+function showEmpty(view: View, data: TreemapData): void {
+  const isAllHidden = view.files.some(isChanged);
+  const message = element("p", "map-empty-text");
+  if (isAllHidden) {
+    const again = button("button", "Show everything");
+    again.addEventListener("click", () => setHidden(view, new Set()));
+    append(view.empty, append(message, element("b", "", "Every file is hidden.")), again);
+  } else if (data.kind === "branch") {
+    append(view.empty, append(message, element("b", "", "Nothing changed yet."), ` This folder is the same as ${data.branch.baseRef}: no commits of its own, and no edits.`));
+  } else {
+    append(view.empty, append(message, element("b", "", "This pull request changes no files.")));
+  }
+  view.empty.hidden = view.map.root.children.length > 0;
+}
+
+/* ---- the keys ---- */
+
+const ARROWS: Readonly<Record<string, readonly [dx: number, dy: number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function attachKeys(view: View): void {
+  const { map } = view;
+  window.addEventListener("pointerdown", (event) => (view.lastInput = event.pointerType === "touch" ? "touch" : "mouse"), { capture: true });
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerType !== "touch") view.lastInput = "mouse";
     },
+    { capture: true, passive: true },
   );
-}
-
-/** What was hovered may be gone: the canvas finds its new hover after the relayout, rows on the next pointer move. */
-function clearHover(view: View): void {
-  const { state } = view;
-  state.hoveredNode = NO_NODE;
-  state.hoverSource = HoverSource.none;
-  state.pointerDirty = true;
-  state.overlayDirty = true;
-  state.highlightDirty = true;
-  hideTooltip(view.tooltip);
-  requestFrame(view);
-}
-
-function setFileView(view: View, fileView: FileView): void {
-  const { state } = view;
-  if (state.fileView === fileView) return;
-  state.fileView = fileView;
-  state.listDirty = true;
-  state.controlsDirty = true;
-  state.urlDirty = true;
-  requestFrame(view);
-}
-
-/** `top` and `end` are the first and last folder of a Tree view row; see withFolderExpanded. */
-function setFolderExpanded(view: View, top: number, end: number, expanded: boolean): void {
-  const { state } = view;
-  state.collapsedFolders = withFolderExpanded(state.collapsedFolders, state.tree, top, end, expanded);
-  state.listDirty = true;
-  requestFrame(view);
-}
-
-function zoomTo(view: View, node: number): void {
-  const { state } = view;
-  assert(state.tree.kinds[node] === NodeKind.directory, "only directories can be zoomed into");
-  if (node === state.zoomNode) return;
-  state.zoomNode = node;
-  state.hoveredNode = NO_NODE;
-  state.hoverSource = HoverSource.none;
-  state.weightsDirty = true;
-  state.controlsDirty = true;
-  state.urlDirty = true;
-  state.highlightDirty = true;
-  hideTooltip(view.tooltip);
-  requestFrame(view);
-}
-
-function zoomOut(view: View): void {
-  const { state } = view;
-  if (state.zoomNode === 0) return;
-  zoomTo(view, state.tree.parents[state.zoomNode] ?? 0);
-}
-
-function attachWindowEvents(view: View): void {
-  const { state } = view;
-  window.addEventListener("keydown", (event) => {
-    if (isTypingTarget(event.target)) return;
-    const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
-    if (event.key === "Escape") {
-      zoomOut(view);
-    } else if (event.key === "/" && plain) {
-      event.preventDefault();
-      view.controls.include.input.focus();
-      view.controls.include.input.select();
-    } else if (event.key.toLowerCase() === "h" && plain) {
-      const node = hideKeyTarget(view, event.target);
-      if (node === NO_NODE) return;
-      event.preventDefault();
-      hideNode(view, node);
-    } else if (event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
-      // Undo is offered only while its toast is up; past that, the Hidden list shows things again.
+  window.addEventListener("keydown", () => (view.lastInput = "keys"), { capture: true });
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.altKey) return;
+    const isTyping = event.target instanceof HTMLInputElement;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && !event.shiftKey && !isTyping) {
       if (runToastAction(view.toast)) event.preventDefault();
+      return;
     }
+    if (event.ctrlKey || event.metaKey || isTyping) return;
+    const isOnMap = event.target === map.stage || event.target === document.body;
+    if (handleKey(view, event.key, isOnMap)) event.preventDefault();
   });
-  const colorScheme = window.matchMedia("(prefers-color-scheme: light)");
-  colorScheme.addEventListener("change", () => {
-    state.palette = readChartPalette(readCssToken);
-    state.styles = computeTileStyles(state.tree, state.index, state.palette);
-    state.baseDirty = true;
-    state.overlayDirty = true;
-    requestFrame(view);
-  });
-  watchPixelRatio(view);
 }
 
-/**
- * devicePixelRatio has no change event, but a resolution media query that
- * matches only the current ratio does. Moving the window to another screen
- * fires it without any resize, so the listener re-targets the new ratio.
- */
-function watchPixelRatio(view: View): void {
-  let query = window.matchMedia(`(resolution: ${view.state.pixelRatio}dppx)`);
-  const onChange = (): void => {
-    query.removeEventListener("change", onChange);
-    view.state.pixelRatio = window.devicePixelRatio || 1;
-    view.state.layoutDirty = true;
-    requestFrame(view);
-    query = window.matchMedia(`(resolution: ${view.state.pixelRatio}dppx)`);
-    query.addEventListener("change", onChange);
-  };
-  query.addEventListener("change", onChange);
-}
-
-/**
- * H acts on what is marked: the hovered tile (the folder its header names),
- * or the hovered or focused row, which marks itself through the same hover
- * state; failing that, the row that has focus.
- */
-function hideKeyTarget(view: View, target: EventTarget | null): number {
-  const { state } = view;
-  let node = rowNodeOf(target);
-  if (state.hoverSource === HoverSource.canvas && state.hoveredNode !== NO_NODE) node = chainEnd(state.layout, state.hoveredNode);
-  if (state.hoverSource === HoverSource.list && state.hoveredNode !== NO_NODE) node = state.hoveredNode;
-  if (node === NO_NODE || !isHideableNode(state.tree, node)) return NO_NODE;
-  return node;
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+/** True when the key did something. Arrows and Enter belong to the button or row that has the focus, if one has. */
+function handleKey(view: View, key: string, isOnMap: boolean): boolean {
+  const { map } = view;
+  const arrow = ARROWS[key];
+  if (arrow !== undefined) {
+    if (!isOnMap) return false;
+    map.moveSelection(arrow[0], arrow[1]);
+    if (map.selected !== null) rest(view);
+    return true;
+  }
+  switch (key.length === 1 ? key.toLowerCase() : key) {
+    case "Enter":
+      if (!isOnMap) return false;
+      if (map.selected !== null) map.enter(map.selected);
+      else map.selectFirst();
+      return true;
+    case "Escape":
+      if (view.controls.areKeysOpen()) view.controls.showKeys(false);
+      else map.goOut();
+      return true;
+    case "+":
+    case "=":
+      map.zoomBy(ZOOM_STEP);
+      return true;
+    case "-":
+    case "_":
+      map.zoomBy(1 / ZOOM_STEP);
+      return true;
+    case "0":
+      map.goHome();
+      return true;
+    case "/":
+      if (view.isPanelClosed) setPanelClosed(view, false);
+      view.panel.focusFind();
+      return true;
+    case "p":
+      setPanelClosed(view, !view.isPanelClosed);
+      return true;
+    case "h": {
+      const node = map.hovered ?? map.selected;
+      if (node === null) return false;
+      closeContextMenu(view.menu);
+      view.tooltip.hide();
+      hide(view, node);
+      return true;
+    }
+    default:
+      return false;
+  }
 }

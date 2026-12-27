@@ -1,41 +1,16 @@
-// GitHub anchors each file in a PR's "Files changed" tab at
-// #diff-{sha256hex(path)}. A file's anchor is hashed the first time its
-// link is needed and then kept: the file list builds a screenful of rows at
-// a time, and a click on a tile must call window.open synchronously or
-// popup blockers step in.
+// GitHub anchors each file in a pull request's "Files changed" tab at
+// #diff-{sha256hex(path)}. The hash is computed here, at once: a click on a
+// tile must call window.open synchronously or popup blockers step in.
 
 import { assert } from "./assert.ts";
-import type { PullRequest } from "./decode.ts";
+import type { PullRequestReference } from "./route.ts";
 import { sha256Hex } from "./sha256.ts";
 
-export function filesTabUrl(pullRequest: PullRequest): string {
-  const owner = encodeURIComponent(pullRequest.owner);
-  const repo = encodeURIComponent(pullRequest.repo);
-  return `https://github.com/${owner}/${repo}/pull/${pullRequest.number}/files`;
+export function pullRequestUrl(reference: PullRequestReference): string {
+  return `https://github.com/${encodeURIComponent(reference.owner)}/${encodeURIComponent(reference.repo)}/pull/${reference.number}`;
 }
 
-export interface DiffUrls {
-  /** "" when there is no pull request, as for a local branch: then no file has a diff. */
-  readonly filesTab: string;
-  /** Paths by node, as in TreeIndex. */
-  readonly paths: readonly string[];
-  /** Links by node; "" until a node's link is first asked for. */
-  readonly urls: string[];
-}
-
-export function createDiffUrls(pullRequest: PullRequest | null, paths: readonly string[]): DiffUrls {
-  const filesTab = pullRequest === null ? "" : filesTabUrl(pullRequest);
-  return { filesTab, paths, urls: new Array<string>(paths.length).fill("") };
-}
-
-/** The link to a changed file's diff in the files tab; "" when there is no pull request. */
-export function diffUrl(diffUrls: DiffUrls, node: number): string {
-  if (diffUrls.filesTab === "") return "";
-  const known = diffUrls.urls[node] ?? "";
-  if (known !== "") return known;
-  const path = diffUrls.paths[node] ?? "";
-  assert(path !== "", "only files with a path have a diff");
-  const url = `${diffUrls.filesTab}#diff-${sha256Hex(path)}`;
-  diffUrls.urls[node] = url;
-  return url;
+export function diffUrl(reference: PullRequestReference, path: string): string {
+  assert(path !== "", "only files have a diff");
+  return `${pullRequestUrl(reference)}/files#diff-${sha256Hex(path)}`;
 }

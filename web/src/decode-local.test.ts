@@ -1,0 +1,48 @@
+// Methodology: decode answers as docs/wire-format.md has them, then break
+// one rule at a time and expect a throw that names it.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decodeFoundFolders, decodeHome, decodeJob, decodeLocalProgress, decodeProblem, encodeChangeKey } from "./decode-local.ts";
+
+const preview = { paths: ["a.ts"], statuses: [1], additions: [5], deletions: [0], lines: [0] };
+const counts = { title: "t", changedFiles: 1, additions: 5, deletions: 0, openedAt: "2026-12-26T10:00:00Z", preview };
+const home = () => ({
+  version: 1,
+  canChooseFolder: true,
+  recent: [
+    { ...counts, pullRequest: { owner: "a", repo: "b", number: 7 }, place: "" },
+    { ...counts, folder: "/code/app", base: "main", place: "~/app" },
+    { ...counts, folder: "/code/app", place: "~/app" },
+  ],
+});
+
+test("decodes the opening page's list", () => {
+  const { recent, canChooseFolder } = decodeHome(home());
+  assert.equal(canChooseFolder, true);
+  assert.deepEqual(recent.map((change) => change.key), [
+    { kind: "pullRequest", reference: { owner: "a", repo: "b", number: 7 } },
+    { kind: "folder", folder: "/code/app", base: "main" },
+    { kind: "folder", folder: "/code/app", base: "" },
+  ]);
+  assert.equal(recent[0]?.openedAtMs, Date.parse("2026-12-26T10:00:00Z"));
+  assert.deepEqual(encodeChangeKey(recent[1]!.key), { folder: "/code/app", base: "main" });
+});
+
+test("rejects a list that breaks the contract", () => {
+  assert.throws(() => decodeHome({ ...home(), version: 2 }), /version/);
+  const uneven = { ...home(), recent: [{ ...counts, folder: "/a", place: "", preview: { ...preview, lines: [] } }] };
+  assert.throws(() => decodeHome(uneven), /one entry per path/);
+  const nameless = { ...home(), recent: [{ ...counts, pullRequest: { owner: "-", repo: "b", number: 7 }, place: "" }] };
+  assert.throws(() => decodeHome(nameless), /must name one/);
+});
+
+test("decodes progress, folders, jobs and problems", () => {
+  assert.equal(decodeLocalProgress({ stage: "fetching", changedFiles: 3, objects: 5, objectsTotal: 9 }).objects, 5);
+  assert.throws(() => decodeLocalProgress({ stage: "fetching", changedFiles: 3, objects: 10, objectsTotal: 9 }), /at most 9/);
+  assert.throws(() => decodeLocalProgress({ stage: "resting", changedFiles: 3, objects: 0, objectsTotal: 0 }), /known stage/);
+  assert.throws(() => decodeFoundFolders({ folders: [] }), /not an empty list/);
+  assert.equal(decodeJob({ id: "0af3" }), "0af3");
+  assert.throws(() => decodeJob({ id: "../x" }), /hexadecimal/);
+  assert.deepEqual(decodeProblem({ error: "busy", message: "Wait." }), { code: "busy", message: "Wait.", advice: "" });
+});

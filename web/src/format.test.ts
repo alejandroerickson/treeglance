@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatBytes, formatChurn, formatChurnNonZero, formatCount, formatWait, plural } from "./format.ts";
+import { formatAgo, formatBytes, formatChurn, formatCount, formatWait, plural } from "./format.ts";
 
 test("formats counts with grouping", () => {
   assert.equal(formatCount(0), "0");
@@ -29,13 +29,6 @@ test("formats churn with a real minus sign", () => {
   assert.equal(formatChurn(10859, 109), "+10,859 −109");
 });
 
-test("drops the zero side of churn in compact labels", () => {
-  assert.equal(formatChurnNonZero(441, 0), "+441");
-  assert.equal(formatChurnNonZero(0, 85), "\u221285");
-  assert.equal(formatChurnNonZero(40, 12), "+40 \u221212");
-  assert.equal(formatChurnNonZero(0, 0), "\u00b10");
-});
-
 test("pluralizes", () => {
   assert.equal(plural(1, "file", "files"), "1 file");
   assert.equal(plural(2, "file", "files"), "2 files");
@@ -49,4 +42,16 @@ test("formats retry waits, keeping numbers with their units", () => {
   assert.equal(formatWait(61), `2${space}min`);
   assert.equal(formatWait(3600), `1${space}h`);
   assert.equal(formatWait(3900), `1${space}h 5${space}min`);
+});
+
+test("says how long ago something was", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  const ago = (seconds: number): string => formatAgo(now - seconds * 1000, now);
+  assert.equal(ago(20), "just now");
+  assert.equal(ago(-50), "just now", "a clock that is a little off");
+  assert.equal(ago(61), "1 minute ago");
+  assert.equal(ago(3 * 3600), "3 hours ago");
+  assert.equal(ago(30 * 3600), "yesterday");
+  assert.equal(ago(12 * 86400), "12 days ago");
+  assert.equal(ago(60 * 86400), "on Oct 27, 2026");
 });

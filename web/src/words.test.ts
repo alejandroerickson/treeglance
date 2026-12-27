@@ -1,0 +1,100 @@
+// Methodology: what the page says, for the cases where it would be easy to
+// leave something out or to say it wrong: progress, failures, a change that
+// is not all there, and tiles that stand for more than one file.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decodePullRequestData } from "./decode.ts";
+import { describeFailure } from "./failure.ts";
+import { FileKind, LeafKind } from "./files.ts";
+import { folderBelow, rowKeyTarget, sortFiles } from "./file-list.ts";
+import { iconOpacity } from "./floating.ts";
+import { splitMono } from "./opening.ts";
+import { FileOrder } from "./query.ts";
+import { folderSteps, localPullRequestSteps, webSteps } from "./steps.ts";
+import { describeChange } from "./summary.ts";
+import { loadFixtureJson, makeFile, TINY_FIXTURE } from "./test-support.ts";
+import { describeFile, placeTooltip } from "./tooltip.ts";
+
+test("the steps say what is done, what is under way and how far", () => {
+  const read = (steps: ReturnType<typeof folderSteps>): string => steps.map((step) => `${step.state}: ${step.label}${step.detail === "" ? "" : ` (${step.detail})`}`).join(", ");
+  assert.equal(read(folderSteps()), "now: Comparing with git, later: Drawing the map");
+  const fetching = localPullRequestSteps({ stage: "fetching", changedFiles: 186, objects: 500, objectsTotal: 2000 });
+  assert.equal(read(fetching), "done: Found on GitHub (186 files), now: Fetching with git (500 of 2,000 objects), later: Drawing the map");
+  assert.equal(fetching[1]?.fraction, 0.25);
+  assert.equal(localPullRequestSteps({ stage: "fetching", changedFiles: 1, objects: 0, objectsTotal: 0 })[1]?.fraction, null);
+  assert.equal(read(webSteps({ stage: "files", filesFetched: 100, filesTotal: 300, treeEntries: 0 })).split(", ")[1], "now: Listing the changed files (100 of 300)");
+  assert.equal(webSteps({ stage: "tree", filesFetched: 300, filesTotal: 300, treeEntries: 5 }).length, 4);
+});
+
+test("a map that leaves something out says so", () => {
+  const data = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
+  assert.deepEqual(describeChange(data).notes, []);
+  assert.match(describeChange({ ...data, truncatedFiles: true }).notes.join(" "), /Not every file is here/);
+  const { pullRequest } = data;
+  const same = { additions: pullRequest.additions, deletions: pullRequest.deletions, changedFiles: pullRequest.changedFiles };
+  assert.deepEqual(describeChange({ ...data, pullRequest: { ...pullRequest, onGitHub: same } }).notes, []);
+  assert.deepEqual(describeChange({ ...data, pullRequest: { ...pullRequest, onGitHub: { ...same, changedFiles: 8 } } }).notes, ["GitHub counts 8 files, +435 −378."]);
+  const large = { ...pullRequest, changedFiles: 3412, onGitHub: { ...same, changedFiles: 3412 } };
+  assert.deepEqual(describeChange({ ...data, pullRequest: large }).notes, ["All 3,412 files are on the map. GitHub's own list stops at 3,000."]);
+});
+
+test("a failure on the website says what to do", () => {
+  const limited = describeFailure({ kind: "apiError", error: { code: "github_rate_limited", message: "", httpStatus: 503, retryAfterSeconds: 90 } }, "a/b#1");
+  assert.equal(limited.retryAfterSeconds, 90);
+  assert.match(limited.problem.advice, /in 2.min/);
+  const missing = describeFailure({ kind: "apiError", error: { code: "not_found", message: "", httpStatus: 404, retryAfterSeconds: null } }, "a/b#1");
+  assert.match(missing.problem.message, /a\/b#1/);
+});
+
+test("what happened to a file", () => {
+  assert.equal(describeFile(makeFile("a", { additions: 10, lines: 100 })), "Edited, about 10% of the file");
+  assert.equal(describeFile(makeFile("a", { additions: 1, lines: 10_000 })), "Edited, about 1% of the file");
+  assert.equal(describeFile(makeFile("a", { additions: 0 })), "Edited, with no lines to count");
+  assert.equal(describeFile(makeFile("a", { kind: FileKind.moved, additions: 0, movedFrom: "b/c.ts" })), "Moved from b/c.ts");
+  assert.equal(describeFile(makeFile("a", { kind: FileKind.moved, additions: 50, movedFrom: "" })), "Moved, and edited, about 50% of the file");
+  assert.equal(describeFile(makeFile("a", { kind: FileKind.untouched, leaf: LeafKind.folder, files: 12 })), "12 untouched files");
+});
+
+test("words to type are told apart from the rest", () => {
+  assert.deepEqual(splitMono("Run `gh auth login`, then try again."), [
+    { text: "Run ", isMono: false },
+    { text: "gh auth login", isMono: true },
+    { text: ", then try again.", isMono: false },
+  ]);
+});
+
+test("the tooltip keeps off its tile", () => {
+  const size = { width: 200, height: 60 };
+  const window = { width: 1000, height: 800 };
+  assert.deepEqual(placeTooltip({ x: 100, y: 100, width: 50, height: 50 }, { x: 120, y: 120 }, size, window), { x: 100, y: 158 });
+  assert.equal(placeTooltip({ x: 100, y: 700, width: 50, height: 80 }, { x: 120, y: 720 }, size, window).y, 632, "above when there is no room below");
+  assert.equal(placeTooltip({ x: 0, y: -50, width: 900, height: 900 }, { x: 990, y: 300 }, size, window).y, 318, "at the pointer when the tile fills the window");
+  assert.equal(placeTooltip(null, { x: 990, y: 790 }, size, window).x, 792, "never past the edge");
+});
+
+test("the panel's icon is solid near the pointer and faint far from it", () => {
+  assert.equal(iconOpacity(10), 1);
+  assert.equal(iconOpacity(80), 1);
+  assert.equal(iconOpacity(160), 0.75);
+  assert.equal(iconOpacity(Number.POSITIVE_INFINITY), 0.5);
+});
+
+test("rows say only what lies below the area, in the order asked for", () => {
+  assert.equal(folderBelow("src/api/v1/a.ts", ""), "src/api/v1");
+  assert.equal(folderBelow("src/api/v1/a.ts", "src/api"), "v1");
+  assert.equal(folderBelow("src/api/a.ts", "src/api"), "");
+  assert.equal(folderBelow("a.ts", ""), "");
+  const files = [makeFile("b", { additions: 5 }), makeFile("a", { additions: 5 }), makeFile("c", { additions: 9 })];
+  assert.deepEqual(sortFiles(files, FileOrder.mostChanged).map((file) => file.path), ["c", "a", "b"]);
+  assert.deepEqual(sortFiles(files, FileOrder.path).map((file) => file.path), ["a", "b", "c"]);
+});
+
+test("keys move along the rows and stop at the ends", () => {
+  assert.equal(rowKeyTarget("ArrowDown", 0, 3, 10), 1);
+  assert.equal(rowKeyTarget("ArrowDown", 2, 3, 10), 2);
+  assert.equal(rowKeyTarget("PageUp", 5, 30, 10), 0);
+  assert.equal(rowKeyTarget("End", 5, 30, 10), 29);
+  assert.equal(rowKeyTarget("x", 5, 30, 10), -1);
+  assert.equal(rowKeyTarget("Home", 0, 0, 10), -1);
+});

@@ -1,110 +1,7 @@
-/*
- * Design tokens. Dark is the default; light comes from prefers-color-scheme.
- * The canvas reads the --tile-*, --diff-*, --status-* and --label-* tokens at
- * startup and whenever the scheme changes, so these are the single source of
- * truth for chart colors too.
- *
- * Status and diff colors were validated with the dataviz palette checks
- * (OKLab ΔE under protan/deutan simulation, normal-vision floor, 3:1 against
- * the surface). Red/green is the diff convention, so green leans teal and red
- * sits darker than green; that keeps the pair apart for deuteranopes. The
- * light diff poles sit under 3:1 against the frame by design (large pale
- * areas); tile labels and the file list carry the values, as the method requires.
- * The *-ink variants are for text and clear 4.5:1 on bg, surface and surface-2.
- */
-:root {
-  color-scheme: dark;
-
-  --bg: #0b0b0c;
-  --surface: #111113;
-  --surface-2: #17171a;
-  --line: #1f1f23;
-  --line-2: #2e2e33;
-  --fg: #ededef;
-  --fg-2: #a1a1aa;
-  /* Lightened from #71717a so 11px meta text clears 4.5:1 on every surface. */
-  --fg-3: #80808a;
-  --accent: #c5ac98;
-
-  --status-added: #1fab80;
-  --status-modified: #bf8b00;
-  --status-deleted: #c8363f;
-  --status-renamed: #737ade;
-  --status-added-ink: #1fab80;
-  --status-modified-ink: #bf8b00;
-  --status-deleted-ink: #f0555b;
-  --status-renamed-ink: #7f85e6;
-
-  /* Tile poles are calmer than the status colors: tiles are large areas, and saturated fills belong on small marks. */
-  --diff-add: #339e7c;
-  --diff-delete: #a74541;
-  --diff-mixed: #77777a;
-
-  --tile-file: #1d1d22;
-  --tile-collapsed: #18181d;
-  --tile-rest: #141417;
-  --tile-rest-hatch: #1f1f25;
-  --tile-renamed: #3b3f66;
-  --frame: #111113;
-  --frame-line: #222226;
-  --label-ink-light: #f4f4f5;
-  --label-ink-dark: #0b0b0c;
-  --hover-outline: #ededef;
-  /* Lifts floating surfaces (tooltips, the menu, the toast) off the map's tiles. */
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.45);
-
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
-  --text-base: 13px;
-  --text-control: 12px;
-  --text-meta: 11px;
-  --radius: 6px;
-  --radius-small: 3px;
-  --header-height: 52px;
-  --sidebar-width: 320px;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-
-    --bg: #ffffff;
-    --surface: #f8f8f7;
-    --surface-2: #f1f1ef;
-    --line: #ececea;
-    --line-2: #d6d4d0;
-    --fg: #18181b;
-    --fg-2: #52525b;
-    /* Darkened from #8a8a93 (3.4:1) so meta text clears 4.5:1. */
-    --fg-3: #6e6e77;
-    --accent: #806047;
-
-    --status-added: #26a67c;
-    --status-modified: #b8860b;
-    --status-deleted: #c8363f;
-    --status-renamed: #5157c4;
-    --status-added-ink: #027653;
-    --status-modified-ink: #935a00;
-    --status-deleted-ink: #b02a35;
-    --status-renamed-ink: #5157c4;
-
-    --diff-add: #54bb97;
-    --diff-delete: #cd5f5f;
-    --diff-mixed: #959598;
-
-    --tile-file: #eae9e5;
-    --tile-collapsed: #f1f0ed;
-    --tile-rest: #f4f3f1;
-    --tile-rest-hatch: #e8e5e0;
-    --tile-renamed: #c9cbef;
-    --frame: #fafaf9;
-    --frame-line: #e4e3e0;
-    --label-ink-light: #ffffff;
-    --label-ink-dark: #18181b;
-    --hover-outline: #18181b;
-    --shadow-float: 0 6px 20px rgb(24 24 27 / 0.12);
-  }
-}
+/* wtreef. The rules behind this are in DESIGN.md: gray chrome, two data
+   colors that the reader picks, glass only over the map, corners of 8, 4 and
+   2 pixels. The colors are set on <html> by look.ts, so that the page and the
+   canvas share them; the fallbacks here only cover the moment before that. */
 
 *,
 *::before,
@@ -112,28 +9,47 @@
   box-sizing: border-box;
 }
 
-html,
-body {
+html {
   height: 100%;
-  margin: 0;
+  background: var(--ground, #0e0f12);
+  color: var(--fg, #ececef);
+  scrollbar-color: var(--line) transparent;
 }
 
 body {
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-sans);
-  font-size: var(--text-base);
-  line-height: 1.45;
+  height: 100%;
+  margin: 0;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 #app {
   height: 100%;
 }
 
-a {
-  color: inherit;
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+b {
+  font-weight: 600;
 }
 
 button,
@@ -142,1306 +58,968 @@ input {
   color: inherit;
 }
 
-[hidden] {
-  display: none !important;
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+:focus {
+  outline: none;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+::selection {
+  background: var(--fg);
+  color: var(--ground);
 }
 
 .noscript {
-  max-width: 480px;
-  margin: 20vh auto;
-  padding: 0 24px;
-  color: var(--fg-2);
+  padding: 24px;
 }
 
-/* Pull request view: full viewport, no page scroll; rows stack, the main area takes the rest. */
-.pr-view {
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon,
+.mark {
+  display: block;
+  flex: none;
+}
+
+.mark-add {
+  fill: var(--add);
+}
+
+.mark-same {
+  fill: var(--same);
+}
+
+.mark-del {
+  fill: var(--del);
+}
+
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.94em;
+}
+
+.add {
+  color: var(--add-text);
+}
+
+.del {
+  color: var(--del-text);
+}
+
+/* The map shows through, blurred. Never without the blur: tile colors behind
+   small text make it unreadable. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 var(--shine), var(--shadow);
+}
+
+/* ---- buttons, chips, fields ---- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.button:active {
+  background: var(--press);
+}
+
+.button.is-primary {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.button.is-primary:hover {
+  opacity: 0.9;
+}
+
+.button.is-primary:active {
+  opacity: 0.8;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
+.button.is-icon {
+  width: 28px;
+  padding: 0;
+  border-color: transparent;
+  color: var(--fg2);
+}
+
+.button.is-icon:hover {
+  color: var(--fg);
+}
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.text-button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.chips {
   display: flex;
-  flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.chip-count {
+  color: var(--fg3);
+}
+
+.chip:hover {
+  background: var(--hover);
+}
+
+.chip:active {
+  background: var(--press);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--ground);
+}
+
+.chip[aria-pressed="true"] .chip-count {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.chip.is-plain {
+  border-color: transparent;
+  color: var(--fg2);
+}
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.segmented-option {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg2);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented.has-icons .segmented-option {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+}
+
+.segmented-option:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.segmented-option[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--ground);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--fg2);
+  transition: border-color 0.12s;
+}
+
+.field:focus-within {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+
+.field.is-wrong {
+  border-color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+
+.field-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  caret-color: var(--fg);
+}
+
+/* The field around it shows the focus. */
+.field-input:focus-visible {
+  outline: none;
+}
+
+.field-input::placeholder {
+  color: var(--fg3);
+  opacity: 1;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--fg2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ---- a file's tile at 12px: the legend of the map ---- */
+
+.tile {
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.tile.is-new {
+  background-image: linear-gradient(to bottom, var(--gloss-top), var(--gloss-bottom));
+  box-shadow: inset 0 1px 0 var(--gloss-edge);
+}
+
+.tile.is-deleted {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 2.4px,
+    color-mix(in srgb, var(--ground) 42%, transparent) 2.4px 3.6px
+  );
+}
+
+.tile.is-moved {
+  outline: 1px dashed color-mix(in srgb, var(--fg) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.tile-strip {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.tile-strip .tile {
+  width: 4px;
+  border-radius: 0;
+}
+
+/* ---- the page with the map ---- */
+
+.map-page {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
 }
 
-.pr-main {
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--sidebar-width);
-  min-height: 0;
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.map {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  margin: 0 0 16px 16px;
+.stage:focus-visible {
+  outline-offset: -3px;
 }
 
 .map-canvas {
   position: absolute;
   inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
-}
-
-/* A long press opens the menu, so it must not select text or open the system's own callout. */
-.map-overlay,
-.file-row,
-.tree-row {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
 }
 
 .map-empty {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
-  color: var(--fg-3);
-  font-size: var(--text-control);
-}
-
-/* Header: brand, identity (truncating title), and totals on the right. */
-.pr-header {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  height: var(--header-height);
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.brand {
-  flex: none;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--fg);
-  text-decoration: none;
-}
-
-.pr-identity {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.pr-repo {
-  color: var(--fg-2);
-}
-
-.pr-number {
-  color: var(--fg-3);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-control);
-}
-
-.pr-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg);
-}
-
-.pr-state {
-  flex: none;
-  align-self: center;
-  padding: 0 6px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-small);
-  font-size: var(--text-meta);
-  line-height: 17px;
-}
-
-.pr-state-open {
-  color: var(--status-added-ink);
-}
-
-.pr-state-merged {
-  color: var(--status-renamed-ink);
-}
-
-.pr-state-closed {
-  color: var(--status-deleted-ink);
-}
-
-.pr-state-uncommitted {
-  color: var(--status-modified-ink);
-}
-
-.pr-stats {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-size: var(--text-control);
-  color: var(--fg-2);
-  white-space: nowrap;
-}
-
-/* The dot, line counts and file count: one group, since one tooltip describes them. */
-.pr-totals {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-/* Marks totals that only count the files the filters leave on the map. */
-.pr-filtered-mark {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-right: -8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.pr-additions {
-  color: var(--status-added-ink);
-}
-
-.pr-deletions {
-  color: var(--status-deleted-ink);
-}
-
-.pr-github {
-  font-family: var(--font-sans);
-  color: var(--fg-2);
-  text-decoration: none;
-}
-
-.pr-github:hover {
-  color: var(--fg);
-}
-
-.banner {
-  flex: none;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--status-modified-ink);
-  font-size: var(--text-control);
-}
-
-/* Controls bar: where you are on the left, how the map is drawn on the right. */
-.controls-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-  min-height: 48px;
-  padding: 8px 16px;
-  font-size: var(--text-control);
-}
-
-.controls-end,
-.pattern-fields {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.control-group {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.control-label {
-  color: var(--fg-3);
-  font-size: var(--text-meta);
-}
-
-/* A segmented control: a bordered track holding one button per option. */
-.segmented {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  height: 28px;
-  padding: 2px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-}
-
-.segment {
-  padding: 0 10px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--fg-2);
-  font-size: var(--text-control);
-  cursor: pointer;
-}
-
-.segment:hover {
-  background: var(--surface-2);
-  color: var(--fg);
-}
-
-/* surface-2 alone is 1.1:1 against the page; the fg-3 edge (5:1) is what shows the choice. */
-.segment.is-active {
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--fg-3);
-  color: var(--fg);
-  cursor: default;
-}
-
-.segment:focus-visible {
-  outline-offset: 1px;
-}
-
-/* A quieter one for section headings. */
-.segmented-small {
-  height: 22px;
-  padding: 1px;
-  gap: 1px;
-}
-
-.segmented-small .segment {
-  padding: 0 7px;
-  border-radius: var(--radius-small);
-  font-size: var(--text-meta);
-}
-
-.text-button {
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--fg-2);
-  cursor: pointer;
-}
-
-.text-button:hover {
-  color: var(--fg);
-}
-
-/*
- * A regex input: label, mono text, and a ".*" badge that says it is a
- * pattern. The error floats below the field so the bar never changes height.
- * Items sit on a shared baseline: centering the 11px label against the 12px
- * mono text leaves the label a pixel high.
- */
-.pattern-field {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  width: 232px;
-  height: 28px;
-  padding: 0 6px 0 8px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: text;
-}
-
-.pattern-field:hover {
-  border-color: var(--fg-3);
-}
-
-/* The field draws the focus ring for its input, so the ring wraps label, text and badge together. */
-.pattern-field:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-/* After focus, so a broken pattern stays red while it is being fixed. */
-.pattern-field.is-invalid {
-  border-color: var(--status-deleted);
-  box-shadow: 0 0 0 1px var(--status-deleted);
-}
-
-.pattern-label {
-  flex: none;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
-}
-
-.pattern-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: var(--font-mono);
-  font-size: var(--text-control);
-}
-
-.pattern-input:focus-visible {
-  outline: none;
-}
-
-.pattern-input::placeholder {
-  color: var(--fg-3);
-}
-
-.pattern-badge {
-  flex: none;
-  align-self: center;
-  padding: 0 4px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-small);
-  color: var(--fg-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.pattern-error {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: -1px;
-  left: -1px;
-  z-index: 5;
-  padding: 3px 8px;
-  border: 1px solid var(--status-deleted);
-  border-radius: var(--radius-small);
-  background: var(--surface-2);
-  color: var(--status-deleted-ink);
-  font-size: var(--text-meta);
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
   pointer-events: none;
 }
 
-.text-button {
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-underline-offset: 3px;
+.map-empty-text {
+  max-width: 44ch;
+  color: var(--fg2);
+  text-align: center;
+  text-wrap: balance;
 }
 
-.text-button:hover {
-  text-decoration-color: var(--accent);
+.map-empty-text b {
+  display: block;
+  color: var(--fg);
 }
 
-/* Breadcrumbs: ancestors are buttons that zoom out; the current folder is plain text. */
-.crumbs {
+.map-empty .button {
+  pointer-events: auto;
+}
+
+/* ---- the panel: over the map, and nothing hears when it comes or goes ---- */
+
+.panel {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+  flex-direction: column;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  min-height: 0;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s, visibility 0s;
 }
 
-/* When the path is too long, the start gives way: the current folder is the part worth seeing. */
-.crumb-list {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
+.panel.is-closed {
+  transform: translateX(calc(100% + 24px));
+  opacity: 0;
+  visibility: hidden;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s, visibility 0s 0.22s;
+}
+
+/* One icon in one place, for both directions. */
+.panel-toggle {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  list-style: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg2);
+  cursor: pointer;
+  transition: opacity 0.16s;
+}
+
+.panel-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 4px;
+  transition: background 0.12s;
+}
+
+.panel-toggle:hover {
+  color: var(--fg);
+}
+
+.panel-toggle:hover::before {
+  background: var(--hover);
+}
+
+.panel-toggle:active::before {
+  background: var(--press);
+}
+
+.panel-toggle.glass {
+  border-color: var(--edge);
+  background: var(--glass);
+  color: var(--fg);
+}
+
+.panel-toggle:focus-visible {
+  opacity: 1 !important;
+}
+
+.panel-toggle .icon {
+  position: relative;
+}
+
+/* Something in the closed panel changes what the map shows. */
+.panel-toggle.has-note::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+
+.panel-head {
+  flex: none;
+  padding: 3px 14px 14px;
+}
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 0 28px 7px 0;
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.panel-home {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 -2px 0 -4px;
+  border-radius: 4px;
+}
+
+.panel-home:hover {
+  background: var(--hover);
+}
+
+.panel-source {
+  min-width: 0;
   overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.crumb {
-  display: block;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: none;
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-control);
-  cursor: pointer;
-}
-
-.crumb:hover {
-  background: var(--surface-2);
+.panel-source b {
   color: var(--fg);
 }
 
-.crumb:focus-visible {
-  outline-offset: 0;
-}
-
-.crumb.is-current {
+a.panel-source:hover {
   color: var(--fg);
-  cursor: default;
+  text-decoration: underline;
 }
 
-.crumb-separator {
-  color: var(--fg-3);
+.panel-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
-.crumb-escape {
-  flex: none;
-  padding: 0 4px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-small);
-  color: var(--fg-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 14px;
-}
-
-/* Legend: the sidebar's footer, small and last. */
-.legend {
-  flex: none;
+.panel-line {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 8px 16px 10px;
+  gap: 2px 8px;
+  margin-top: 6px;
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.panel-line b {
+  color: var(--fg);
+}
+
+.panel-filters {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  max-height: 55%;
+  padding: 0 14px 14px;
+}
+
+.panel-filters .panel-line {
+  justify-content: space-between;
+  margin: -2px 0 0;
+}
+
+.panel-filters .chips:last-of-type {
+  overflow-y: auto;
+  /* Room for the focus ring, which the scrolling box would cut. */
+  margin: -4px;
+  padding: 4px;
+  scrollbar-width: thin;
+}
+
+.panel-files {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 96px;
+  padding: 10px 6px 0;
   border-top: 1px solid var(--line);
-  color: var(--fg-3);
-  font-size: var(--text-meta);
+}
+
+.panel-files-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+
+.panel-area {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.panel-area b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.legend-ramp-group,
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.legend-ramp {
-  width: 72px;
-  height: 8px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--diff-delete), var(--diff-mixed), var(--diff-add));
-  background: linear-gradient(in oklab 90deg, var(--diff-delete), var(--diff-mixed), var(--diff-add));
-}
-
-.legend-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.legend-swatch-renamed {
-  background: var(--tile-renamed);
-}
-
-.legend-swatch-file,
-.legend-swatch-folder,
-.legend-swatch-rest {
-  border: 1px solid var(--line-2);
-}
-
-.legend-swatch-file {
-  background: var(--tile-file);
-}
-
-.legend-swatch-folder {
-  background: var(--tile-collapsed);
-}
-
-.legend-swatch-rest {
-  background: repeating-linear-gradient(135deg, var(--tile-rest-hatch) 0 1px, var(--tile-rest) 1px 4px);
-}
-
-/* Sidebar: the Filter section, the file list (the accessible twin of the canvas), and the legend. */
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  margin-left: 16px;
-  border-left: 1px solid var(--line);
-}
-
-.section-heading {
-  margin: 0;
-  color: var(--fg-2);
-  font-size: var(--text-control);
-  font-weight: 500;
-}
-
-.filter-section {
-  position: relative;
+.panel-area-count {
   flex: none;
-  padding: 0 8px 10px;
-  border-bottom: 1px solid var(--line);
+  color: var(--fg3);
+  font-weight: 400;
 }
 
-.filter-summary {
+.panel-foot {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.panel-foot-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px 8px;
-  list-style: none;
-  cursor: pointer;
-  user-select: none;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.filter-summary::-webkit-details-marker {
-  display: none;
-}
-
-/* A chevron: right when closed, down when open. */
-.filter-summary::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: translateY(-1px) rotate(-45deg);
-}
-
-.filter-details[open] > .filter-summary::before {
-  transform: translateY(-2px) rotate(45deg);
-}
-
-.filter-summary:hover {
-  color: var(--fg);
-}
-
-.filter-reset {
-  position: absolute;
-  top: 4px;
-  right: 16px;
-  font-size: var(--text-meta);
-}
-
-.filter-groups {
+.swatches {
   display: flex;
-  flex-direction: column;
   gap: 8px;
+  margin-left: 2px;
 }
 
-.filter-group-label {
-  padding: 0 8px 2px;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
-}
-
-.filter-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 4px;
-}
-
-.filter-column {
-  display: grid;
-}
-
-/* A checkbox row: box, label, and a right-aligned count. The whole row is the button. */
-.filter-row {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: var(--radius-small);
+.swatch {
+  display: flex;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
   background: none;
-  color: var(--fg);
-  font-size: var(--text-control);
+  cursor: pointer;
+}
+
+.swatch span {
+  flex: 1;
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.swatch:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 4px;
+}
+
+/* ---- the files in the panel ---- */
+
+.file-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.file-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* As tall as all the rows, of which only the ones in view are there. */
+.file-rows::after {
+  content: "";
+  display: block;
+  height: calc(var(--virtual-height, 0px) + 6px);
+}
+
+.file-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.file-row:hover {
+  background: var(--hover);
+}
+
+.file-row.is-selected {
+  background: var(--press);
+}
+
+.file-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   text-align: left;
   cursor: pointer;
 }
 
-.filter-row:hover:not([aria-disabled="true"]) {
-  background: var(--surface-2);
-}
-
-/* Full-width rows sit edge to edge, so their ring goes inside. */
-.filter-row:focus-visible,
-.file-row:focus-visible,
-.tree-row:focus-visible {
+.file-main:focus-visible {
   outline-offset: -2px;
 }
 
-.filter-row[aria-pressed="false"] {
-  color: var(--fg-3);
-}
-
-/* fg-3 is 4.46:1 on the light hover fill, so hovered quiet text steps up to fg-2. */
-.filter-row[aria-pressed="false"]:hover:not([aria-disabled="true"]),
-.filter-row:hover:not([aria-disabled="true"]) .filter-count {
-  color: var(--fg-2);
-}
-
-.filter-row[aria-disabled="true"] {
-  color: var(--fg-3);
-  cursor: default;
-}
-
-.filter-box {
-  position: relative;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--fg-3);
-  border-radius: var(--radius-small);
-}
-
-.filter-row[aria-pressed="true"] .filter-box {
-  border-color: var(--fg-2);
-  background: var(--fg-2);
-}
-
-/* The check is cut out in the page color, so it reads on every fill in both themes. */
-.filter-row[aria-pressed="true"] .filter-box::after {
-  content: "";
-  position: absolute;
-  top: 1px;
-  left: 3.5px;
-  width: 3px;
-  height: 6px;
-  border: solid var(--bg);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-
-.filter-row[aria-pressed="true"] .filter-box.status-added {
-  border-color: var(--status-added);
-  background: var(--status-added);
-}
-
-.filter-row[aria-pressed="true"] .filter-box.status-modified {
-  border-color: var(--status-modified);
-  background: var(--status-modified);
-}
-
-.filter-row[aria-pressed="true"] .filter-box.status-deleted {
-  border-color: var(--status-deleted);
-  background: var(--status-deleted);
-}
-
-.filter-row[aria-pressed="true"] .filter-box.status-renamed {
-  border-color: var(--status-renamed);
-  background: var(--status-renamed);
-}
-
-.filter-row[aria-disabled="true"] .filter-box {
-  border-color: var(--line-2);
-  background: none;
-}
-
-.filter-row[aria-disabled="true"] .filter-box::after {
-  content: none;
-}
-
-/* Label and count share a baseline (12px sans next to 11px mono); the box stays centered. */
-.filter-label,
-.filter-count {
-  align-self: baseline;
-}
-
-.filter-label {
+.file-main .file-name {
+  flex: none;
+  max-width: 62%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.filter-count {
-  color: var(--fg-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
+/* Cut from the left: the end of a path says more than its start. */
+.file-folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg3);
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* A disabled row's note is words, not a number. */
-.filter-row[aria-disabled="true"] .filter-count {
-  font-family: var(--font-sans);
-}
-
-/* The Hidden group: paths in the list's mono, each with an eye to show it again; Show all sits in the heading. */
-.hidden-heading {
+.counts {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.hidden-show-all {
-  padding: 0;
-  font-size: var(--text-meta);
-}
-
-/* Up to 200 entries can be hidden; past about seven the list scrolls instead of pushing the files down. */
-.hidden-list {
-  max-height: 182px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-2) transparent;
-}
-
-.hidden-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 26px;
-  padding: 0 2px 0 8px;
-  border-radius: var(--radius-small);
-  font-size: var(--text-control);
-}
-
-.hidden-row:hover {
-  background: var(--surface-2);
-}
-
-/* fg-3 is 4.46:1 on the light hover fill, so the folders step up to fg-2 on a hovered row. */
-.hidden-row:hover .file-directory {
-  color: var(--fg-2);
-}
-
-.hidden-path {
-  flex: 1 1 auto;
-}
-
-.hidden-restore {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-small);
+  gap: 6px;
+}
+
+.file-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
   background: none;
-  color: var(--fg-2);
+  text-decoration: none;
   cursor: pointer;
 }
 
-.hidden-restore:hover {
-  color: var(--fg);
+.file-open .icon {
+  width: 12px;
+  height: 12px;
 }
 
-.hidden-restore:focus-visible {
-  outline-offset: -2px;
+.file-open:hover {
+  background: var(--hover);
 }
 
-/* Fingers need taller targets than the 22px a mouse needs. */
-@media (pointer: coarse) {
-  .hidden-row {
-    height: 40px;
-  }
-
-  .hidden-restore {
-    width: 40px;
-    height: 40px;
-  }
+.file-note {
+  padding: 8px;
+  color: var(--fg2);
+  font-size: 12px;
 }
 
-.files-section {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
+/* ---- where the reader is, and moving around ---- */
 
-.files-header {
-  flex: none;
+.pill {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px 6px;
-}
-
-.files-heading {
-  flex: 1 1 auto;
-  min-width: 0;
+  gap: 1px;
+  max-width: calc(100% - 380px);
+  height: 34px;
+  padding: 0 4px 0 3px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--fg2);
+  font-size: 12px;
   white-space: nowrap;
 }
 
-.files-count {
-  flex: none;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
+.pill-button {
+  flex: 0 1 auto;
+  min-width: 24px;
+  height: 26px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-/*
- * Both views render only the rows near the visible part (see
- * virtual-rows.ts): each row is placed at its index times 32px, and the
- * spacer after them holds the height of all of them, so the scrollbar
- * covers the whole list. Rows are independent grids; their number columns
- * line up through widths set per render, in ch of the mono font.
- */
-.file-list,
-.file-tree {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0 8px 16px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-2) transparent;
+.pill-button:hover {
+  background: var(--hover);
+  color: var(--fg);
 }
 
-.file-list::after,
-.file-tree::after {
-  content: "";
-  display: block;
-  height: var(--virtual-height, 0);
+.pill-button:focus-visible {
+  outline-offset: -2px;
 }
 
-.file-list {
-  margin: 0;
-  list-style: none;
-}
-
-/* The insets match the container's padding; rows are 32px tall, as sidebar.ts places them. */
-.file-list > li,
-.tree-row {
-  position: absolute;
-  right: 8px;
-  left: 8px;
-}
-
-.file-row {
-  display: grid;
-  /* The status letter's 8px is what the list's old shared grid left it, so paths start where they did. */
-  grid-template-columns: 8px minmax(0, 1fr) auto auto;
-  /* A fixed first track, as in the tree: 5 + 17 + 4 + 2 + 4 = 32px. */
-  grid-template-rows: 17px 2px;
-  align-items: baseline;
-  gap: 4px 8px;
-  padding: 5px 8px 4px;
-  border-radius: var(--radius-small);
-  color: var(--fg-2);
-  font-size: var(--text-control);
-  line-height: 17px;
-  text-decoration: none;
-}
-
-.file-row:hover,
-.file-row.is-highlighted {
-  background: var(--surface-2);
-}
-
-/* Placed, not flowed: the hide control shares the path's cell, so showing it moves nothing. */
-.file-row > .file-status {
-  grid-area: 1 / 1;
-}
-
-.file-row > .file-path,
-.file-row > .row-hide {
-  grid-area: 1 / 2;
-}
-
-.file-row > .file-additions {
-  grid-area: 1 / 3;
-}
-
-.file-row > .file-additions,
-.tree-row > .file-additions {
-  min-width: var(--additions-width, auto);
-  text-align: right;
-}
-
-.file-row > .file-deletions,
-.tree-row > .file-deletions {
-  min-width: var(--deletions-width, auto);
-  text-align: right;
-}
-
-.file-row > .file-deletions {
-  grid-area: 1 / 4;
-}
-
-.file-status {
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
+/* The last one says where the reader is, so it is the last to give way. */
+.pill-button.is-here {
+  flex-shrink: 0.2;
+  color: var(--fg);
   font-weight: 600;
 }
 
-.file-status.status-added {
-  color: var(--status-added-ink);
-}
-
-.file-status.status-modified {
-  color: var(--status-modified-ink);
-}
-
-.file-status.status-deleted {
-  color: var(--status-deleted-ink);
-}
-
-.file-status.status-renamed {
-  color: var(--status-renamed-ink);
-}
-
-.file-path {
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  white-space: nowrap;
-}
-
-/*
- * The directory gives way first, down to "x…", so the file name stays
- * readable; only a name longer than the row is itself ellipsized.
- */
-.file-directory {
-  flex: 0 1 auto;
-  min-width: 2ch;
-  overflow: hidden;
-  color: var(--fg-3);
-  text-overflow: ellipsis;
-}
-
-.file-name {
-  flex: 0 0 auto;
-  max-width: calc(100% - 2ch);
-  overflow: hidden;
-  color: var(--fg);
-  text-overflow: ellipsis;
-}
-
-.file-name:only-child {
-  max-width: 100%;
-}
-
-.file-additions,
-.file-deletions {
-  justify-self: end;
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-.file-additions {
-  color: var(--status-added-ink);
-}
-
-.file-deletions {
-  color: var(--status-deleted-ink);
-}
-
-.file-additions.is-zero,
-.file-deletions.is-zero {
-  color: var(--fg-3);
-}
-
-/* Under the numbers, like a diffstat: length is log churn, the split is added vs deleted. */
-.churn-bar {
-  grid-column: 3 / -1;
-  display: flex;
-  justify-content: flex-end;
-  height: 2px;
-}
-
-.churn-bar-filled {
-  display: flex;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 1px;
-}
-
-.churn-bar-additions {
-  background: var(--status-added);
-}
-
-.churn-bar-deletions {
-  background: var(--status-deleted);
-}
-
-/* The Tree view. Rows are as tall as the list's, so switching views does not jump. */
-.tree-row {
-  --tree-indent: 12px;
+.pill-button.is-out {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  /* A fixed first track: baseline-aligning 12px names with 11px numbers grew an auto one to 17.5px. */
-  grid-template-rows: 17px 2px;
-  align-items: baseline;
-  gap: 4px 8px;
-  padding: 5px 8px 4px;
-  border-radius: var(--radius-small);
-  /* One guide per ancestor, under the middle of that ancestor's chevron (8px padding + half the 12px icon). */
-  background-image: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--tree-indent));
-  background-position: 14px 0;
-  background-repeat: no-repeat;
-  background-size: calc(var(--tree-depth, 0) * var(--tree-indent)) 100%;
-  color: var(--fg-2);
-  font-size: var(--text-control);
-  /* A whole-pixel height (5 + 17 + 4 + 2 + 4 = 32px) keeps the guides seamless from row to row. */
-  line-height: 17px;
-  text-decoration: none;
-}
-
-/* background-color only: the shorthand would drop the guides. */
-.tree-row:hover,
-.tree-row.is-highlighted {
-  background-color: var(--surface-2);
-}
-
-.tree-folder {
-  cursor: pointer;
-  user-select: none;
-}
-
-.tree-label {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  padding-left: calc(var(--tree-depth, 0) * var(--tree-indent));
-  font-family: var(--font-mono);
-  white-space: nowrap;
-}
-
-.tree-label .file-status {
   flex: none;
-  width: 12px;
-  text-align: center;
+  place-items: center;
+  width: 28px;
+  padding: 0;
 }
 
-/* A chevron: right when closed, down when open, like the Filter section's. */
-.tree-chevron {
-  position: relative;
-  flex: none;
-  align-self: center;
+.pill > .icon {
   width: 12px;
   height: 12px;
-  color: var(--fg-3);
+  color: var(--fg3);
 }
 
-.tree-chevron::before {
-  content: "";
+/* Always at the bottom center of the window, whatever the panel does. */
+.controls {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: rotate(-45deg);
-}
-
-.tree-folder[aria-expanded="true"] .tree-chevron::before {
-  top: 2px;
-  left: 3.5px;
-  transform: rotate(45deg);
-}
-
-.tree-folder:hover .tree-chevron {
-  color: var(--fg-2);
-}
-
-.tree-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tree-file .tree-name {
-  color: var(--fg);
-}
-
-/* Folder names are a step quieter than file names, so files read as the content. */
-.tree-folder .file-name {
-  color: var(--fg-2);
-}
-
-/* The folder's file count ends the label, right before its line counts. */
-.tree-count {
-  flex: none;
-  margin-left: auto;
-  padding-left: 4px;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-/* fg-3 is 4.46:1 on the light hover fill, so quiet text on a hovered or marked row steps up to fg-2. */
-.tree-row:is(:hover, .is-highlighted) :is(.tree-count, .file-directory, .is-zero) {
-  color: var(--fg-2);
-}
-
-.tree-row .churn-bar {
-  grid-column: 2 / -1;
-}
-
-.tree-row > .tree-label,
-.tree-row > .row-hide {
-  grid-area: 1 / 1;
-}
-
-.tree-row > .file-additions {
-  grid-area: 1 / 2;
-}
-
-.tree-row > .file-deletions {
-  grid-area: 1 / 3;
-}
-
-/*
- * The hide control: an eye with a slash over the end of the name, shown on
- * hover and keyboard focus. It overlaps the name rather than taking a
- * column, so nothing shifts and the number columns stay aligned; its fill
- * fades in over the text it covers. The negative margin keeps its 20px
- * from growing the 17px line.
- */
-.row-hide {
-  display: none;
-  align-self: center;
-  justify-self: end;
-  align-items: center;
-  justify-content: flex-end;
-  width: 32px;
-  height: 20px;
-  margin: -2px -2px -2px 0;
-  padding: 0 2px 0 12px;
-  border-radius: var(--radius-small);
-  background: linear-gradient(90deg, transparent, var(--surface-2) 12px);
-  color: var(--fg-2);
-  cursor: pointer;
-}
-
-.row-hide:hover {
-  color: var(--fg);
-}
-
-.row-hide svg {
-  display: block;
-}
-
-/* Touch has no hover, and a tap would leave it showing; a long press opens the menu instead. */
-@media (hover: hover) {
-  .file-row:hover .row-hide,
-  .tree-row:hover .row-hide {
-    display: flex;
-  }
-}
-
-.file-row:focus-visible .row-hide,
-.tree-row:focus-visible .row-hide {
+  z-index: 1;
+  bottom: 12px;
+  left: 50%;
   display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 2px;
+  transform: translateX(-50%);
 }
 
-.file-list-footer {
-  margin: 0;
-  padding: 8px 16px 16px;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
+.controls .button {
+  border-color: transparent;
+  color: var(--fg2);
 }
 
-/* Tooltip: values lead (path, numbers), labels and hints follow in quieter ink. */
+.controls .button:hover,
+.controls .button[aria-expanded="true"] {
+  color: var(--fg);
+}
+
+.controls .button[aria-expanded="true"] {
+  background: var(--press);
+}
+
+.controls-line {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.keys {
+  position: absolute;
+  z-index: 6;
+  bottom: 54px;
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 7px 18px;
+  max-width: calc(100% - 24px);
+  padding: 12px 14px;
+  color: var(--fg2);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.keys-combination {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg);
+  white-space: pre;
+}
+
 .tooltip {
   position: fixed;
+  z-index: 6;
   top: 0;
   left: 0;
-  z-index: 10;
-  max-width: 380px;
+  display: grid;
+  gap: 2px;
+  max-width: min(380px, calc(100% - 16px));
   padding: 8px 10px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-float);
-  font-size: var(--text-control);
+  color: var(--fg2);
+  font-size: 12px;
   pointer-events: none;
 }
 
-/* Control tooltips: the same surface, holding a sentence or two of plain text, narrower so lines stay short. */
-.control-tooltip {
-  z-index: 15;
-  max-width: 300px;
-}
-
-.control-tooltip-text {
-  color: var(--fg);
-}
-
 .tooltip-title {
+  display: flex;
+  gap: 7px;
   color: var(--fg);
-  font-family: var(--font-mono);
   overflow-wrap: anywhere;
+}
+
+.tooltip-title .tile {
+  margin-top: 3px;
 }
 
 .tooltip-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-top: 4px;
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
+  gap: 0 8px;
+  overflow-wrap: anywhere;
 }
 
-.tooltip-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--fg);
-  font-family: var(--font-sans);
+.tooltip-next {
+  color: var(--fg3);
 }
 
-.tooltip-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-}
+/* ---- a menu for one file or folder ---- */
 
-.tooltip-swatch.status-added {
-  background: var(--status-added);
-}
-
-.tooltip-swatch.status-modified {
-  background: var(--status-modified);
-}
-
-.tooltip-swatch.status-deleted {
-  background: var(--status-deleted);
-}
-
-.tooltip-swatch.status-renamed {
-  background: var(--status-renamed);
-}
-
-/* The last line says what a click does; fg-2, since fg-3 misses 4.5:1 on surface-2 in light. */
-.tooltip-action {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line-2);
-  color: var(--fg-2);
-  font-size: var(--text-meta);
-}
-
-/* The menu for one file or folder: the tooltip's surface, with items as full-width rows. */
 .context-menu {
   position: fixed;
+  z-index: 7;
   top: 0;
   left: 0;
-  z-index: 20;
-  min-width: 200px;
-  max-width: 320px;
+  min-width: 190px;
+  max-width: min(340px, calc(100% - 16px));
   padding: 4px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-float);
-  font-size: var(--text-control);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  box-shadow: inset 0 1px 0 var(--shine), var(--shadow);
+  font-size: 12px;
 }
 
 .context-menu-title {
-  margin-bottom: 4px;
-  padding: 3px 8px 7px;
-  border-bottom: 1px solid var(--line-2);
-  font-size: var(--text-meta);
-}
-
-/* fg-3 misses 4.5:1 on surface-2 in light, so the folders step up to fg-2 here. */
-.context-menu-title .file-directory,
-.toast .file-directory {
-  color: var(--fg-2);
+  display: flex;
+  padding: 5px 8px 6px;
+  color: var(--fg2);
 }
 
 .context-menu-item {
@@ -1453,441 +1031,553 @@ input {
   height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-small);
+  border-radius: 4px;
   background: none;
-  color: var(--fg);
-  font-size: var(--text-control);
   text-align: left;
   cursor: pointer;
 }
 
-/* Hover moves focus, so focus alone marks the current item, for the pointer and the keys alike. */
 .context-menu-item:focus {
+  background: var(--press);
   outline: none;
-  background: var(--line-2);
 }
 
-.context-menu-shortcut {
-  padding: 0 4px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-small);
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 14px;
+/* A finger is on the menu before it chose anything. */
+.context-menu.is-touch .context-menu-item {
+  height: 40px;
 }
 
-.context-menu-item:focus .context-menu-shortcut {
-  border-color: var(--fg-3);
-}
-
-/* A menu opened by a long press has no current item until one is touched, and a finger has no H key. */
-.context-menu.is-touch .context-menu-item:focus:not(:active) {
+.context-menu.is-touch .context-menu-item:focus:not(:focus-visible) {
   background: none;
 }
 
-.context-menu.is-touch .context-menu-shortcut {
-  display: none;
+/* A path whose folders give way before its name does. */
+.file-path {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-/* Fingers need taller targets. */
-@media (pointer: coarse) {
-  .context-menu-item {
-    height: 40px;
-  }
+.file-directory {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* One message at a time, centered at the bottom of the map. The region is always there for screen readers; only the box shows. */
+.file-path .file-name {
+  flex: 0 0.001 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- what just happened ---- */
+
 .toast-region {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
   z-index: 5;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
+  bottom: 56px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
 }
 
 .toast {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 7px;
   max-width: 560px;
-  height: 36px;
-  padding: 0 4px 0 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-float);
-  color: var(--fg-2);
-  font-size: var(--text-control);
-  white-space: nowrap;
-  pointer-events: auto;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  box-shadow: inset 0 1px 0 var(--shine), var(--shadow);
+  font-size: 12px;
 }
 
-.toast:not(:has(.toast-action)) {
-  padding-right: 12px;
+.toast-path {
+  color: var(--fg2);
 }
 
-.toast-text {
+.toast-text:has(+ .toast-path) {
   flex: none;
-}
-
-.toast.is-error .toast-text {
-  flex: 0 1 auto;
-  overflow: hidden;
-  color: var(--status-deleted-ink);
-  text-overflow: ellipsis;
 }
 
 .toast-separator {
-  flex: none;
-  color: var(--fg-2);
+  color: var(--fg3);
 }
 
 .toast-action {
   flex: none;
-  height: 28px;
-  padding: 0 8px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-small);
   background: none;
-  color: var(--fg);
-  font-weight: 500;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.toast-action:hover {
-  background: var(--line-2);
+/* ---- a folder dragged over the page: the whole page takes it ---- */
+
+.drop-cover {
+  position: fixed;
+  z-index: 9;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 40px;
+  background: color-mix(in srgb, var(--ground) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  text-align: center;
+  pointer-events: none;
 }
 
-.toast-action:focus-visible {
-  outline-offset: 0;
+.drop-cover::before {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border: 2px solid var(--fg);
+  border-radius: 8px;
 }
 
-/* Narrow screens: the page scrolls, the map takes most of the first screen, the list follows. */
-@media (max-width: 860px) {
-  .pr-view {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-
-  .pr-header {
-    flex-wrap: wrap;
-    height: auto;
-    padding: 10px 12px;
-    gap: 4px 12px;
-  }
-
-  .pr-identity {
-    order: 3;
-    flex-basis: 100%;
-  }
-
-  .pr-stats {
-    margin-left: auto;
-    gap: 12px;
-  }
-
-  /* Crumbs share a row with Size; the two patterns split the row below. */
-  .controls-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 12px;
-    padding: 8px 12px;
-  }
-
-  .controls-end {
-    display: contents;
-  }
-
-  .pattern-fields {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .pattern-field {
-    width: auto;
-    min-width: 0;
-  }
-
-  .pr-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .map {
-    height: 62vh;
-    min-height: 300px;
-    margin: 0 12px 12px;
-  }
-
-  .sidebar {
-    margin-left: 0;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
-
-  .file-list,
-  .file-tree {
-    overflow: visible;
-  }
-}
-
-/* Landing and state pages: one narrow centered column. */
-.landing,
-.state-page {
-  width: 100%;
-  max-width: 520px;
-  margin: 0 auto;
-  padding: 18vh 24px 48px;
-}
-
-.landing-brand {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.landing-pitch {
-  margin: 8px 0 36px;
-  color: var(--fg-2);
-}
-
-.landing-label {
+.drop-title {
   display: block;
-  margin-bottom: 8px;
-  color: var(--fg-2);
-  font-size: var(--text-control);
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
-.landing-field {
+.drop-detail {
+  display: block;
+  margin-top: 8px;
+  color: var(--fg2);
+  font-size: 15px;
+}
+
+/* ---- the page without a map ---- */
+
+.opening {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* Most folders are read before this shows. */
+.opening.is-arriving {
+  animation: arrive 0.12s 0.25s both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+.opening-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 16px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.opening-column {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 56px 24px 48px;
+}
+
+.opening-title {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.opening-form {
+  margin-top: 20px;
+}
+
+.opening-label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--fg2);
+}
+
+.opening-go {
   display: flex;
   gap: 8px;
 }
 
-.landing-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-control);
+.opening-field {
+  flex: 1;
+  height: 44px;
+  padding-left: 12px;
 }
 
-.landing-input::placeholder {
-  color: var(--fg-3);
+.opening-field .field-input {
+  font-size: 15px;
 }
 
-.landing-input:focus {
-  border-color: var(--accent);
-  outline: none;
+.opening-go .button {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
 }
 
-.landing-input[aria-invalid="true"] {
-  border-color: var(--status-deleted);
+.opening-hint {
+  min-height: 1.45em;
+  margin-top: 12px;
+  color: var(--fg2);
 }
 
-.landing-submit,
-.state-retry {
-  flex: none;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface-2);
+.notice {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 10px;
+  max-width: 68ch;
+  margin-top: 12px;
+  color: var(--fg2);
+}
+
+.notice .icon {
+  margin-top: 1px;
   color: var(--fg);
-  font-size: var(--text-control);
-  cursor: pointer;
 }
 
-.landing-submit:hover,
-.state-retry:hover:not(:disabled) {
-  border-color: var(--fg-3);
-}
-
-.state-retry:disabled {
-  color: var(--fg-3);
-  cursor: default;
-  font-variant-numeric: tabular-nums;
-}
-
-.landing-error {
-  margin: 8px 0 0;
-  color: var(--status-deleted-ink);
-  font-size: var(--text-control);
-}
-
-.landing-hint {
-  margin: 12px 0 0;
-  color: var(--fg-3);
-  font-size: var(--text-control);
-}
-
-.landing-hint .mono {
-  color: var(--fg-2);
-}
-
-.landing-examples-block {
-  margin-top: 48px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.landing-examples-title {
-  margin: 0 0 8px;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
-}
-
-.landing-examples {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.landing-examples li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 6px 0;
-}
-
-.landing-example {
-  color: var(--fg);
-  font-size: var(--text-control);
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-underline-offset: 3px;
-}
-
-.landing-example:hover {
-  text-decoration-color: var(--accent);
-}
-
-.landing-example-note {
-  color: var(--fg-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.state-brand {
-  display: inline-block;
-  margin-bottom: 28px;
-}
-
-.state-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+.notice-text {
   overflow-wrap: anywhere;
 }
 
-.state-detail {
-  margin: 10px 0 0;
-  color: var(--fg-2);
+.notice-text b,
+.notice-text .mono {
+  color: var(--fg);
 }
 
-.state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  margin-top: 24px;
-  font-size: var(--text-control);
+.choices {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
-.state-actions .text-button {
-  color: var(--fg-2);
+.choices li {
+  border-bottom: 1px solid var(--line);
 }
 
-/* Indeterminate progress: a short segment sliding along a hairline. */
-.loading-bar {
-  position: relative;
-  height: 1px;
-  margin-top: 20px;
-  overflow: hidden;
-  background: var(--line);
-}
-
-.loading-bar-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 30%;
-  height: 100%;
-  background: var(--accent);
-  animation: loading-slide 1.4s ease-in-out infinite;
-}
-
-/* Once the server reports something measurable, the bar fills instead. */
-.loading-bar-progress {
-  position: absolute;
-  inset: 0;
-  display: none;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.4s ease-out;
-}
-
-.loading-bar.is-measured .loading-bar-progress {
+.choice {
   display: block;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
 }
 
-.loading-bar.is-measured .loading-bar-fill {
-  display: none;
+.choice:hover {
+  background: var(--hover);
 }
 
-.loading-status {
-  margin: 10px 0 0;
-  color: var(--fg-3);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
+.choice-place {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-@keyframes loading-slide {
-  from {
-    transform: translateX(-100%);
-  }
+.choice-detail {
+  display: block;
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.steps {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--fg2);
+}
+
+.step.is-now,
+.step.is-done {
+  color: var(--fg);
+}
+
+.step-detail {
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.step-ring {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+}
+
+.step.is-now .step-ring {
+  border-color: var(--fg);
+  border-top-color: transparent;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
   to {
-    transform: translateX(340%);
+    transform: rotate(1turn);
+  }
+}
+
+.step-bar {
+  -webkit-appearance: none;
+  appearance: none;
+  grid-column: 2 / -1;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--press);
+}
+
+.step-bar::-webkit-progress-bar {
+  background: var(--press);
+}
+
+.step-bar::-webkit-progress-value {
+  background: var(--fg);
+}
+
+.step-bar::-moz-progress-bar {
+  background: var(--fg);
+}
+
+.opening-list-title {
+  margin: 36px 0 8px;
+  color: var(--fg2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.opening-list-title:focus {
+  outline: none;
+}
+
+.changes {
+  border-top: 1px solid var(--line);
+}
+
+.change-row {
+  position: relative;
+}
+
+.change-row + .change-row {
+  border-top: 1px solid var(--line);
+}
+
+.change {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.change:hover {
+  background: var(--hover);
+}
+
+.thumbnail {
+  display: block;
+  width: 88px;
+  height: 52px;
+  border-radius: 4px;
+}
+
+.change-text {
+  min-width: 0;
+}
+
+.change-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-name .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--fg2);
+}
+
+.change-title {
+  display: block;
+  overflow: hidden;
+  color: var(--fg2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-facts {
+  display: grid;
+  gap: 2px;
+  color: var(--fg2);
+  font-size: 12px;
+  text-align: right;
+}
+
+.change-counts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.change-counts b {
+  color: var(--fg);
+}
+
+/* In the margin beside the row, where it covers nothing. */
+.change-remove {
+  position: absolute;
+  top: calc(50% - 14px);
+  left: calc(100% + 10px);
+  opacity: 0;
+}
+
+.change-row:hover .change-remove,
+.change-row:focus-within .change-remove {
+  opacity: 1;
+}
+
+.examples {
+  display: grid;
+  gap: 8px;
+}
+
+.example-note {
+  margin-left: 10px;
+  color: var(--fg2);
+}
+
+@media (hover: none) {
+  .change-remove {
+    opacity: 1;
+  }
+}
+
+/* Without a margin to put it in, taking a change off the list gets a column of its own. */
+@media (max-width: 820px) {
+  .change {
+    margin-right: 28px;
+  }
+
+  .change-remove {
+    right: -8px;
+    left: auto;
+  }
+}
+
+@media (max-width: 899px) {
+  .panel {
+    bottom: 58px;
+  }
+
+  .pill {
+    max-width: calc(100% - 70px);
+  }
+}
+
+@media (max-width: 640px) {
+  .opening-column {
+    padding-top: 28px;
+  }
+
+  .opening-go {
+    flex-direction: column;
+  }
+
+  .opening-field {
+    flex: none;
+  }
+
+  .change {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .thumbnail {
+    width: 64px;
+    height: 38px;
+  }
+
+  .change-facts {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .change-counts {
+    justify-content: flex-start;
+  }
+
+  .keys {
+    white-space: normal;
+  }
+
+  .keys-combination {
+    flex-wrap: wrap;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading-bar-fill {
-    width: 100%;
-    animation: none;
-    opacity: 0.5;
+  .panel,
+  .panel.is-closed,
+  .panel-toggle {
+    transition: none;
   }
 
-  .loading-bar-progress {
-    transition: none;
+  .opening.is-arriving {
+    animation-duration: 0.01s;
+  }
+
+  .step.is-now .step-ring {
+    animation: none;
   }
 }
 
-@media (max-width: 860px) {
-  .landing,
-  .state-page {
-    padding-top: 12vh;
+/* With forced colors the browser paints its own, and a border says what a fill no longer can. */
+@media (forced-colors: active) {
+  .glass,
+  .context-menu,
+  .toast {
+    background: Canvas;
   }
 
-  .landing-examples li {
-    flex-direction: column;
-    gap: 2px;
+  .chip[aria-pressed="true"],
+  .segmented-option[aria-pressed="true"],
+  .file-row.is-selected {
+    outline: 2px solid Highlight;
   }
 }

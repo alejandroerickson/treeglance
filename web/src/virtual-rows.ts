@@ -1,13 +1,11 @@
-// Windowed rows for the sidebar's long lists. Only the rows in or near the
+// Windowed rows for a long list. Only the rows in or near the
 // visible part of a container are in the DOM, each placed at its index
 // times the row height; a spacer (the container's ::after, sized through
 // --virtual-height) keeps the scroll height of all of them. A re-render
-// builds a screenful of rows instead of thousands, so filtering, zooming
-// and opening folders stay within a frame however long the list is.
+// builds a screenful of rows instead of thousands, so finding files and going
+// into folders stay within a frame however long the list is.
 //
-// The container may scroll itself (the sidebar beside the map) or with
-// the page (stacked under it on narrow screens): the visible part is the
-// container's box clipped to the viewport either way.
+// The visible part is the container's box clipped to the viewport.
 
 import { assert } from "./assert.ts";
 
@@ -27,7 +25,7 @@ export interface VirtualRows {
   count: number;
   /** Rendered rows by index, in DOM order by index so Tab and screen readers meet them in order. */
   readonly rows: Map<number, HTMLElement>;
-  /** A row kept rendered wherever the list is scrolled: the tree's one Tab stop. */
+  /** A row kept rendered wherever the list is scrolled: the list's one Tab stop. */
   pinned: number;
 }
 
@@ -36,7 +34,6 @@ export function createVirtualRows(container: HTMLElement, rowHeight: number, cre
   const rows: VirtualRows = { container, rowHeight, createRow, count: 0, rows: new Map(), pinned: NO_ROW };
   const sync = () => syncVirtualRows(rows);
   container.addEventListener("scroll", sync, { passive: true });
-  window.addEventListener("scroll", sync, { passive: true });
   window.addEventListener("resize", sync, { passive: true });
   new ResizeObserver(sync).observe(container);
   return rows;
@@ -93,11 +90,6 @@ function currentRange(rows: VirtualRows): RowRange {
   const top = Math.max(box.top, 0) - origin;
   const bottom = Math.min(box.bottom, window.innerHeight) - origin;
   return visibleRowRange(top, bottom, rows.rowHeight, rows.count);
-}
-
-/** The row at `index` if it is rendered. */
-export function virtualRow(rows: VirtualRows, index: number): HTMLElement | null {
-  return rows.rows.get(index) ?? null;
 }
 
 /**

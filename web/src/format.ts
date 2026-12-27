@@ -44,14 +44,6 @@ export function formatChurn(additions: number, deletions: number): string {
   return `${formatAdditions(additions)} ${formatDeletions(deletions)}`;
 }
 
-/** Drops a zero side, so a new file reads "+120" rather than "+120 −0"; a pure rename reads "±0". */
-export function formatChurnNonZero(additions: number, deletions: number): string {
-  if (additions === 0 && deletions === 0) return "\u00b10";
-  if (deletions === 0) return formatAdditions(additions);
-  if (additions === 0) return formatDeletions(deletions);
-  return formatChurn(additions, deletions);
-}
-
 export function plural(count: number, singular: string, pluralForm: string): string {
   return `${formatCount(count)} ${count === 1 ? singular : pluralForm}`;
 }
@@ -67,4 +59,20 @@ export function formatWait(seconds: number): string {
   const remainder = minutes % 60;
   const hoursText = `${hours}${NO_BREAK_SPACE}h`;
   return remainder === 0 ? hoursText : `${hoursText} ${remainder}${NO_BREAK_SPACE}min`;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** "just now", "3 minutes ago", "yesterday", "12 days ago", then the date. */
+export function formatAgo(thenMs: number, nowMs: number): string {
+  const elapsed = Math.max(0, nowMs - thenMs);
+  if (elapsed < MINUTE_MS) return "just now";
+  if (elapsed < HOUR_MS) return `${plural(Math.floor(elapsed / MINUTE_MS), "minute", "minutes")} ago`;
+  if (elapsed < DAY_MS) return `${plural(Math.floor(elapsed / HOUR_MS), "hour", "hours")} ago`;
+  const days = Math.floor(elapsed / DAY_MS);
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  return `on ${new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" }).format(thenMs)}`;
 }

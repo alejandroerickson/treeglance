@@ -1,20 +1,10 @@
 // Methodology: conversions are checked by round trip and against known
-// reference values (white, black, WCAG's 21:1); the diff scale is checked at
-// its poles, midpoint and intensity extremes.
+// reference values (white, black, WCAG's 21:1); mixes at their ends and in
+// the middle.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  churnIntensity,
-  contrastRatio,
-  diffColor,
-  type DiffScale,
-  parseHexColor,
-  pickInk,
-  rgbToHex,
-  rgbToOklab,
-  oklabToRgb,
-} from "./color.ts";
+import { contrastOf, contrastRatio, inkOn, mixHex, parseHexColor, rgbToHex, rgbToOklab, oklabToRgb } from "./color.ts";
 
 const WHITE = parseHexColor("#ffffff");
 const BLACK = parseHexColor("#000000");
@@ -35,34 +25,18 @@ test("OKLab round-trips sRGB", () => {
   assert.ok(Math.abs(white.a) < 1e-6 && Math.abs(white.b) < 1e-6);
 });
 
-test("computes WCAG contrast and picks the better ink", () => {
+test("computes WCAG contrast and picks the ink that reads better", () => {
   assert.ok(Math.abs(contrastRatio(WHITE, BLACK) - 21) < 1e-9);
   assert.equal(contrastRatio(WHITE, WHITE), 1);
-  assert.equal(pickInk(parseHexColor("#1fab80"), WHITE, BLACK), BLACK);
-  assert.equal(pickInk(parseHexColor("#3b3f66"), WHITE, BLACK), WHITE);
+  assert.equal(contrastOf("#ffffff", "#000000"), contrastRatio(WHITE, BLACK));
+  assert.equal(inkOn("#8cab45"), "#0b0c0f");
+  assert.equal(inkOn("#238636"), "#ffffff");
 });
 
-const SCALE: DiffScale = {
-  base: rgbToOklab(parseHexColor("#1c1c20")),
-  deletions: rgbToOklab(parseHexColor("#c8363f")),
-  mixed: rgbToOklab(parseHexColor("#7c7c84")),
-  additions: rgbToOklab(parseHexColor("#1fab80")),
-};
-
-test("diff colors hit the poles at full churn and sit near the base at low churn", () => {
-  assert.equal(rgbToHex(diffColor(SCALE, 100, 0, 100)), "#1fab80");
-  assert.equal(rgbToHex(diffColor(SCALE, 0, 100, 100)), "#c8363f");
-  assert.equal(rgbToHex(diffColor(SCALE, 50, 50, 100)), "#7c7c84");
-  const faint = rgbToOklab(diffColor(SCALE, 1, 0, 10000));
-  const strong = rgbToOklab(diffColor(SCALE, 5000, 0, 10000));
-  assert.ok(faint.lightness < strong.lightness, "more churn reads brighter on the dark base");
-  assert.ok(faint.lightness > SCALE.base.lightness, "even one line stands apart from unchanged tiles");
-});
-
-test("churn intensity is logarithmic and bounded", () => {
-  assert.equal(churnIntensity(0, 100), 0);
-  assert.equal(churnIntensity(100, 100), 1);
-  assert.equal(churnIntensity(500, 100), 1);
-  assert.equal(churnIntensity(5, 0), 1);
-  assert.ok(churnIntensity(10, 10000) > 0.25, "small changes are not crushed to nothing");
+test("mixes from one color to the other", () => {
+  assert.equal(mixHex("#238636", "#da3633", 0), "#238636");
+  assert.equal(mixHex("#238636", "#da3633", 1), "#da3633");
+  const middle = rgbToOklab(parseHexColor(mixHex("#000000", "#ffffff", 0.5)));
+  assert.ok(Math.abs(middle.lightness - 0.5) < 0.01, "halfway looks halfway");
+  assert.throws(() => mixHex("#000000", "#ffffff", 1.5), /within/);
 });

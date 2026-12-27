@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeAtPoint, placeBelow, VIEWPORT_MARGIN_PX } from "./placement.ts";
+import { placeAtPoint, VIEWPORT_MARGIN_PX } from "./placement.ts";
 
 const SIZE = { width: 200, height: 100 };
 const VIEWPORT = { width: 1000, height: 800 };
@@ -32,14 +32,4 @@ test("the point is never under the menu, so the click that ends a touch misses i
 test("a box never crosses the margin, even when the viewport is too small for it", () => {
   const tiny = { width: 150, height: 60 };
   assert.deepEqual(placeAtPoint({ x: 3, y: 3 }, SIZE, tiny, GAP), { x: VIEWPORT_MARGIN_PX, y: VIEWPORT_MARGIN_PX });
-  assert.deepEqual(placeBelow({ left: 0, top: 0, right: 10, bottom: 10 }, SIZE, tiny, GAP), { x: VIEWPORT_MARGIN_PX, y: VIEWPORT_MARGIN_PX });
-});
-
-test("a tooltip sits under its control, moves above it only when that side has room, and slides in from the right edge", () => {
-  const control = { left: 300, top: 40, right: 360, bottom: 68 };
-  assert.deepEqual(placeBelow(control, SIZE, VIEWPORT, 6), { x: 300, y: 74 });
-  const low = { left: 300, top: 720, right: 360, bottom: 748 };
-  assert.deepEqual(placeBelow(low, SIZE, VIEWPORT, 6), { x: 300, y: 614 });
-  const right = { left: 950, top: 40, right: 990, bottom: 68 };
-  assert.deepEqual(placeBelow(right, SIZE, VIEWPORT, 6), { x: 1000 - VIEWPORT_MARGIN_PX - 200, y: 74 });
 });

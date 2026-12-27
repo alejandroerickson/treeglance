@@ -6,8 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeApiError, decodeBranchData, decodeLoadProgress, decodeLocalData, decodePullRequestData, FileStatus, NodeKind, parseRetryAfter } from "./decode.ts";
-import { buildHideableNodeByPath, buildLinkPaths } from "./hidden.ts";
-import { buildTreeIndex } from "./model.ts";
+import { filesOfTree, isChanged } from "./files.ts";
 import { loadFixtureJson, REAL_FIXTURE, TINY_FIXTURE } from "./test-support.ts";
 
 type TreeJson = Record<string, unknown[]>;
@@ -28,6 +27,9 @@ test("decodes the tiny fixture into typed columns", () => {
   assert.equal(data.tree.kinds[12], NodeKind.rest);
   assert.equal(data.tree.statuses[7], FileStatus.deleted);
   assert.equal(data.tree.deletions[7], 85);
+  assert.equal(data.tree.lines[2], 3200);
+  assert.equal(data.tree.movedFrom[8], "src/old-name.ts");
+  assert.equal(data.pullRequest.onGitHub, null);
   assert.equal(data.truncatedFiles, false);
   assert.equal(data.fetchedAtMs, Date.parse("2026-10-12T13:00:00Z"));
 });
@@ -50,6 +52,8 @@ function tinyBranchJson(): Record<string, unknown> {
   delete json["pullRequest"];
   json["branch"] = {
     repo: "wtreef",
+    folder: "/code/wtreef",
+    place: "~/wtreef",
     headRef: "local-mode",
     baseRef: "origin/main",
     baseSha: pullRequest["baseSha"],
@@ -67,6 +71,7 @@ test("decodes a local branch", () => {
   assert.equal(data.kind, "branch");
   assert.equal(data.branch.headRef, "local-mode");
   assert.equal(data.branch.uncommitted, true);
+  assert.deepEqual([data.branch.folder, data.branch.place], ["/code/wtreef", "~/wtreef"]);
   assert.equal(data.tree.nodeCount, 15);
 });
 
@@ -121,12 +126,7 @@ for (const [name, mutate, message] of violations) {
 // Node 9 is the expanded folder src/util, and 7 the deleted file src/old.ts beside it.
 test("a changed file may have the name of a folder it replaced or was replaced by, once", () => {
   const { tree } = decodePullRequestData(tinyWithTree((columns) => (columns["names"]![7] = "util")));
-  const index = buildTreeIndex(tree);
-  assert.deepEqual([index.paths[7], index.paths[9]], ["src/util", "src/util"]);
-  assert.equal(index.changedFiles.length, 7, "neither is dropped");
-  const linkPaths = buildLinkPaths(tree, index.paths);
-  assert.deepEqual([linkPaths[7], linkPaths[9]], ["src/util", "src/util/"]);
-  assert.equal(buildHideableNodeByPath(tree, linkPaths).get("src/util/"), 9);
+  assert.equal(filesOfTree(tree).filter(isChanged).length, 7, "neither is dropped");
   const twice = tinyWithTree((columns) => (columns["names"]![6] = columns["names"]![7] = "util"));
   assert.throws(() => decodePullRequestData(twice), /duplicates a sibling/);
   const unchanged = tinyWithTree((columns) => (columns["names"]![11] = "util"));
@@ -143,6 +143,8 @@ test("rejects a second rest node in one directory", () => {
     tree["additions"]!.push(0);
     tree["deletions"]!.push(0);
     tree["fileCounts"]!.push(1);
+    tree["lines"]!.push(0);
+    tree["movedFrom"]!.push("");
   });
   assert.throws(() => decodePullRequestData(json), /duplicates a sibling/);
 });
@@ -161,6 +163,14 @@ test("rejects bad pull request metadata", () => {
     (json["pullRequest"] as Record<string, unknown>)[field] = value;
     assert.throws(() => decodePullRequestData(json), message, field);
   }
+});
+
+test("a pull request read with git carries GitHub's own counts beside it", () => {
+  const json = loadFixtureJson(TINY_FIXTURE);
+  (json["pullRequest"] as Record<string, unknown>)["onGitHub"] = { additions: 1, deletions: 2, changedFiles: 3 };
+  assert.deepEqual(decodePullRequestData(json).pullRequest.onGitHub, { additions: 1, deletions: 2, changedFiles: 3 });
+  (json["pullRequest"] as Record<string, unknown>)["onGitHub"] = { additions: 1, deletions: 2 };
+  assert.throws(() => decodePullRequestData(json), /onGitHub\.changedFiles/);
 });
 
 test("rejects an unknown wire format version", () => {

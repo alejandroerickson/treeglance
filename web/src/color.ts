@@ -1,5 +1,4 @@
-// Color math for the canvas. Tile colors are mixed in OKLab so that equal
-// steps look equal, then converted back to sRGB once per tile per draw.
+// Color math. Colors are mixed in OKLab so that equal steps look equal.
 
 import { assert } from "./assert.ts";
 
@@ -14,9 +13,6 @@ export interface Oklab {
   readonly a: number;
   readonly b: number;
 }
-
-/** Every changed file sits at least this far from the unchanged tile color, so a one-line change is still visible. */
-export const DIFF_INTENSITY_FLOOR = 0.35;
 
 const HEX_COLOR_PATTERN = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
 
@@ -40,7 +36,7 @@ function decodeSrgbExactly(channel: number): number {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
-/** Channels are whole numbers almost always (parsed or rounded), and every tile's ink is picked through this at load. */
+/** Channels are whole numbers almost always (parsed or rounded). */
 const LINEAR_BY_CHANNEL = Float64Array.from({ length: 256 }, (_, channel) => decodeSrgbExactly(channel));
 
 function decodeSrgb(channel: number): number {
@@ -101,39 +97,33 @@ function luminanceContrast(first: number, second: number): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-/** The ink with the higher contrast against `background`. */
-export function pickInk(background: Rgb, light: Rgb, dark: Rgb): Rgb {
-  const behind = relativeLuminance(background);
-  return luminanceContrast(behind, relativeLuminance(light)) >= luminanceContrast(behind, relativeLuminance(dark)) ? light : dark;
+const hexMixes = new Map<string, string>();
+
+/** `from` moved by `amount` toward `to`. The few mixes a look needs are kept: tiles ask for them by the thousand. */
+export function mixHex(from: string, to: string, amount: number): string {
+  const key = `${from} ${to} ${amount}`;
+  let mix = hexMixes.get(key);
+  if (mix === undefined) {
+    mix = rgbToHex(oklabToRgb(mixOklab(rgbToOklab(parseHexColor(from)), rgbToOklab(parseHexColor(to)), amount)));
+    hexMixes.set(key, mix);
+  }
+  return mix;
 }
 
-export interface DiffScale {
-  readonly base: Oklab;
-  readonly deletions: Oklab;
-  readonly mixed: Oklab;
-  readonly additions: Oklab;
+export function contrastOf(first: string, second: string): number {
+  return contrastRatio(parseHexColor(first), parseHexColor(second));
 }
 
-/** Log scale, so a 10-line change and a 10,000-line change are both readable. */
-export function churnIntensity(churn: number, churnMax: number): number {
-  assert(churn >= 0, "churn is a count");
-  if (churnMax <= 0) return 1;
-  return Math.min(1, Math.log1p(churn) / Math.log1p(churnMax));
-}
+/** What a name on a colored tile is written in: whichever of the two reads better on it. */
+const INK_DARK = "#0b0c0f";
+const INK_LIGHT = "#ffffff";
+const inks = new Map<string, string>();
 
-/**
- * Diverging by polarity, intensity by churn. Hue goes from deletions
- * through a neutral midpoint to additions by additions / (additions +
- * deletions); the result is then pulled from the unchanged tile color
- * toward that hue by churn intensity, never less than the floor.
- */
-export function diffColor(scale: DiffScale, additions: number, deletions: number, churnMax: number): Rgb {
-  const churn = additions + deletions;
-  const additionShare = churn === 0 ? 0.5 : additions / churn;
-  const full =
-    additionShare >= 0.5
-      ? mixOklab(scale.mixed, scale.additions, (additionShare - 0.5) * 2)
-      : mixOklab(scale.mixed, scale.deletions, (0.5 - additionShare) * 2);
-  const strength = DIFF_INTENSITY_FLOOR + (1 - DIFF_INTENSITY_FLOOR) * churnIntensity(churn, churnMax);
-  return oklabToRgb(mixOklab(scale.base, full, strength));
+export function inkOn(background: string): string {
+  let ink = inks.get(background);
+  if (ink === undefined) {
+    ink = contrastOf(background, INK_DARK) > contrastOf(background, INK_LIGHT) ? INK_DARK : INK_LIGHT;
+    inks.set(background, ink);
+  }
+  return ink;
 }
