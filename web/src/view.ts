@@ -100,7 +100,7 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   root.replaceChildren(page);
   // Before the parts are built: the map needs the size of the window it fills.
   const map = createMap(stage, files, query.size, look, {
-    cover: () => (view === null ? coverOf(isNarrow()) : coverOf(view.isPanelClosed)),
+    cover: (width) => coverOf(width, view?.isPanelClosed === true),
     avoid: () => (view?.pillBox == null ? [] : [view.pillBox]),
     onChange: () => withView(showPlace),
     onRest: () => withView(rest),
@@ -166,7 +166,7 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
     theme,
     pair,
     look,
-    isPanelClosed: isNarrow(),
+    isPanelClosed: window.innerWidth < NARROW_WIDTH_PX,
     pillBox: null,
     listKey: "",
     lastInput: "mouse",
@@ -192,13 +192,9 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   stage.focus({ preventScroll: true });
 }
 
-function isNarrow(): boolean {
-  return window.innerWidth < NARROW_WIDTH_PX;
-}
-
 /** In a narrow window the panel covers nearly all of the map, so the camera does not make room for it. */
-function coverOf(isPanelClosed: boolean): number {
-  return isPanelClosed || isNarrow() ? 0 : PANEL_COVER_PX;
+function coverOf(width: number, isPanelClosed: boolean): number {
+  return isPanelClosed || width < NARROW_WIDTH_PX ? 0 : PANEL_COVER_PX;
 }
 
 function toggled<Item>(items: ReadonlySet<Item>, item: Item): ReadonlySet<Item> {
@@ -267,11 +263,20 @@ function measurePill(view: View): void {
   view.map.redraw();
 }
 
+/** The camera came to rest. */
 function rest(view: View): void {
   saveAddress(view);
+  describeSelected(view);
+}
+
+/** Without a mouse nothing points at the chosen file, so its tooltip comes by itself. */
+function describeSelected(view: View): void {
   const { selected } = view.map;
-  if (view.lastInput === "mouse" || selected === null || selected.file === null) return;
+  if (view.lastInput === "mouse" || selected === null || selected.file === null || view.map.isFlying) return;
   const tile = view.map.rectOf(selected);
+  // Not over the panel, whose row says the same.
+  const panelLeft = view.isPanelClosed ? Number.POSITIVE_INFINITY : view.panel.root.getBoundingClientRect().left;
+  if (view.panel.root.contains(document.activeElement) || tile.x + tile.width > panelLeft) return;
   showTooltip(view, selected, { x: tile.x + 20, y: tile.y + tile.height / 2 });
 }
 
@@ -302,12 +307,11 @@ function showTooltip(view: View, node: MapNode, pointer: { readonly x: number; r
 /** What another click does; "" when it does nothing. */
 function nextClick(view: View, node: MapNode): string {
   const { file } = node;
-  const isByKeys = view.lastInput === "keys";
-  if (file === null) return isByKeys ? "Enter goes in" : "Click to go in";
-  if (node !== view.map.selected) return isByKeys ? "Enter selects it" : "Click to select";
+  if (file === null) return "Click to go in";
+  if (node !== view.map.selected) return "Click to select";
   if (!canOpen(view, file)) return "";
-  const where = view.key.kind === "folder" ? "opens it in your editor" : "opens its diff on GitHub";
-  return isByKeys ? `Enter ${where}` : `Another click ${where}`;
+  const act = { mouse: "Another click", touch: "Another tap", keys: "Enter" }[view.lastInput];
+  return `${act} opens ${view.key.kind === "folder" ? "it in your editor" : "its diff on GitHub"}`;
 }
 
 /* ---- opening a file ---- */
@@ -578,7 +582,7 @@ function handleKey(view: View, key: string, isOnMap: boolean): boolean {
   if (arrow !== undefined) {
     if (!isOnMap) return false;
     map.moveSelection(arrow[0], arrow[1]);
-    if (map.selected !== null) rest(view);
+    describeSelected(view);
     return true;
   }
   switch (key.length === 1 ? key.toLowerCase() : key) {

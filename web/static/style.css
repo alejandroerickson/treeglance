@@ -857,7 +857,7 @@ a.panel-source:hover {
 }
 
 .pill-button {
-  flex: 0 1 auto;
+  flex: 0 100 auto;
   min-width: 24px;
   height: 26px;
   padding: 0 6px;
@@ -880,11 +880,12 @@ a.panel-source:hover {
   outline-offset: -2px;
 }
 
-/* The last one says where the reader is, so it is the last to give way. */
+/* The last one says where the reader is, so it is the last to give way, and then from its start. */
 .pill-button.is-here {
-  flex-shrink: 0.2;
+  flex-shrink: 1;
   color: var(--fg);
   font-weight: 600;
+  direction: rtl;
 }
 
 .pill-button.is-out {

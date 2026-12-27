@@ -37,3 +37,12 @@ export function pathText(className: string, path: string): HTMLElement {
   text.append(element("span", "file-name", path.slice(slash + 1)));
   return text;
 }
+
+/**
+ * A path in an element that is cut from the left (see "direction: rtl" in
+ * style.css), because its end says more than its start. The marks keep the
+ * slashes at its ends where they belong.
+ */
+export function endFirst(path: string): string {
+  return path === "" ? "" : `\u200e${path}\u200e`;
+}

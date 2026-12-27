@@ -2,7 +2,7 @@
 // center, the keys above them, where the reader is, the tooltip, and the
 // panel's icon. None of them ever moves the map.
 
-import { append, button, element } from "./dom.ts";
+import { append, button, element, endFirst } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
 /* ---- moving around ---- */
@@ -117,7 +117,8 @@ export function createPill(onOut: () => void): Pill {
       crumbs.forEach((crumb, index) => {
         if (index > 0) children.push(icon("chevron"));
         const isLast = index === crumbs.length - 1;
-        const step = button(isLast ? "pill-button is-here" : "pill-button", crumb.name);
+        const step = button(isLast ? "pill-button is-here" : "pill-button", isLast ? endFirst(crumb.name) : crumb.name);
+        step.title = crumb.name;
         if (isLast) step.setAttribute("aria-current", "location");
         step.addEventListener("click", crumb.go);
         children.push(step);

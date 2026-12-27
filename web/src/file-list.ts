@@ -5,9 +5,8 @@
 // The list is one Tab stop. The arrow keys move along the rows, each marking
 // its tile on the map; Enter flies to a file, and Enter again opens it.
 
-import { append, button, element } from "./dom.ts";
-import type { MapFile } from "./files.ts";
-import { changedLines } from "./files.ts";
+import { append, button, element, endFirst } from "./dom.ts";
+import { changedLines, type MapFile } from "./files.ts";
 import { formatAdditions, formatDeletions } from "./format.ts";
 import { icon } from "./icons.ts";
 import type { Look } from "./look.ts";
@@ -72,9 +71,7 @@ export function createFileList(actions: FileListActions): FileList {
     const counts = element("span", "counts");
     if (file.additions > 0) counts.append(element("span", "add", formatAdditions(file.additions)));
     if (file.deletions > 0) counts.append(element("span", "del", formatDeletions(file.deletions)));
-    const below = folderBelow(file.path, folder);
-    // The end of a path says more than its start, so that is what stays in view; the marks keep its slashes in order.
-    append(main, smallTile(look, file), element("span", "file-name", file.name), element("span", "file-folder", below === "" ? "" : `‎${below}‎`), counts);
+    append(main, smallTile(look, file), element("span", "file-name", file.name), element("span", "file-folder", endFirst(folderBelow(file.path, folder))), counts);
     row.append(main);
     if (file === selected) markSelected(row, file, true);
     return row;

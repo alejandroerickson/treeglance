@@ -47,8 +47,8 @@ export interface MapPoint {
 }
 
 export interface MapCallbacks {
-  /** How much of the right side of the map the open panel covers. */
-  readonly cover: () => number;
+  /** How much of the right side of the map the open panel covers, in a window this wide. */
+  readonly cover: (width: number) => number;
   /** What floats where a label could be, in the map's own pixels. */
   readonly avoid: () => readonly Rect[];
   /** The reader went in or out, or chose something else. */
@@ -68,6 +68,7 @@ export interface MapView {
   readonly focus: MapNode;
   readonly selected: MapNode | null;
   readonly hovered: MapNode | null;
+  readonly isFlying: boolean;
   /** Where a tile is in the window, in the map's own pixels. */
   rectOf: (node: MapNode) => Rect;
   /** The tile of a file, or null when it is hidden. */
@@ -176,6 +177,9 @@ function createView(stage: HTMLElement, state: MapState): MapView {
     get hovered() {
       return state.hovered;
     },
+    get isFlying() {
+      return state.flight !== 0;
+    },
     rectOf: (node) => screenRect(state.camera, node),
     tileOf: (file) => state.tileByFile.get(file) ?? null,
     goTo: (area) => goTo(state, area, null),
@@ -206,7 +210,7 @@ function createView(stage: HTMLElement, state: MapState): MapView {
 }
 
 function viewportOf(state: MapState): Viewport {
-  return { width: state.width, height: state.height, margin: MAP_MARGIN, cover: state.callbacks.cover() };
+  return { width: state.width, height: state.height, margin: MAP_MARGIN, cover: state.callbacks.cover(state.width) };
 }
 
 function fitted(state: MapState, area: MapNode): Camera {
