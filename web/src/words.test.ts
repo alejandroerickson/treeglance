@@ -71,6 +71,7 @@ test("the tooltip keeps off its tile", () => {
   assert.equal(placeTooltip({ x: 100, y: 700, width: 50, height: 80 }, { x: 120, y: 720 }, size, window).y, 632, "above when there is no room below");
   assert.equal(placeTooltip({ x: 0, y: -50, width: 900, height: 900 }, { x: 990, y: 300 }, size, window).y, 318, "at the pointer when the tile fills the window");
   assert.equal(placeTooltip(null, { x: 990, y: 790 }, size, window).x, 792, "never past the edge");
+  assert.equal(placeTooltip(null, { x: 640, y: 400 }, size, { ...window, width: 668 }).x, 460, "nor over the panel, when the room ends there");
 });
 
 test("the panel's icon is solid near the pointer and faint far from it", () => {

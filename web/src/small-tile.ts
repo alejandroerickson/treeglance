@@ -19,10 +19,11 @@ export function smallTile(look: Look, file: MapFile): HTMLElement {
   return tile(file.kind, fileFill(look, file));
 }
 
-/** From a file that lost most of its lines to one that gained most of them, by way of small edits of each sort. */
+/** From a file that lost most of its lines to one that gained most of them, by way of small edits and an even one. */
 const EDITS: ReadonlyArray<readonly [additions: number, deletions: number, share: number]> = [
   [0, 1, 1],
   [0, 1, 0.1],
+  [1, 1, 1],
   [1, 0, 0.1],
   [1, 0, 1],
 ];

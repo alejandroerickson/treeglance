@@ -15,7 +15,7 @@ colors:
   dark-press: "rgba(255,255,255,.13)"
   dark-same: "#3e414c"
   dark-still: "#23252c"
-  dark-plate: "rgba(14,15,18,.8)"
+  dark-plate: "rgba(14,15,18,.88)"
   # Light theme, neutrals.
   light-ground: "#eceef2"
   light-glass: "rgba(250,250,252,.78)"
@@ -23,7 +23,7 @@ colors:
   light-shine: "rgba(255,255,255,.75)"
   light-fg: "#14161b"
   light-fg2: "#4a4e59"
-  light-fg3: "#5c606b"
+  light-fg3: "#555964"
   light-line: "rgba(16,18,24,.13)"
   light-hover: "rgba(16,18,24,.06)"
   light-press: "rgba(16,18,24,.11)"
@@ -40,8 +40,8 @@ colors:
   dark-del-text: "#f85149"
   light-add: "#1f883d"
   light-del: "#cf222e"
-  light-add-text: "#197b35"
-  light-del-text: "#d1242f"
+  light-add-text: "#166b2e"
+  light-del-text: "#b91c27"
   # Data pair 2, blue and amber.
   dark-add-blue-amber: "#4f86cc"
   dark-del-blue-amber: "#d08a4a"
@@ -234,10 +234,10 @@ Gray everywhere, and one pair of data colors that the reader picks.
 
 The data pair. The first color means lines added, the second means lines deleted. There are three pairs, each with a dark and a light value.
 
-- **Green and red** (`dark-add`, `dark-del`, `light-add`, `light-del`): the default pair, because it is what readers know from GitHub. The fills are GitHub's `bgColor-success-emphasis` and `bgColor-danger-emphasis`, and the numbers its `fgColor-success` and `fgColor-danger`; the light green number is a hair darker than GitHub's, which falls short of 4.5:1 on the bare ground. It is weak for red and green color blindness: about 6.3 delta E for deuteranopia in dark and 3.6 in light, where 8 is comfortable. So the gloss on new files, the hatch on deleted ones and the fixed order of an opened tile (added above deleted) must always be there, and the blue and amber button says that it is easier with color blindness.
+- **Green and red** (`dark-add`, `dark-del`, `light-add`, `light-del`): the default pair, because it is what readers know from GitHub. The fills are GitHub's `bgColor-success-emphasis` and `bgColor-danger-emphasis`, and the numbers its `fgColor-success` and `fgColor-danger`; the light numbers are darker than GitHub's, which are for white: here tiles show through behind them. It is weak for red and green color blindness: about 6.3 delta E for deuteranopia in dark and 3.6 in light, where 8 is comfortable. So the gloss on new files, the hatch on deleted ones and the fixed order of an opened tile (added above deleted) must always be there, and the blue and amber button says that it is easier with color blindness.
 - **Blue and amber** (`*-blue-amber`): colorblind readers can tell the two apart in both themes.
 - **Lime and violet** (`*-lime-violet`): clear with red and green color blindness in both themes. It is weaker with the rare blue and yellow kind.
-- **Text twins** (`*-add-text`, `*-del-text`): a number written in a data color (such as +1,204 or −88) never uses the tile color itself. Green and red use GitHub's own text colors. The other pairs use a twin mixed toward the text color in OKLab: 34 percent in the dark theme (lighter), 30 percent in the light theme (darker). Every twin reaches at least 4.8:1 on the plain glass fill.
+- **Text twins** (`*-add-text`, `*-del-text`): a number written in a data color (such as +1,204 or −88) never uses the tile color itself. Green and red use GitHub's own text colors, darkened in the light theme. The other pairs use a twin mixed toward the text color in OKLab: 34 percent in the dark theme (lighter), 30 percent in the light theme (darker). Every twin reaches at least 4.5:1 on the bare ground and on an area's plate over any tile.
 
 ### Neutral
 
@@ -251,8 +251,8 @@ Each name exists once per theme (`dark-…` and `light-…`).
 - **Glass** (`glass`), **edge** (`edge`), **shine** (`shine`): the fill of a floating surface at 78 percent, its hairline border, and the 1px highlight along its top inside edge.
 - **Line** (`line`): borders of controls and dividers inside the panel.
 - **Hover** (`hover`) and **press** (`press`): tints of the text color, laid over whatever is below. Hover is also the fill of a text field. Press is also the fill of the selected row in the file list.
-- **Plate** (`plate`): the patch behind an area's label on the map, the ground color at 80 to 84 percent.
-- **Tile ink** (`tile-ink-dark`, `tile-ink-light`): a file name written on a colored tile uses whichever of the two contrasts more with that tile. It reaches at least 4.5:1 in every pair and theme.
+- **Plate** (`plate`): the patch behind an area's label on the map, near the ground color at 88 percent in the dark theme and 84 in the light one.
+- **Tile ink** (`tile-ink-dark`, `tile-ink-light`): a file name written on a colored tile uses whichever of the two contrasts more with that tile. It reaches at least 4.4:1 in every pair and theme, and it is never made fainter.
 
 ### Named Rules
 
@@ -361,7 +361,7 @@ A tile is one color, from faint to full. Three colors on every tile were tried f
 - **Untouched:** the untouched-file gray. It appears only when tiles are sized by file size.
 - **Opened:** the edited tile that is pointed at or chosen shows its parts, from top to bottom: left alone, added, deleted. Each is as tall as its true share of the file, and never thinner than 2px. The ring goes 3px outside the tile, so that all three can be seen. A name that runs over two parts is written in the ink that suits each.
 - **Together:** in every folder that holds files of more than one kind, or files beside folders, the files of each kind sit together in a group of their own, called after the folder ("src/new files"). It keeps new files from making a checkerboard with edited ones.
-- **Small tile:** the same fill at 12 by 12px, used in chips, list rows and the tooltip. It is the legend. The Edited chip has a strip of four instead: all deleted, a little deleted, a little added, all added.
+- **Small tile:** the same fill at 12 by 12px, used in chips, list rows and the tooltip. It is the legend. The Edited chip has a strip of five instead: all deleted, a little deleted, as much added as deleted, a little added, all added.
 
 ### Buttons
 
@@ -370,7 +370,7 @@ A tile is one color, from faint to full. Three colors on every tile were tried f
 - **Primary:** the inverse of the ground, weight 600. Hover drops it to 90 percent opacity, press to 80.
 - **Icon button:** 28 by 28px, no visible border, second text color; main text color on hover.
 - **Hover / press:** the hover tint, then the press tint, over 120ms.
-- **Focus:** a 2px outline in the text color, 2px away. The same on every focusable thing.
+- **Focus:** a 2px outline in the text color, 2px away. The same on every focusable thing. The map has the focus from the start, so its outline (3px inside the window) shows only once the reader uses the keys, and only while no file is chosen: a chosen file has its own ring.
 - **Disabled:** 45 percent opacity.
 
 ### Chips
@@ -406,10 +406,9 @@ A key is 18px high with at least 18px width, a 1px line border and 4px corners, 
 
 ### Glass surfaces
 
-- **Panel:** 320px wide, 8px corners. It slides in and out over 220ms (`cubic-bezier(.16,1,.3,1)`) while fading over 180ms. With reduced motion it does not animate.
+- **Panel:** 320px wide, 8px corners. It slides in and out over 220ms (`cubic-bezier(.16,1,.3,1)`) while fading over 180ms. With reduced motion it does not animate. The list takes the room that is left and scrolls by itself; in a window too short for that the whole panel scrolls.
 - **Pill and controls:** 34px high, 12px text.
-- **Tooltip:** 8px by 10px padding, at most 380px wide: a small tile and the path in the main text color, what happened in the second (for an edited file, about how much of it), and what a click will do in the third. It never lies on the file it is about: it goes 8px below the tile, or else above it, and only at the pointer when the tile fills the window. For a folder it is at the pointer.
-
+- **Tooltip:** 8px by 10px padding, at most 380px wide: a small tile and the path in the main text color, what happened in the second (for an edited file, about how much of it), and what a click will do in the third. It never lies on the file it is about: it goes 8px below the tile, or else above it, and only at the pointer when the tile fills the window. For a folder it is at the pointer. It never lies over the panel either, unless the window is too narrow for both.
 - **Menu:** on a right click, a long press or the menu key: the tile's path, then 28px rows (40px for a finger) with what can be done: go in or open it, hide it, copy its path. The row under the pointer or the keys has the press tint.
 - **Message:** 34px high, above the controls, for six seconds: what was hidden, with Undo, or why something did not work.
 

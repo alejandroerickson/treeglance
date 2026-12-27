@@ -410,7 +410,13 @@ kbd {
   -webkit-touch-callout: none;
 }
 
+/* Around the canvas, which would cover an outline of the box it is in. */
 .stage:focus-visible {
+  outline: none;
+}
+
+.stage.shows-focus:focus-visible .map-canvas {
+  outline: 2px solid var(--fg);
   outline-offset: -3px;
 }
 
@@ -462,6 +468,9 @@ kbd {
   width: 320px;
   max-width: calc(100% - 24px);
   min-height: 0;
+  /* A window too short for all of its parts scrolls them. */
+  overflow: hidden auto;
+  scrollbar-width: thin;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s, visibility 0s;
 }
 
@@ -614,7 +623,6 @@ a.panel-source:hover {
   display: grid;
   flex: none;
   gap: 10px;
-  max-height: 55%;
   padding: 0 14px 14px;
 }
 
@@ -624,6 +632,7 @@ a.panel-source:hover {
 }
 
 .panel-filters .chips:last-of-type {
+  max-height: max(92px, 30vh);
   overflow-y: auto;
   /* Room for the focus ring, which the scrolling box would cut. */
   margin: -4px;
@@ -633,9 +642,9 @@ a.panel-source:hover {
 
 .panel-files {
   display: flex;
-  flex: 1;
+  flex: 1 0 0;
   flex-direction: column;
-  min-height: 96px;
+  min-height: 150px;
   padding: 10px 6px 0;
   border-top: 1px solid var(--line);
 }
@@ -946,6 +955,8 @@ a.panel-source:hover {
   grid-template-columns: auto auto;
   align-items: center;
   gap: 7px 18px;
+  /* Its left edge is in the middle, which leaves it only half of the window otherwise. */
+  width: max-content;
   max-width: calc(100% - 24px);
   padding: 12px 14px;
   color: var(--fg2);
@@ -1234,6 +1245,11 @@ a.panel-source:hover {
   height: 44px;
   padding: 0 20px;
   font-size: 15px;
+}
+
+/* It has the focus only for a screen reader to start from. */
+.opening-notice:focus {
+  outline: none;
 }
 
 .opening-hint {
@@ -1527,6 +1543,7 @@ a.panel-source:hover {
 
   .change {
     grid-template-columns: 64px minmax(0, 1fr);
+    row-gap: 4px;
   }
 
   .thumbnail {

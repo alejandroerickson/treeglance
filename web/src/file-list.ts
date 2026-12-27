@@ -117,8 +117,8 @@ export function createFileList(actions: FileListActions): FileList {
     if (file === null) return;
     event.preventDefault();
     const box = event.target instanceof Element ? event.target.getBoundingClientRect() : null;
-    // The menu key has no pointer; the row it is on does as well.
-    actions.onMenu(file, event.button === 2 || box === null ? event : { clientX: box.left + 24, clientY: box.bottom });
+    // The menu key has no pointer; the row it is on does as well. Ctrl and a click is a right click on macOS.
+    actions.onMenu(file, event.button === 2 || event.ctrlKey || box === null ? event : { clientX: box.left + 24, clientY: box.bottom });
   });
   rowsBox.addEventListener("focusin", (event) => {
     if (event.target instanceof Element && event.target.matches(".file-main:focus-visible")) actions.onPoint(fileAt(event.target));
@@ -149,7 +149,7 @@ export function createFileList(actions: FileListActions): FileList {
       folder = nextFolder;
       look = nextLook;
       noteBox.textContent = note;
-      noteBox.hidden = files.length > 0;
+      noteBox.hidden = files.length > 0 || note === "";
       rowsBox.hidden = files.length === 0;
       rowsBox.scrollTop = 0;
       active = Math.max(0, selected === null ? 0 : files.indexOf(selected));

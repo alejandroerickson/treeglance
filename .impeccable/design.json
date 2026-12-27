@@ -187,7 +187,7 @@
       "dark-plate": {
         "role": "neutral",
         "displayName": "Label plate, dark",
-        "canonical": "rgba(14,15,18,.8)",
+        "canonical": "rgba(14,15,18,.88)",
         "tonalRamp": [
           "#0a0b0d",
           "#232427",
@@ -292,7 +292,7 @@
       "light-fg3": {
         "role": "neutral",
         "displayName": "Text, third, light",
-        "canonical": "#5c606b",
+        "canonical": "#555964",
         "tonalRamp": [
           "#090b10",
           "#20242d",
@@ -622,7 +622,7 @@
       "light-add-text": {
         "role": "primary",
         "displayName": "Added, text, GitHub green and red, light",
-        "canonical": "#197b35",
+        "canonical": "#166b2e",
         "tonalRamp": [
           "#000e01",
           "#002c06",
@@ -652,7 +652,7 @@
       "light-del-text": {
         "role": "primary",
         "displayName": "Deleted, text, GitHub green and red, light",
-        "canonical": "#d1242f",
+        "canonical": "#b91c27",
         "tonalRamp": [
           "#1b0001",
           "#480004",
@@ -906,8 +906,8 @@
           "#f85149"
         ],
         "lightText": [
-          "#197b35",
-          "#d1242f"
+          "#166b2e",
+          "#b91c27"
         ],
         "colorblind": "GitHub's own colors. Weak for red and green color blindness (about 6.3 delta E for deuteranopia in dark, 3.6 in light). The gloss on new files, the hatch on deleted ones and the fixed order of an opened tile carry the difference."
       },

@@ -53,7 +53,7 @@ const THEMES: Readonly<Record<Theme, ThemeTokens>> = {
     press: "rgba(255,255,255,.13)",
     same: "#3e414c",
     still: "#23252c",
-    plate: "rgba(14,15,18,.8)",
+    plate: "rgba(14,15,18,.88)",
     faint: "#1b1d23",
     even: "#9c9b9e",
   },
@@ -66,7 +66,7 @@ const THEMES: Readonly<Record<Theme, ThemeTokens>> = {
     shadow: "0 18px 44px -16px rgba(30,34,48,.38), 0 2px 6px rgba(30,34,48,.10)",
     fg: "#14161b",
     fg2: "#4a4e59",
-    fg3: "#5c606b",
+    fg3: "#555964",
     line: "rgba(16,18,24,.13)",
     hover: "rgba(16,18,24,.06)",
     press: "rgba(16,18,24,.11)",
@@ -95,12 +95,12 @@ export interface Pair {
 const mixed = (add: string, del: string): PairColors => ({ add, del, addText: "", delText: "" });
 
 export const PAIRS: Readonly<Record<PairKey, Pair>> = {
-  // GitHub's own: Primer's success and danger, emphasis for fills and text colors for numbers. The light green is a
-  // hair darker than its #1a7f37, which falls short of 4.5:1 on the bare ground.
+  // GitHub's own: Primer's success and danger, emphasis for fills and text colors for numbers. The light ones for
+  // numbers are darker than Primer's #1a7f37 and #d1242f, which are for white; here tiles show through behind them.
   "green-red": {
     name: "Green and red",
     dark: { add: "#238636", del: "#da3633", addText: "#3fb950", delText: "#f85149" },
-    light: { add: "#1f883d", del: "#cf222e", addText: "#197b35", delText: "#d1242f" },
+    light: { add: "#1f883d", del: "#cf222e", addText: "#166b2e", delText: "#b91c27" },
   },
   "blue-amber": { name: "Blue and amber, easier with color blindness", dark: mixed("#4f86cc", "#d08a4a"), light: mixed("#3a72ba", "#c2752b") },
   "lime-violet": { name: "Lime and violet", dark: mixed("#8cab45", "#8a7fd6"), light: mixed("#6f9330", "#7565c9") },

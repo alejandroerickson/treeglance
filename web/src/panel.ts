@@ -66,7 +66,7 @@ const TYPES_SHOWN = 5;
 
 const KIND_HINTS: Readonly<Record<FileKind, string>> = {
   new: "New files are glossy",
-  edited: "Greener: more lines added. Redder: more deleted. Stronger: more of the file changed.",
+  edited: "Greener: more lines added. Redder: more deleted. Gray: as much added as deleted. Stronger: more of the file changed.",
   deleted: "Deleted files are striped",
   moved: "Moved files have a dashed outline",
   untouched: "",
@@ -77,7 +77,7 @@ function kindHint(kind: FileKind, pair: PairKey): string {
   if (kind !== FileKind.edited) return KIND_HINTS[kind];
   const [added, deleted] = pair.split("-");
   if (added === "green") return KIND_HINTS.edited;
-  return `More ${added}: more lines added. More ${deleted}: more deleted. Stronger: more of the file changed.`;
+  return `More ${added}: more lines added. More ${deleted}: more deleted. Gray: as much added as deleted. Stronger: more of the file changed.`;
 }
 
 export function createPanel(facts: ChangeFacts, changed: readonly MapFile[], list: FileList, actions: PanelActions): Panel {
@@ -286,10 +286,13 @@ function createHeader(facts: ChangeFacts, hiddenLine: HTMLElement): HTMLElement 
   if (facts.additions > 0) totals.append(element("span", "add", formatAdditions(facts.additions)));
   if (facts.deletions > 0) totals.append(element("span", "del", formatDeletions(facts.deletions)));
   hiddenLine.hidden = true;
+  const title = element("h1", "panel-title", facts.title);
+  // It is cut after two lines.
+  title.title = facts.title;
   return append(
     element("header", "panel-head"),
     append(element("div", "panel-top"), home, source),
-    element("h1", "panel-title", facts.title),
+    title,
     totals,
     ...facts.notes.map((note) => element("p", "panel-line", note)),
     hiddenLine,

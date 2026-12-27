@@ -58,14 +58,12 @@ const COUNT_FONT = `${TEXT_SIZE}px ${MAP_FONT}`;
 const FILE_LABEL_WIDTH_MIN = 40;
 const FILE_LABEL_HEIGHT_MIN = 20;
 const FILE_COUNTS_HEIGHT_MIN = 38;
-const FILE_COUNTS_OPACITY = 0.82;
 const AREA_LABEL_WIDTH_MIN = 52;
 const AREA_LABEL_HEIGHT_MIN = 28;
 /** Outside the area the reader is in, only files this large (as a share of the window) say their names. */
 const FAR_NAME_SHARE = 0.012;
 const FAR_NAME_WIDTH_MIN = 84;
 const FAR_NAME_HEIGHT_MIN = 44;
-const FAR_NAME_OPACITY = 0.86;
 /** The ring around an opened tile goes outside it, so that all of its parts can be seen. */
 const OPEN_RING_OUTSET = 3;
 
@@ -283,9 +281,7 @@ function drawFileLabel(context: CanvasRenderingContext2D, scene: Scene, node: Ma
     context.fillText(name, x + 7, y + 17);
     if (!hasCounts) return;
     context.font = COUNT_FONT;
-    context.globalAlpha = FILE_COUNTS_OPACITY;
     context.fillText(counts, x + 7, y + 32);
-    context.globalAlpha = 1;
   });
 }
 
@@ -320,9 +316,7 @@ function drawFarNames(context: CanvasRenderingContext2D, scene: Scene, node: Map
   clearPatch(context, scene, file, x + 3, y + 4, width + 8, 18);
   writeOnTile(context, scene, node, file, () => {
     context.font = FILE_FONT;
-    context.globalAlpha = FAR_NAME_OPACITY;
     context.fillText(name, x + 7, y + 17);
-    context.globalAlpha = 1;
   });
 }
 

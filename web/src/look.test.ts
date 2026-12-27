@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contrastOf } from "./color.ts";
+import { contrastOf, parseHexColor, rgbToHex } from "./color.ts";
 import { editFill } from "./fill.ts";
 import { type Look, PAIR_KEYS, resolveLook, type Theme } from "./look.ts";
 
@@ -16,10 +16,27 @@ const READABLE = 4.5;
 /** Primer's green on white text is a little under it (GitHub's own buttons have it), so names get this at least. */
 const READABLE_ON_GREEN = 4.4;
 
+/** What `rgba(…)` looks like over a color. */
+function over(translucent: string, below: string): string {
+  const [red = 0, green = 0, blue = 0, alpha = 0] = (translucent.match(/[\d.]+/g) ?? []).map(Number);
+  const under = parseHexColor(below);
+  const blend = (top: number, bottom: number): number => top * alpha + bottom * (1 - alpha);
+  return rgbToHex({ red: blend(red, under.red), green: blend(green, under.green), blue: blend(blue, under.blue) });
+}
+
 for (const [name, look] of LOOKS) {
   test(`${name}: text can be read on the page and in its colors`, () => {
     for (const color of [look.fg, look.fg2, look.fg3, look.addText, look.delText]) {
       assert.ok(contrastOf(color, look.ground) >= READABLE, `${color} on ${look.ground}: ${contrastOf(color, look.ground).toFixed(2)}`);
+    }
+  });
+
+  test(`${name}: an area's label can be read over any tile`, () => {
+    for (const tile of [look.add, look.del, look.even, look.same, look.still, look.ground]) {
+      const plate = over(look.plate, tile);
+      for (const color of [look.fg, look.fg2, look.addText, look.delText]) {
+        assert.ok(contrastOf(color, plate) >= READABLE, `${color} on the plate over ${tile}: ${contrastOf(color, plate).toFixed(2)}`);
+      }
     }
   });
 

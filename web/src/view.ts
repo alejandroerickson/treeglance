@@ -232,6 +232,7 @@ function saveAddress(view: View): void {
 function showPlace(view: View): void {
   const { map } = view;
   view.tooltip.hide();
+  showFocus(view);
   const trail = areaTrail(map.focus);
   view.pill.show(trail.map((area, index) => ({ name: crumbName(area, trail[index - 1] ?? null), go: () => map.goTo(area) })));
   measurePill(view);
@@ -274,10 +275,14 @@ function describeSelected(view: View): void {
   const { selected } = view.map;
   if (view.lastInput === "mouse" || selected === null || selected.file === null || view.map.isFlying) return;
   const tile = view.map.rectOf(selected);
-  // Not over the panel, whose row says the same.
-  const panelLeft = view.isPanelClosed ? Number.POSITIVE_INFINITY : view.panel.root.getBoundingClientRect().left;
-  if (view.panel.root.contains(document.activeElement) || tile.x + tile.width > panelLeft) return;
+  // Not for a tile under the panel, whose row says the same.
+  if (view.panel.root.contains(document.activeElement) || tile.x + tile.width > panelLeft(view)) return;
   showTooltip(view, selected, { x: tile.x + 20, y: tile.y + tile.height / 2 });
+}
+
+/** Where the panel begins, past which nothing is seen of the map. */
+function panelLeft(view: View): number {
+  return view.isPanelClosed ? Number.POSITIVE_INFINITY : view.panel.root.getBoundingClientRect().left;
 }
 
 /** What a screen reader hears when the reader goes in, out or along. */
@@ -301,7 +306,9 @@ function showHover(view: View, node: MapNode | null, point: MapPoint): void {
 }
 
 function showTooltip(view: View, node: MapNode, pointer: { readonly x: number; readonly y: number }): void {
-  view.tooltip.show(node, view.map.rectOf(node), pointer, view.look, view.size === SizeMode.bytes, nextClick(view, node));
+  // In a narrow window there is no room beside the panel.
+  const widthMax = window.innerWidth < NARROW_WIDTH_PX ? window.innerWidth : panelLeft(view);
+  view.tooltip.show(node, view.map.rectOf(node), pointer, view.look, view.size === SizeMode.bytes, nextClick(view, node), widthMax);
 }
 
 /** What another click does; "" when it does nothing. */
@@ -526,9 +533,10 @@ function lastNames(path: string): string {
   return path.split("/").slice(-2).join("/");
 }
 
+/** Under the filters it says already that no file matches; here only that there may be some elsewhere. */
 function emptyListNote(isHome: boolean, isSearching: boolean): string {
   if (!isSearching) return "Nothing changed here.";
-  return isHome ? "No file matches." : "Nothing in this folder matches. Go out to look in the whole change.";
+  return isHome ? "" : "Nothing in this folder matches. Go out to look in the whole change.";
 }
 
 /** A map with nothing on it says why. */
@@ -551,17 +559,32 @@ function showEmpty(view: View, data: TreemapData): void {
 
 const ARROWS: Readonly<Record<string, readonly [dx: number, dy: number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+/**
+ * The map has the focus from the start, so that its keys work. That only
+ * shows once the reader uses the keys, and not when a chosen file has its
+ * own ring to say where they are.
+ */
+function showFocus(view: View): void {
+  view.map.stage.classList.toggle("shows-focus", view.lastInput === "keys" && view.map.selected === null);
+}
+
+function setLastInput(view: View, input: View["lastInput"]): void {
+  if (input === view.lastInput) return;
+  view.lastInput = input;
+  showFocus(view);
+}
+
 function attachKeys(view: View): void {
   const { map } = view;
-  window.addEventListener("pointerdown", (event) => (view.lastInput = event.pointerType === "touch" ? "touch" : "mouse"), { capture: true });
+  window.addEventListener("pointerdown", (event) => setLastInput(view, event.pointerType === "touch" ? "touch" : "mouse"), { capture: true });
   window.addEventListener(
     "pointermove",
     (event) => {
-      if (event.pointerType !== "touch") view.lastInput = "mouse";
+      if (event.pointerType !== "touch") setLastInput(view, "mouse");
     },
     { capture: true, passive: true },
   );
-  window.addEventListener("keydown", () => (view.lastInput = "keys"), { capture: true });
+  window.addEventListener("keydown", () => setLastInput(view, "keys"), { capture: true });
   document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.altKey) return;
     const isTyping = event.target instanceof HTMLInputElement;

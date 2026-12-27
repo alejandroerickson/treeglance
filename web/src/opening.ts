@@ -67,6 +67,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
 
   const notice = element("div", "opening-notice");
   notice.id = "change-notice";
+  notice.tabIndex = -1;
   const steps = createSteps();
   steps.root.hidden = true;
   const hint = element("p", "opening-hint");
@@ -238,7 +239,8 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
       showNotice(notice, problem, "folder");
       input.value = changeName(key);
       if (key.kind === "folder") retry = { text: input.value, run: () => goToFolder(key.folder, key.base) };
-      submit.focus();
+      // Not the button: a key pressed for the page before this one would say yes.
+      notice.focus();
       start();
     },
     start: () => {

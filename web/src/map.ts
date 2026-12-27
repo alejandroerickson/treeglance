@@ -637,8 +637,8 @@ function attachPointer(stage: HTMLElement, state: MapState, view: MapView): void
   });
   stage.addEventListener("contextmenu", (event) => {
     const { x, y } = pointOn(stage, event);
-    // The menu key has no pointer: it means what is chosen.
-    const isFromKeyboard = event.button !== 2 && !longPressIsPending(event);
+    // The menu key has no pointer: it means what is chosen. Ctrl and a click is a right click on macOS.
+    const isFromKeyboard = event.button !== 2 && !event.ctrlKey && !longPressIsPending(event);
     const node = isFromKeyboard ? state.selected : hitTest(state, x, y);
     if (node === null) return;
     event.preventDefault();

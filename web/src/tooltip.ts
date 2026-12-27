@@ -19,7 +19,8 @@ const POINTER_ABOVE_PX = 12;
 
 export interface Tooltip {
   readonly root: HTMLElement;
-  readonly show: (node: MapNode, tile: Rect, pointer: { readonly x: number; readonly y: number }, look: Look, isByBytes: boolean, next: string) => void;
+  /** It stays within the first `widthMax` pixels of the window; the panel is beyond them. */
+  readonly show: (node: MapNode, tile: Rect, pointer: { readonly x: number; readonly y: number }, look: Look, isByBytes: boolean, next: string, widthMax: number) => void;
   readonly hide: () => void;
 }
 
@@ -58,7 +59,7 @@ export function createTooltip(): Tooltip {
   root.hidden = true;
   return {
     root,
-    show: (node, tile, pointer, look, isByBytes, next) => {
+    show: (node, tile, pointer, look, isByBytes, next, widthMax) => {
       const title = element("b", "tooltip-title");
       if (node.file !== null) title.append(smallTile(look, node.file));
       title.append(element("span", "", nodeTitle(node)));
@@ -71,8 +72,8 @@ export function createTooltip(): Tooltip {
       if (next !== "") root.append(element("span", "tooltip-next", next));
       root.hidden = false;
       const size = { width: root.offsetWidth, height: root.offsetHeight };
-      const window = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
-      const place = placeTooltip(node.file === null ? null : tile, pointer, size, window);
+      const room = { width: Math.min(widthMax, document.documentElement.clientWidth), height: document.documentElement.clientHeight };
+      const place = placeTooltip(node.file === null ? null : tile, pointer, size, room);
       root.style.transform = `translate(${Math.round(place.x)}px, ${Math.round(place.y)}px)`;
     },
     hide: () => {
@@ -81,16 +82,16 @@ export function createTooltip(): Tooltip {
   };
 }
 
-/** Below the tile, or else above it, or else at the pointer. `tile` is null for a folder, which is large: then always at the pointer. */
-export function placeTooltip(tile: Rect | null, pointer: { readonly x: number; readonly y: number }, size: Size, window: Size): { readonly x: number; readonly y: number } {
-  const xMax = window.width - size.width - EDGE_PX;
+/** Within `room`: below the tile, or else above it, or else at the pointer. `tile` is null for a folder, which is large: then always at the pointer. */
+export function placeTooltip(tile: Rect | null, pointer: { readonly x: number; readonly y: number }, size: Size, room: Size): { readonly x: number; readonly y: number } {
+  const xMax = room.width - size.width - EDGE_PX;
   const x = Math.max(EDGE_PX, Math.min(xMax, pointer.x + (tile === null ? 14 : -20)));
   if (tile !== null) {
     const below = tile.y + tile.height + TILE_GAP_PX;
-    if (below + size.height <= window.height - EDGE_PX) return { x, y: below };
+    if (below + size.height <= room.height - EDGE_PX) return { x, y: below };
     const above = tile.y - TILE_GAP_PX - size.height;
     if (above >= EDGE_PX) return { x, y: above };
   }
   const under = pointer.y + POINTER_BELOW_PX;
-  return { x, y: under + size.height <= window.height - EDGE_PX ? under : Math.max(EDGE_PX, pointer.y - POINTER_ABOVE_PX - size.height) };
+  return { x, y: under + size.height <= room.height - EDGE_PX ? under : Math.max(EDGE_PX, pointer.y - POINTER_ABOVE_PX - size.height) };
 }
