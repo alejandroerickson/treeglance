@@ -1,23 +1,18 @@
-# Frontend is bundled by esbuild into web/dist, which the Go binary embeds.
-# Build order matters: `server` needs `web` output to embed real assets.
+# build.mjs does the building, so that it works without make too. The page is
+# bundled into web/dist, which the Go binary embeds, so it comes first.
 
-GO_LDFLAGS := -s -w
-# The GitHub client speaks HTTP/1.1, so leave out net/http's HTTP/2 (~550 KB).
-GO_TAGS := nethttpomithttp2
 PREFIX ?= /usr/local
 
 .PHONY: build web server install linux npm npm-publish test check dev dev-local clean
 
-build: web server
+build:
+	node build.mjs
 
-# The release bundle has no sourcemap; drop any that `make dev` left behind so it is not embedded.
 web:
-	npx esbuild web/src/main.ts --bundle --minify --target=es2022 --outfile=web/dist/app.js
-	rm -f web/dist/app.js.map
-	cp web/static/* web/dist/
+	node build.mjs web
 
 server:
-	go build -trimpath -tags $(GO_TAGS) -ldflags='$(GO_LDFLAGS)' -o bin/wtreef ./cmd/wtreef
+	node build.mjs server
 
 # Copies what `make build` made. It does not build, so running it with sudo
 # leaves no root-owned files in the checkout.
@@ -28,7 +23,7 @@ install:
 
 # The server runs linux/amd64; ship a static binary.
 linux: web
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -tags $(GO_TAGS) -ldflags='$(GO_LDFLAGS)' -o bin/wtreef-linux-amd64 ./cmd/wtreef
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 node build.mjs server bin/wtreef-linux-amd64
 
 # npm packages for `npx wtreef`: see npm/build.mjs. Publishing is manual.
 npm: web
@@ -53,10 +48,10 @@ dev: web
 	npx esbuild web/src/main.ts --bundle --sourcemap --target=es2022 --outfile=web/dist/app.js --watch=forever &
 	GITHUB_TOKEN=$$(gh auth token) go run ./cmd/wtreef serve -listen 127.0.0.1:8080 -web-dir web/dist -cache-dir /tmp/wtreef-cache
 
-# Local mode on this checkout.
+# The opening page, and whatever is opened from it. -listen keeps it apart from a wtreef that is installed.
 dev-local: web
 	npx esbuild web/src/main.ts --bundle --sourcemap --target=es2022 --outfile=web/dist/app.js --watch=forever &
-	go run ./cmd/wtreef -web-dir web/dist -open=false .
+	go run ./cmd/wtreef home -web-dir web/dist -open=false -listen 127.0.0.1:3754
 
 clean:
 	rm -rf bin web/dist/*.js web/dist/*.map web/dist/*.css web/dist/*.html web/dist/*.svg
