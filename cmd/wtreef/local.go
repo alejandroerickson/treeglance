@@ -198,6 +198,7 @@ func localConfig(screen *desktop.Desktop, logger *slog.Logger) (server.LocalConf
 	}
 	return server.LocalConfig{
 		PullRequests: source,
+		Repositories: repositories{source},
 		OpenFolder: func(ctx context.Context, directory string, base string) (server.LocalFolder, error) {
 			repository, err := localgit.Open(ctx, directory, base)
 			if err != nil {

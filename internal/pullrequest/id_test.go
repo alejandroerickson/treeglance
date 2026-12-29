@@ -183,3 +183,44 @@ func TestNewChangedFileRejectsMalformedInput(t *testing.T) {
 		t.Fatal("absolute path accepted")
 	}
 }
+
+func TestIsRef(t *testing.T) {
+	testCases := map[string]bool{
+		"main":               true,
+		"feature/blobs-page": true,
+		"v1.2.0":             true,
+		"release#1":          true,
+		"50%":                true,
+		"9da73dfae06746bd429870df0e9ac7099ae248a0": true,
+		"dependabot/npm_and_yarn/@types/node-22":   true,
+		strings.Repeat("a", RefLengthMax):          true,
+		"":                                         false,
+		strings.Repeat("a", RefLengthMax+1):        false,
+		"-upload-pack=x":                           false,
+		"main..topic":                              false,
+		"main...topic":                             false,
+		"two words":                                false,
+		"tab\there":                                false,
+		"line\nbreak":                              false,
+		"nul\x00":                                  false,
+		"delete\x7f":                               false,
+	}
+	for ref, want := range testCases {
+		if got := IsRef(ref); got != want {
+			t.Errorf("IsRef(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}
+
+func TestEscapeRef(t *testing.T) {
+	for ref, want := range map[string]string{
+		"feature/blobs-page": "feature/blobs-page",
+		"release#1":          "release%231",
+		"a?b/50%":            "a%3Fb/50%25",
+		"v1.2.0":             "v1.2.0",
+	} {
+		if got := EscapeRef(ref); got != want {
+			t.Errorf("EscapeRef(%q) = %s, want %s", ref, got, want)
+		}
+	}
+}

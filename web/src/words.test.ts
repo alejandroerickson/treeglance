@@ -9,10 +9,10 @@ import { describeFailure } from "./failure.ts";
 import { FileKind, LeafKind } from "./files.ts";
 import { folderBelow, rowKeyTarget, sortFiles } from "./file-list.ts";
 import { iconOpacity } from "./floating.ts";
-import { splitMono } from "./opening.ts";
+import { splitMono } from "./notice.ts";
 import { FileOrder } from "./query.ts";
 import { folderSteps, localPullRequestSteps, webSteps } from "./steps.ts";
-import { describeChange } from "./summary.ts";
+import { comparedWith, describeChange } from "./summary.ts";
 import { loadFixtureJson, makeFile, numbered, TINY_FIXTURE } from "./test-support.ts";
 import { buildMapTree, SizeMode } from "./map-tree.ts";
 import { describeFile, describeFolder, placeTooltip } from "./tooltip.ts";
@@ -110,4 +110,31 @@ test("keys move along the rows and stop at the ends", () => {
   assert.equal(rowKeyTarget("End", 5, 30, 10), 29);
   assert.equal(rowKeyTarget("x", 5, 30, 10), -1);
   assert.equal(rowKeyTarget("Home", 0, 0, 10), -1);
+});
+
+test("the panel says what a change is compared with, and how far that has moved since", () => {
+  const read = (words: ReturnType<typeof comparedWith>): string => words.map((part) => (typeof part === "string" ? part : `[${part.strong}]`)).join("");
+  assert.equal(read(comparedWith("main", 0)), "Compared with [main]");
+  assert.equal(read(comparedWith("main", 1)), "Since it split from [main]. main has 1 newer commit.");
+  assert.equal(read(comparedWith("release/2026", 1041)), "Since it split from [release/2026]. release/2026 has 1,041 newer commits.");
+  const pull = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
+  assert.equal(read(describeChange(pull).compared), "Compared with [main]");
+  assert.equal(describeChange(pull).changeAddress, "", "the website has no picker to change it in");
+  const local = describeChange(pull, { hasPicker: true, isOneCommit: false });
+  assert.equal(local.changeAddress, "/?repository=wtreef/example&list=branches&for=pull:1&head=feature");
+});
+
+test("a comparison is called after its head, and one commit after what it says", () => {
+  const { tree, fetchedAtMs } = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
+  const sha = "81f6d0e53bf3b57632075b9e37590b3b37e50be3";
+  const comparison = { owner: "l2beat", repo: "l2beat", url: "https://github.com/l2beat/l2beat/compare/main...blobs-page", baseRef: "main", headRef: "blobs-page", baseSha: sha, headSha: sha, title: "Charts for blobs", aheadBy: 3, behindBy: 2, swapped: false, additions: 1, deletions: 2, changedFiles: 3 };
+  const data = { kind: "comparison", comparison, tree, truncatedFiles: false, truncatedTree: false, fetchedAtMs } as const;
+  const compared = describeChange(data, { hasPicker: true, isOneCommit: false });
+  assert.deepEqual([compared.title, compared.source.rest, compared.source.href], ["blobs-page", "l2beat/l2beat", comparison.url]);
+  assert.equal(compared.changeAddress, "/?repository=l2beat/l2beat&list=branches&for=branch:blobs-page");
+  const commit = describeChange({ ...data, comparison: { ...comparison, headRef: sha } }, { hasPicker: true, isOneCommit: true });
+  assert.equal(commit.title, "Charts for blobs");
+  assert.equal(describeChange({ ...data, comparison: { ...comparison, headRef: sha } }, { hasPicker: true, isOneCommit: false }).title, "81f6d0e", "a commit is known by the start of its hash");
+  assert.deepEqual(comparedWith(sha, 0), ["Compared with ", { strong: "81f6d0e" }]);
+  assert.equal(commit.changeAddress, `/?repository=l2beat/l2beat&list=branches&for=commit:${sha}`);
 });

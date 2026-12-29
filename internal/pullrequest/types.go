@@ -1,9 +1,15 @@
 package pullrequest
 
-import "errors"
+import (
+	"errors"
+	"net/url"
+	"strings"
+)
 
 const (
 	CommitSHALength = 40
+	// RefLengthMax is how long a file's name can be, which is how git keeps a ref.
+	RefLengthMax = 255
 	// PathLengthMax is far above git's practical limits; it bounds work per path.
 	PathLengthMax = 4096
 	// TreeEntriesMax leaves headroom over GitHub's 100k-entry recursive tree cap.
@@ -89,6 +95,30 @@ type PullRequest struct {
 	OnGitHub *Counts
 }
 
+// Comparison is two commits of a repository on GitHub, compared from where
+// they split.
+type Comparison struct {
+	// Repository has GitHub's casing.
+	Repository Repository
+	URL        string
+	// BaseRef and HeadRef are the names that were asked for, the other way
+	// around when Swapped. The first parent of a commit is named by its SHA.
+	BaseRef string
+	HeadRef string
+	// BaseSHA is the merge base of the two.
+	BaseSHA CommitSHA
+	HeadSHA CommitSHA
+	// Title is the first line of the head commit's message.
+	Title string
+	// AheadBy counts the commits head has that base lacks, BehindBy the reverse.
+	AheadBy  int64
+	BehindBy int64
+	// Swapped is set when the two were asked for the other way around, where
+	// head had nothing to show.
+	Swapped bool
+	Files   []ChangedFile
+}
+
 func ParseCommitSHA(hexadecimal string) (CommitSHA, error) {
 	if !IsCommitSHA(hexadecimal) {
 		return CommitSHA{}, ErrCommitSHAInvalid
@@ -126,6 +156,28 @@ func (state State) String() string {
 		return "merged"
 	}
 	panic("assertion failed: State must be open, closed, or merged")
+}
+
+// IsRef reports whether ref can name a branch, a tag or a commit in an address
+// and in a request to GitHub: no control character, no space, no "..", which
+// keeps "base...head" in one piece, and no leading "-", which git would take
+// for an option.
+func IsRef(ref string) bool {
+	if len(ref) == 0 || len(ref) > RefLengthMax || ref[0] == '-' || strings.Contains(ref, "..") {
+		return false
+	}
+	for index := 0; index < len(ref); index++ {
+		if ref[index] <= ' ' || ref[index] == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// EscapeRef writes a ref into the path of an address. Its "/" stays, as
+// GitHub has it, and what would end the path, like "#" and "?", is escaped.
+func EscapeRef(ref string) string {
+	return strings.ReplaceAll(url.PathEscape(ref), "%2F", "/")
 }
 
 // IsPath reports whether path is a well-formed git path: relative, with

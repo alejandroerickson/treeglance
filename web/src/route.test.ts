@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePullRequestInput, parseRoute, pullRequestPath } from "./route.ts";
+import { comparisonPath, isRefName, parseComparisonInput, parsePullRequestInput, parseRoute, pullRequestPath } from "./route.ts";
 
 test("routes the landing page and pull request pages", () => {
   assert.deepEqual(parseRoute("/"), { kind: "landing" });
@@ -80,4 +80,51 @@ test("rejects pasted text that is not a pull request", () => {
 
 test("builds the canonical page path", () => {
   assert.equal(pullRequestPath({ owner: "o", repo: "r", number: 7 }), "/o/r/pull/7");
+});
+
+test("routes a comparison and one commit, and writes their paths back", () => {
+  const references = [
+    { owner: "l2beat", repo: "l2beat", base: "main", head: "blobs-page" },
+    { owner: "l2beat", repo: "l2beat", base: "release/2026", head: "feature/blobs#2" },
+    { owner: "l2beat", repo: "l2beat", base: "v1.2.0", head: "50%-faster" },
+    { owner: "l2beat", repo: "l2beat", base: "", head: "81f6d0e53bf3b57632075b9e37590b3b37e50be3" },
+  ];
+  for (const reference of references) {
+    const path = comparisonPath(reference);
+    assert.deepEqual(parseRoute(path), { kind: "comparison", reference }, path);
+  }
+  assert.equal(comparisonPath(references[1]!), "/l2beat/l2beat/compare/release/2026...feature/blobs%232");
+  assert.equal(comparisonPath(references[3]!), "/l2beat/l2beat/commit/81f6d0e53bf3b57632075b9e37590b3b37e50be3");
+});
+
+test("rejects comparisons outside the grammar", () => {
+  const rejected = [
+    "/l2beat/l2beat/compare/main",
+    "/l2beat/l2beat/compare/main..blobs-page",
+    "/l2beat/l2beat/compare/...blobs-page",
+    "/l2beat/l2beat/compare/main...",
+    "/l2beat/l2beat/compare/main...a..b",
+    "/l2beat/l2beat/compare/main...-x",
+    "/l2beat/l2beat/compare/main...a%20b",
+    "/l2beat/l2beat/compare/main...a%0Ab",
+    "/l2beat/l2beat/compare/main...%E0%A4%A",
+    `/l2beat/l2beat/compare/main...${"a".repeat(256)}`,
+    "/l2beat/l2beat/commit/",
+    "/l2beat/l2beat/commits/abc",
+    "/-l2beat/l2beat/commit/abc",
+  ];
+  for (const pathname of rejected) assert.equal(parseRoute(pathname).kind, "notFound", pathname);
+  assert.equal(isRefName("a".repeat(255)), true);
+  assert.equal(isRefName("é".repeat(128)), false, "the limit is in bytes");
+});
+
+test("accepts pasted compare and commit links", () => {
+  const compared = { owner: "l2beat", repo: "l2beat", base: "main", head: "blobs-page" };
+  for (const input of ["https://github.com/l2beat/l2beat/compare/main...blobs-page", " github.com/l2beat/l2beat/compare/main...blobs-page?expand=1 ", "l2beat/l2beat/compare/main...blobs-page#diff-abc"]) {
+    assert.deepEqual(parseComparisonInput(input), compared, input);
+  }
+  assert.deepEqual(parseComparisonInput("https://github.com/l2beat/l2beat/commit/81f6d0e"), { owner: "l2beat", repo: "l2beat", base: "", head: "81f6d0e" });
+  for (const input of ["https://github.com/l2beat/l2beat/compare", "https://github.com/l2beat/l2beat/compare/main..blobs-page", "https://gitlab.com/l2beat/l2beat/commit/81f6d0e", "~/code/compare/a...b"]) {
+    assert.equal(parseComparisonInput(input), null, input);
+  }
 });

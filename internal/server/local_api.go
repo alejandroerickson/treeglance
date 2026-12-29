@@ -17,7 +17,6 @@ import (
 
 	"wtreef/internal/contain"
 	"wtreef/internal/desktop"
-	"wtreef/internal/github"
 	"wtreef/internal/localgit"
 	"wtreef/internal/prune"
 	"wtreef/internal/pullrequest"
@@ -77,9 +76,15 @@ func (server *LocalServer) serveAPI(writer http.ResponseWriter, request *http.Re
 		writeProblem(writer, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "This works only on the computer that wtreef runs on.", Advice: ""})
 		return
 	}
+	if named, isRepository := strings.CutPrefix(path, repositoriesPrefix); isRepository {
+		server.serveRepository(writer, request, named)
+		return
+	}
 	switch request.Method + " " + path {
 	case "GET " + homeAPIPath:
 		server.answer(writer, request, server.home)
+	case "GET " + repositoriesPath:
+		server.answer(writer, request, server.listRepositories)
 	case "POST " + OpenFolderPath:
 		server.answer(writer, request, server.openFolder)
 	case "POST " + findFolderPath:
@@ -193,7 +198,8 @@ func (server *LocalServer) home(*http.Request) (any, error) {
 	return response, nil
 }
 
-// forget takes a change off the list, and frees the room a pull request takes.
+// forget takes a change off the list, and frees the room that a pull request
+// or a comparison takes.
 func (server *LocalServer) forget(request *http.Request) (any, error) {
 	key, err := server.readKey(request)
 	if err != nil {
@@ -202,27 +208,8 @@ func (server *LocalServer) forget(request *http.Request) (any, error) {
 	if err := server.config.Recent.Remove(key); err != nil {
 		return nil, err
 	}
-	server.forgetPullRequests([]recent.Entry{{Key: key}})
+	server.forgetFetched([]recent.Entry{{Key: key}})
 	return nil, nil
-}
-
-func (server *LocalServer) forgetPullRequests(entries []recent.Entry) {
-	for _, entry := range entries {
-		if entry.PullRequest == nil {
-			continue
-		}
-		id, err := pullRequestID(*entry.PullRequest)
-		if err != nil {
-			continue
-		}
-		server.jobs.working.Go(func() {
-			ctx, cancel := context.WithTimeout(server.jobs.context, forgetTimeout)
-			defer cancel()
-			if err := server.config.PullRequests.Forget(ctx, id); err != nil {
-				server.logger.Warn("freeing a pull request's room failed", "pull_request", id.String(), "error", err)
-			}
-		})
-	}
 }
 
 /* ---- folders ---- */
@@ -415,13 +402,16 @@ func (server *LocalServer) readKey(request *http.Request) (recent.Key, error) {
 	if err := readBody(request, &key); err != nil {
 		return recent.Key{}, err
 	}
-	if (key.PullRequest == nil) == (key.Folder == "") {
-		return recent.Key{}, badRequest("Name either a pull request or a folder.")
+	if !key.NamesOne() {
+		return recent.Key{}, badRequest("Name one pull request, comparison or folder.")
 	}
 	if key.PullRequest != nil {
 		if _, err := pullRequestID(*key.PullRequest); err != nil {
 			return recent.Key{}, badRequest("That is not a pull request.")
 		}
+	}
+	if key.Comparison != nil && !key.Comparison.IsValid() {
+		return recent.Key{}, badRequest("That is not a branch, tag or commit of a repository on GitHub.")
 	}
 	return key, nil
 }
@@ -446,6 +436,14 @@ func (server *LocalServer) startChange(request *http.Request) (any, error) {
 		assert(err == nil, "the key was checked")
 		ticketID = server.jobs.start(key, pullRequestTimeout, func(ctx context.Context, progress *LoadProgress) ([]byte, error) {
 			return server.readPullRequest(ctx, id, progress)
+		})
+	} else if key.Comparison != nil {
+		asked := *key.Comparison
+		repository, err := comparisonRepository(asked)
+		assert(err == nil, "the key was checked")
+		// The first fetch of a repository takes as long as a pull request's.
+		ticketID = server.jobs.start(key, pullRequestTimeout, func(ctx context.Context, progress *LoadProgress) ([]byte, error) {
+			return server.readComparison(ctx, repository, asked, progress)
 		})
 	} else {
 		if !server.opened.has(key.Folder) {
@@ -525,7 +523,6 @@ func (server *LocalServer) readPullRequest(ctx context.Context, id pullrequest.I
 
 func describePullRequestFailure(ctx context.Context, err error) error {
 	problem := &Problem{}
-	rateLimit := &github.RateLimitError{}
 	switch {
 	case errors.As(err, &problem), errors.Is(err, contain.ErrPanicked):
 		return err
@@ -533,10 +530,8 @@ func describePullRequestFailure(ctx context.Context, err error) error {
 		return &Problem{Code: "local_error", Status: http.StatusInternalServerError, Title: "Fetching it took more than an hour.", Advice: "What has arrived is not kept. Try again on a faster connection."}
 	case ctx.Err() != nil:
 		return &Problem{Code: "cancelled", Status: http.StatusConflict, Title: "Cancelled.", Advice: ""}
-	case errors.As(err, &rateLimit):
-		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub asks wtreef to wait.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
-	case errors.Is(err, github.ErrUpstream):
-		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub did not answer as it should.", Advice: "Check your connection, then try again. (" + err.Error() + ")"}
+	case describeGitHubError(err) != nil:
+		return describeGitHubError(err)
 	case errors.Is(err, localgit.ErrGitMissing):
 		return describeFolderFailure("", err)
 	}
@@ -594,5 +589,5 @@ func (server *LocalServer) remember(entry recent.Entry) {
 		server.logger.Warn("remembering a change failed", "error", err)
 		return
 	}
-	server.forgetPullRequests(dropped)
+	server.forgetFetched(dropped)
 }

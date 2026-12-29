@@ -26,6 +26,8 @@ const home = () => ({
     { ...counts, pullRequest: { owner: "a", repo: "b", number: 7 }, place: "" },
     { ...counts, folder: "/code/app", base: "main", place: "~/app" },
     { ...counts, folder: "/code/app", place: "~/app" },
+    { ...counts, comparison: { owner: "a", repo: "b", base: "main", head: "feature/x" }, place: "" },
+    { ...counts, comparison: { owner: "a", repo: "b", base: "", head: "81f6d0e" }, place: "" },
   ],
 });
 
@@ -36,10 +38,13 @@ test("decodes the opening page's list", () => {
     { kind: "pullRequest", reference: { owner: "a", repo: "b", number: 7 } },
     { kind: "folder", folder: "/code/app", base: "main" },
     { kind: "folder", folder: "/code/app", base: "" },
+    { kind: "comparison", reference: { owner: "a", repo: "b", base: "main", head: "feature/x" } },
+    { kind: "comparison", reference: { owner: "a", repo: "b", base: "", head: "81f6d0e" } },
   ]);
   assert.equal(recent[0]?.openedAtMs, Date.parse("2026-12-26T10:00:00Z"));
   assert.deepEqual([recent[0]?.preview.nodeCount, recent[0]?.preview.fileCounts[2]], [3, 3]);
   assert.deepEqual(encodeChangeKey(recent[1]!.key), { folder: "/code/app", base: "main" });
+  assert.deepEqual(encodeChangeKey(recent[3]!.key), { comparison: { owner: "a", repo: "b", base: "main", head: "feature/x" } });
 });
 
 test("rejects a list that breaks the contract", () => {
@@ -48,6 +53,10 @@ test("rejects a list that breaks the contract", () => {
   assert.throws(() => decodeHome(uneven), /one entry per node/);
   const nameless = { ...home(), recent: [{ ...counts, pullRequest: { owner: "-", repo: "b", number: 7 }, place: "" }] };
   assert.throws(() => decodeHome(nameless), /must name one/);
+  const headless = { ...home(), recent: [{ ...counts, comparison: { owner: "a", repo: "b", base: "main", head: "" }, place: "" }] };
+  assert.throws(() => decodeHome(headless), /at each end/);
+  const dotted = { ...home(), recent: [{ ...counts, comparison: { owner: "a", repo: "b", base: "a..b", head: "x" }, place: "" }] };
+  assert.throws(() => decodeHome(dotted), /at each end/);
 });
 
 test("decodes progress, folders, jobs and problems", () => {

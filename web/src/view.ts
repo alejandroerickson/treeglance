@@ -2,13 +2,13 @@
 // map, the panel over it and the page's address. The map (map.ts) knows only
 // where the camera is; everything it is told comes from here.
 
-import { ownParameters } from "./address.ts";
+import { changeAddress, HOME_PATH, ownParameters } from "./address.ts";
 import { openInEditor } from "./api-local.ts";
 import type { Rect } from "./camera.ts";
 import { closeContextMenu, type ContextMenuItem, createContextMenu, openContextMenu } from "./context-menu.ts";
 import type { ChangeKey } from "./decode-local.ts";
 import type { TreemapData } from "./decode.ts";
-import { diffUrl, fileUrl } from "./diff.ts";
+import { fileDiffUrl, fileUrl, pullRequestDiffsUrl } from "./diff.ts";
 import { append, button, element } from "./dom.ts";
 import { attachDropZone, handOverDrop } from "./drop-zone.ts";
 import { createFileList, createOpenButton, createOpenLink, type FileList, sortFiles } from "./file-list.ts";
@@ -22,13 +22,15 @@ import { countMatches } from "./map-draw.ts";
 import { areaTrail, eachFile, type MapNode, nodeKey, SizeMode } from "./map-tree.ts";
 import { createMap, type MapPoint, type MapView, ZOOM_STEP } from "./map.ts";
 import type { Mode } from "./opening.ts";
-import { createPanel, type Panel } from "./panel.ts";
+import { createPanel, type Panel, type WayBack } from "./panel.ts";
 import { currentPlatform, isApplePlatform } from "./platform.ts";
 import { readPair, readThemeChoice, savePair, saveThemeChoice, themeOf, watchComputerTheme } from "./preferences.ts";
 import { type FileOrder, parseViewQuery, serializeViewQuery } from "./query.ts";
+import type { RepositoryName } from "./route.ts";
 import { describeChange } from "./summary.ts";
 import { createToast, hideToast, runToastAction, showToast, type Toast, ToastTone } from "./toast.ts";
 import { createTooltip, describeFile, describeFolder, nodeTitle, type Tooltip } from "./tooltip.ts";
+import { readPickerAddress, readStep, rememberCompareFrom } from "./way-back.ts";
 
 /** The panel's width and the gaps on both sides of it. */
 const PANEL_COVER_PX = 332;
@@ -41,8 +43,9 @@ const LABELS_KEEP_CLEAR_PX = 4;
 interface View {
   readonly key: ChangeKey;
   readonly mode: Mode;
-  /** The commit that a pull request's files are shown as of; "" for a folder. */
-  readonly headSha: string;
+  /** Where the change is on GitHub; null for a folder, whose files open in the reader's editor. */
+  readonly onGitHub: OnGitHub | null;
+  readonly way: WayBack;
   readonly files: readonly MapFile[];
   readonly map: MapView;
   readonly panel: Panel;
@@ -75,11 +78,31 @@ interface View {
   addressTimer: number;
 }
 
+interface OnGitHub {
+  readonly repository: RepositoryName;
+  /** The commit that the files are shown as of. */
+  readonly headSha: string;
+  /** The page that lists the change's diffs, each at an anchor of its own. */
+  readonly diffsUrl: string;
+}
+
+function onGitHubOf(data: TreemapData): OnGitHub | null {
+  if (data.kind === "pullRequest") return { repository: data.pullRequest, headSha: data.pullRequest.headSha, diffsUrl: pullRequestDiffsUrl(data.pullRequest) };
+  return data.kind === "comparison" ? { repository: data.comparison, headSha: data.comparison.headSha, diffsUrl: data.comparison.url } : null;
+}
+
+/** The website has no picker: its way back is to the page where a link is pasted, and it has no lists. */
+function wayBackOf(key: ChangeKey, mode: Mode): WayBack {
+  if (mode !== "local") return { address: HOME_PATH, title: "Open another change (O)", step: null };
+  return { address: readPickerAddress(), title: "Back to the picker (O)", step: readStep(changeAddress(key)) };
+}
+
 export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, mode: Mode): void {
   const files = filesOfTree(data.tree);
   const changed = files.filter(isChanged);
   const query = parseViewQuery(window.location.search, new Set(changed.map(extensionOf)), new Set(changed.map((file) => file.kind)));
-  const facts = describeChange(data);
+  const facts = describeChange(data, { hasPicker: mode === "local", isOneCommit: key.kind === "comparison" && key.reference.base === "" });
+  const way = wayBackOf(key, mode);
   document.title = `${facts.pageTitle} · wtreef`;
 
   const theme = readThemeChoice();
@@ -117,7 +140,9 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
     onLeave: () => stage.focus(),
     createOpener: (file) => (view === null ? null : createOpener(view, file)),
   });
-  const panel = createPanel(facts, changed, list, {
+  const panel = createPanel(facts, way, changed, list, {
+    // Cancel there comes back to this map as it is now.
+    onChangeCompared: () => rememberCompareFrom(window.location.pathname + window.location.search),
     onFind: (find) => withView((current) => setFilters(current, { ...current.filters, find })),
     onLeaveFind: () => stage.focus(),
     onToggleKind: (kind) => withView((current) => setFilters(current, { ...current.filters, kinds: toggled(current.filters.kinds, kind) })),
@@ -134,6 +159,7 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   const controls = createControls(
     { onZoomOut: () => map.zoomBy(1 / ZOOM_STEP), onZoomIn: () => map.zoomBy(ZOOM_STEP), onHome: () => map.goHome() },
     isApplePlatform(currentPlatform()),
+    mode === "local",
   );
   const toggle = createPanelToggle(panel.root.id, () => withView((current) => setPanelClosed(current, !current.isPanelClosed)));
   const tooltip = createTooltip();
@@ -147,7 +173,8 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   const created: View = {
     key,
     mode,
-    headSha: data.kind === "pullRequest" ? data.pullRequest.headSha : "",
+    onGitHub: onGitHubOf(data),
+    way,
     files,
     map,
     panel,
@@ -329,16 +356,17 @@ function nextClick(view: View, node: MapNode): string {
 /* ---- opening a file ---- */
 
 function canOpen(view: View, file: MapFile): boolean {
-  return file.leaf === LeafKind.file && (view.key.kind === "pullRequest" || file.kind !== FileKind.deleted);
+  return file.leaf === LeafKind.file && (view.onGitHub !== null || file.kind !== FileKind.deleted);
 }
 
 function openFile(view: View, file: MapFile): void {
-  if (view.key.kind === "pullRequest") {
+  if (view.onGitHub !== null) {
     if (file.leaf !== LeafKind.file) return;
-    const { reference } = view.key;
-    window.open(isChanged(file) ? diffUrl(reference, file.path) : fileUrl(reference, view.headSha, file.path), "_blank", "noopener");
+    const { repository, headSha, diffsUrl } = view.onGitHub;
+    window.open(isChanged(file) ? fileDiffUrl(diffsUrl, file.path) : fileUrl(repository, headSha, file.path), "_blank", "noopener");
     return;
   }
+  if (view.key.kind !== "folder") return;
   if (file.kind === FileKind.deleted) {
     showToast(view.toast, { text: "Deleted, so there is nothing to open:", path: file.path, tone: ToastTone.info, action: null });
     return;
@@ -353,7 +381,7 @@ function openFile(view: View, file: MapFile): void {
 
 function createOpener(view: View, file: MapFile): HTMLElement | null {
   if (!canOpen(view, file)) return null;
-  return view.key.kind === "pullRequest" ? createOpenLink(diffUrl(view.key.reference, file.path)) : createOpenButton(() => openFile(view, file));
+  return view.onGitHub !== null ? createOpenLink(fileDiffUrl(view.onGitHub.diffsUrl, file.path)) : createOpenButton(() => openFile(view, file));
 }
 
 /** A row does what its tile does: the first time it goes there, and then it opens. */
@@ -557,6 +585,8 @@ function showEmpty(view: View, data: TreemapData): void {
     append(view.empty, append(message, element("b", "", "Every changed file is hidden.")), again);
   } else if (data.kind === "branch") {
     append(view.empty, append(message, element("b", "", "Nothing changed yet."), ` This folder is the same as ${data.branch.baseRef}: no commits of its own, and no edits.`));
+  } else if (data.kind === "comparison") {
+    append(view.empty, append(message, element("b", "", "No file differs between the two.")));
   } else {
     append(view.empty, append(message, element("b", "", "This pull request changes no files.")));
   }
@@ -644,6 +674,16 @@ function handleKey(view: View, key: string, isOnMap: boolean): boolean {
     case "p":
       setPanelClosed(view, !view.isPanelClosed);
       return true;
+    case "o":
+      window.location.assign(view.way.address);
+      return true;
+    case "j":
+    case "k": {
+      const address = key.toLowerCase() === "j" ? view.way.step?.next : view.way.step?.previous;
+      if (address === undefined || address === "") return false;
+      window.location.assign(address);
+      return true;
+    }
     case "h": {
       const node = map.hovered ?? map.selected;
       if (node === null) return false;

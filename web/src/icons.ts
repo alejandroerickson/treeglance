@@ -34,6 +34,15 @@ const SHAPES = {
   auto: [circle("8", "8", "5.5"), ["path", { d: "M8 2.5a5.5 5.5 0 0 1 0 11Z", fill: "currentColor" }]],
   alert: [path("M8 2.5 14 13H2L8 2.5Z"), path("M8 6.5v3M8 11.2h.01")],
   folder: [path("M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-7.5Z")],
+  back: [path("M13 8H3.5M7 4 3 8l4 4")],
+  up: [path("m4.5 9.5 3.5-3.5 3.5 3.5")],
+  down: [path("m4.5 6.5 3.5 3.5 3.5-3.5")],
+  clock: [circle("8", "8", "5.5"), path("M8 5v3l2 1.5")],
+  repository: [path("M3.5 13.5v-10a1 1 0 0 1 1-1h8v9h-8a1 1 0 0 0 0 2h8")],
+  pull: [circle("4.5", "3.5", "1.5"), circle("4.5", "12.5", "1.5"), circle("11.5", "12.5", "1.5"), path("M4.5 5v6M11.5 11V6.5a2 2 0 0 0-2-2H8M9.5 3 8 4.5 9.5 6")],
+  branch: [circle("4.5", "3.5", "1.5"), circle("4.5", "12.5", "1.5"), circle("11.5", "5.5", "1.5"), path("M4.5 5v6M11.5 7c0 2.5-7 1.5-7 4")],
+  commit: [circle("8", "8", "2.5"), path("M1.5 8h4M10.5 8h4")],
+  tag: [path("M2.5 2.5h5l6 6-5 5-6-6v-5Z"), path("M5.5 5.5h.01")],
 } as const satisfies Readonly<Record<string, readonly Shape[]>>;
 
 export type IconName = keyof typeof SHAPES;

@@ -212,10 +212,15 @@ asks for.
 
 | Route                               | Response                                    |
 |-------------------------------------|---------------------------------------------|
-| `GET /`                             | `index.html` (where a change is chosen)     |
+| `GET /`                             | `index.html` (the picker, where a change is chosen; its query is the page's own) |
 | `GET /folder?path=…&base=…`         | `index.html` (the map of a folder)          |
 | `GET /{owner}/{repo}/pull/{number}` | `index.html` (the map of a pull request)    |
+| `GET /{owner}/{repo}/compare/{base}...{head}` | `index.html` (the map of a comparison) |
+| `GET /{owner}/{repo}/commit/{sha}`  | `index.html` (the map of one commit)        |
 | `GET /assets/…`, `GET /healthz`     | as in web mode                              |
+| `GET /api/repositories`             | the repositories wtreef knows               |
+| `GET /api/repositories/{owner}/{repo}` | what a repository has on GitHub          |
+| `GET /api/repositories/{owner}/{repo}/folders` | its folders on this computer     |
 | `GET /api/status`                   | which wtreef this is                        |
 | `GET /api/home`                     | what was opened before                      |
 | `POST /api/folders/open`            | opens a folder by its path                  |
@@ -258,10 +263,18 @@ There is no login, so the server is careful about who asks:
 
 ### Naming a change
 
-A change is `{ "pullRequest": { "owner", "repo", "number" } }` or
-`{ "folder": "/full/path", "base": "origin/main" }`. `base` is left out, or
-`""`, for the default: origin/HEAD, then origin/main, origin/master, main,
-master.
+A change is `{ "pullRequest": { "owner", "repo", "number" } }`,
+`{ "folder": "/full/path", "base": "origin/main" }` or
+`{ "comparison": { "owner", "repo", "base", "head" } }`. A folder's `base` is
+left out, or `""`, for the default: origin/HEAD, then origin/main,
+origin/master, main, master.
+
+A comparison's `base` and `head` each name a branch, a tag or a commit of the
+repository on GitHub, as GitHub's own compare page takes them. They are at most
+255 bytes, hold no control character, no space, and no `..`, and do not start
+with `-`. An empty `base` means the first parent of `head`: one commit by
+itself. Its page is `/{owner}/{repo}/compare/{base}...{head}`, cut at the first
+`...`, or `/{owner}/{repo}/commit/{head}` when `base` is empty.
 
 ### Problems
 
@@ -390,3 +403,112 @@ disk now; files deleted from disk are absent, and submodules weigh `0`.
 
 Nothing is cached: every request reads the folder again, or asks GitHub for
 the pull request's head and merge base and fetches them if they are new.
+
+### Repositories
+
+The picker lists what a repository holds, so that the reader can choose what
+to compare. A repository here is one on GitHub.com, named `owner/repo`.
+
+`GET /api/repositories` answers with the repositories on the list of what was
+opened before, the one opened last first, each once whatever the casing:
+
+```jsonc
+{ "repositories": [ { "owner": "l2beat", "repo": "l2beat", "folders": 2 } ] }
+```
+
+A pull request and a comparison name their repository. A folder belongs to the
+repository that its `origin` remote points at, when that is on github.com
+(`https://github.com/o/r(.git)`, `git@github.com:o/r(.git)`,
+`ssh://git@github.com/o/r(.git)`). `folders` counts the folders on the list
+that belong to it. A folder whose `origin` is elsewhere, or that has none, is in
+no repository and stays on the list of what was opened.
+
+`GET /api/repositories/{owner}/{repo}` asks GitHub, with one request, and
+answers:
+
+```jsonc
+{
+  "owner": "l2beat", "repo": "l2beat",   // GitHub's casing
+  "defaultBranch": "main",               // "" for an empty repository
+  "pulls": [                             // updated last first, at most 50
+    { "number": 13157, "title": "Blobs page: …", "state": "open",   // "open" | "closed" | "merged"
+      "isDraft": false, "baseRef": "main", "headRef": "blobs-page",
+      "additions": 10859, "deletions": 109, "changedFiles": 95,
+      "updatedAt": "2026-10-12T13:00:00Z" }
+  ],
+  "branches": [                          // newest commit first
+    { "name": "blobs-page", "sha": "…", "committedAt": "…", "subject": "first line of its last commit",
+      "pull": { "number": 13157, "state": "open", "baseRef": "main" } }   // its newest pull request, or null
+  ],
+  "branchesMerged": 12,                  // left out of branches: their pull request was merged
+  "tags": [ { "name": "v1.2.0", "sha": "…", "committedAt": "…" } ],       // newest commit first, at most 50
+  "commits": [                           // of the default branch, newest first, at most 50
+    { "sha": "…", "subject": "…", "committedAt": "…", "pull": 13157 }     // the pull request it came in with, 0 for none
+  ]
+}
+```
+
+GitHub gives branches by name, not by their commits, so only 100 of them are
+read, from the end of the alphabet, and listed with the newest commit first. The default branch is
+not among `branches`, and neither is one whose newest pull request was merged.
+A tag's `sha` and `committedAt` are those of the commit it points at.
+
+`GET /api/repositories/{owner}/{repo}/folders` reads the computer and answers:
+
+```jsonc
+{
+  "folders": [
+    { "folder": "/Users/me/l2beat", "place": "~/l2beat",
+      "headRef": "blobs-page",        // "" when HEAD is detached
+      "headSha": "…", "committedAt": "…",
+      "baseRef": "origin/main",       // what a click compares it with, "" when there is none
+      "ahead": 3,                     // commits of HEAD that baseRef lacks, 0 when there is no baseRef
+      "uncommitted": 30 }             // files that differ from HEAD, untracked ones included
+  ]
+}
+```
+
+These are the folders on the list that belong to the repository and every
+worktree that git lists for them (`git worktree list`), each once. Those with
+`ahead` or `uncommitted` above zero come first, then the newest commit first. A
+worktree that is gone from the disk is left out, and so is a folder without a
+commit. Listing them opens them: they
+are checkouts of a repository that somebody opened by hand.
+
+### A comparison
+
+Its `200` body is that of a pull request with a `comparison` in place of the
+`pullRequest`:
+
+```jsonc
+{
+  "version": 1,
+  "comparison": {
+    "owner": "l2beat", "repo": "l2beat",
+    "url": "https://github.com/l2beat/l2beat/compare/main...blobs-page",
+    "baseRef": "main",              // as asked; a commit's first parent is its 40 hex digits
+    "headRef": "blobs-page",
+    "baseSha": "…",                 // where the two split: their merge base
+    "headSha": "…",
+    "title": "first line of head's commit message",
+    "aheadBy": 3,                   // commits head has that base lacks
+    "behindBy": 41,                 // commits base has that head lacks
+    "swapped": false,
+    "additions": 120, "deletions": 14, "changedFiles": 9
+  },
+  "tree": { … }, "truncated": { "files": false, "tree": false }, "fetchedAt": "…"
+}
+```
+
+The two are compared from where they split, as a pull request is: the files are
+`git diff -M <merge base> <head>`. `behindBy` says how far `base` has moved
+since. When `head` has nothing that `base` lacks and `base` has commits that
+`head` lacks, comparing them as asked would show nothing, so wtreef swaps them:
+`swapped` is true, and `baseRef` and `headRef` are the other way around from
+what was asked. Two that are the same commit are `409 nothing_to_compare`, and
+so is a commit without a parent when `base` is empty.
+
+On the list of what was opened a comparison is kept as it is shown, so the two
+ways of asking for a swapped one are one entry. Its title is
+`headRef compared with baseRef`, or the commit's own title when `base` was
+empty.

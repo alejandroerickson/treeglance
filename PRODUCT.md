@@ -38,6 +38,10 @@ complete picture: every changed file is on the map, and nothing was left out wit
   Nothing is checked out into the reader's repositories.
 - The reader drops a local folder onto any page of wtreef, or gives its path, and sees what its branch
   changed: commits and uncommitted edits. It looks and works the same as a pull request.
+- Once wtreef knows a repository on GitHub, from a pull request or from a folder whose origin is there, its
+  opening page is the picker: the repository's pull requests, branches, commits and tags, and its folders on this
+  computer, which are the folders that were opened and their git worktrees. A click compares one with its usual
+  other end, and any of them can be compared with a branch, a tag or a commit that the reader picks.
 - A browser gives a page the name of a dropped folder, not its path, so the server has to find it. When
   more than one folder fits, the page asks which.
 - A desktop browser, used with a trackpad or mouse and the keyboard.
@@ -99,11 +103,21 @@ Decided for the redesign:
 - Opening a file in a pull request shows its diff on GitHub, or an untouched file itself. In a local folder, which has no diff on
   GitHub, it opens the file in the reader's editor.
 - When the map first opens, the panel may cover its right quarter.
+- The picker and the map are separate pages. Back, at the top of the panel, returns to the picker, and arrows beside
+  it go to the row above or below in the list the reader came from.
+- What a thing is compared with is chosen for that thing alone, never for a whole list. The owner asked for that.
+- Two commits that went separate ways are compared from where they split, as a pull request is, and the panel says
+  how far the other has moved since. Conflicts are not shown.
+- A repository's lists come from GitHub. A branch that was never pushed shows as its folder.
+- A small map is drawn on a row only for what was opened before. Fetching one for every row would cost a download
+  each.
 
 Not decided:
 
 - Whether an open map should follow a folder as it changes. Today the page is reloaded.
 - GitHub Enterprise and other hosts.
+- A repository with more than 100 branches: GitHub gives them by name, not by date, so some are missing from the
+  list. A repository that is not on GitHub has no lists, only its folder.
 - Where people download it. Today it is built from source; the npm package is the original wtreef.
 
 ## Brand Commitments

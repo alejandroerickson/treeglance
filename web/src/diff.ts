@@ -4,20 +4,30 @@
 // step in.
 
 import { assert } from "./assert.ts";
-import type { PullRequestReference } from "./route.ts";
+import type { PullRequestReference, RepositoryName } from "./route.ts";
 import { sha256Hex } from "./sha256.ts";
 
 export function pullRequestUrl(reference: PullRequestReference): string {
   return `https://github.com/${encodeURIComponent(reference.owner)}/${encodeURIComponent(reference.repo)}/pull/${reference.number}`;
 }
 
-/** A file that the pull request leaves alone has no diff there, only itself. */
-export function fileUrl(reference: PullRequestReference, commit: string, path: string): string {
+/** A file that the change leaves alone has no diff there, only itself. */
+export function fileUrl(repository: RepositoryName, commit: string, path: string): string {
   assert(path !== "", "only files have a page");
-  return `https://github.com/${encodeURIComponent(reference.owner)}/${encodeURIComponent(reference.repo)}/blob/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  return `https://github.com/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.repo)}/blob/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** Where a pull request's diffs are. A comparison's are on its own page, with the same anchors. */
+export function pullRequestDiffsUrl(reference: PullRequestReference): string {
+  return `${pullRequestUrl(reference)}/files`;
+}
+
+/** `diffsUrl` is the page on GitHub that lists the change's diffs. */
+export function fileDiffUrl(diffsUrl: string, path: string): string {
+  assert(path !== "", "only files have a diff");
+  return `${diffsUrl}#diff-${sha256Hex(path)}`;
 }
 
 export function diffUrl(reference: PullRequestReference, path: string): string {
-  assert(path !== "", "only files have a diff");
-  return `${pullRequestUrl(reference)}/files#diff-${sha256Hex(path)}`;
+  return fileDiffUrl(pullRequestDiffsUrl(reference), path);
 }

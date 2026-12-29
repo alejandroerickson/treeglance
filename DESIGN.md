@@ -294,7 +294,7 @@ Each name exists once per theme (`dark-…` and `light-…`).
 The map is laid out in the whole window, 12px inside its edges. The chrome floats over it and takes no space from it.
 
 - **Panel:** 320px wide, 12px inside the top, right and bottom edges, full height. It covers the map. The reader can drag the map 332px to the left, also before zooming in, to see what is under it, or hide it with its icon or **P**.
-- **Panel order, top to bottom:** where the change comes from, its title and its totals; Find; the kinds of change (these chips are also the legend); file types; the files in the area the camera is in; then, at the foot, what sizes the tiles, the colors and the theme. Chips, swatches and the theme have no visible heading, only an accessible name.
+- **Panel order, top to bottom:** Back, and the row above and below in the list the reader came from; where the change comes from, its title and its totals; what it is compared with, and Change; Find; the kinds of change (these chips are also the legend); file types; the files in the area the camera is in; then, at the foot, what sizes the tiles, the colors and the theme. Chips, swatches and the theme have no visible heading, only an accessible name.
 - **The panel's icon:** one 34px button, 12px from the top right, for both hiding and showing. It never moves. With the panel hidden it is the only thing left there, on its own piece of glass. It is at 50 percent opacity while the pointer is more than 240px away and solid within 80px. It is always solid on touch screens and when it has the keyboard focus. A 6px dot on it says that a search, a filter or hidden files are changing the map while the panel is hidden.
 - **Controls:** zoom out, zoom in, one button that goes to the whole change and from there to the whole repository, and keys, in a 34px glass bar at the bottom center of the window. It is not part of the panel and does not move when the panel comes or goes. The keys popover opens above it.
 - **Where-you-are pill:** 34px high, 12px from the top left. It appears only once the reader is inside an area. Area labels on the map move out of its way.
@@ -302,7 +302,10 @@ The map is laid out in the whole window, 12px inside its edges. The chrome float
 - **Under 900px wide** the panel starts hidden, and opens above the controls. Pages without a map go to one column.
 - **Inside the panel:** 14px side padding, 14px between sections, 6px between chips, 8px between the parts of a row. Sections of the list and the foot are divided by a 1px line.
 - **On the map:** tiles are separated by a gap of at most 1px, and areas by a gap of at most 2px, both in the ground color. A file label is drawn only when its tile is at least 40 by 20px, an area label only at 52 by 28px. A file name is written whole, or without the start its neighbors share, or without its ending; a stump of a few letters is left out. Outside the current area only files covering at least 1.2 percent of the window are named, without counts, so a small change can be read from where it opens.
-- **Pages without a map** (the opening page) use a single column up to 720px wide on the bare ground, with no glass.
+- **Pages without a map** use the bare ground, with no glass. The opening page of somebody new is a single column up to 720px wide.
+- **The picker** is the opening page once wtreef knows a repository. A rail 264px wide on the left: Recent, then each repository once, with the lists of the chosen one under it (Pull requests, Branches, Commits, Tags, Folders). A column up to 860px wide on the right: the box, a page title and one list. Where the reader is, is in the address. Under 900px the rail lies above the list.
+- **The picker and the map are two pages.** Nothing of the picker lies over a map. Back on the map returns to the picker as it was left, with the row that was opened marked.
+- **What a thing is compared with is chosen for that thing alone**, on its row (Compare with…, shown when the row is pointed at or has the focus) or on the map (Change). No control sets it for a whole list. While it is being chosen the page says for what, only branches, tags and commits can be picked, and the rows are plain: no small map, no counts.
 
 ## Elevation & Depth
 
@@ -428,7 +431,9 @@ A folder can be dropped anywhere, on the opening page or on a map. While it is d
 - Name a button by what it does: Show, Cancel, Try again, Clear.
 - The same words everywhere: *go in* and *go out*, *the whole change* (everything that changed), *the whole repository*, *lines added* and *lines deleted*, *new*, *edited*, *deleted*, *moved*, *untouched*.
 - An error says what is wrong in its first sentence and what to do in its second.
-- A pull request and a local folder use the same screen and the same words. Only the first two lines differ: `owner/repo #123` and its title, or the folder and "branch, compared with base".
+- A pull request, a comparison and a local folder use the same screen and the same words. Only the first two lines differ: `owner/repo #123` and its title, `owner/repo` and the branch, tag or commit, or the folder and its branch.
+- What a change is compared with is one line under the totals: *Compared with main*. Two that went separate ways are compared from where they split, and the line says so and how far the other has moved: *Since it split from main. main has 41 newer commits.*
+- *Back* goes to the picker. *Change* is for what a thing is compared with, *Compare with…* starts it from a row.
 
 ## Do's and Don'ts
 

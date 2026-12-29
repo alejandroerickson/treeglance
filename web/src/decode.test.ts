@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeApiError, decodeBranchData, decodeLoadProgress, decodeLocalData, decodePullRequestData, FileStatus, NodeKind, parseRetryAfter } from "./decode.ts";
+import { decodeApiError, decodeBranchData, decodeComparisonData, decodeLoadProgress, decodeLocalData, decodePullRequestData, FileStatus, NodeKind, parseRetryAfter } from "./decode.ts";
 import { filesOfTree, isChanged } from "./files.ts";
 import { loadFixtureJson, REAL_FIXTURE, TINY_FIXTURE } from "./test-support.ts";
 
@@ -88,6 +88,58 @@ test("a local branch must be whole and name its base", () => {
   (baseless["branch"] as Record<string, unknown>)["baseRef"] = "";
   assert.throws(() => decodeBranchData(baseless), /baseRef/);
   assert.throws(() => decodeBranchData(loadFixtureJson(TINY_FIXTURE)), /branch/, "a pull request body is not a branch");
+});
+
+/** The local server's body for two points of a repository: the tiny fixture's tree around a comparison. */
+function tinyComparisonJson(): Record<string, unknown> {
+  const json = loadFixtureJson(TINY_FIXTURE);
+  const pullRequest = json["pullRequest"] as Record<string, unknown>;
+  delete json["pullRequest"];
+  json["comparison"] = {
+    owner: "l2beat",
+    repo: "l2beat",
+    url: "https://github.com/l2beat/l2beat/compare/main...blobs-page",
+    baseRef: "main",
+    headRef: "blobs-page",
+    baseSha: pullRequest["baseSha"],
+    headSha: pullRequest["headSha"],
+    title: "Charts for blobs",
+    aheadBy: 3,
+    behindBy: 41,
+    swapped: false,
+    additions: 120,
+    deletions: 14,
+    changedFiles: 9,
+  };
+  return json;
+}
+
+test("decodes a comparison", () => {
+  const data = decodeLocalData(tinyComparisonJson());
+  assert.equal(data.kind, "comparison");
+  assert.equal(data.kind === "comparison" && data.comparison.behindBy, 41);
+  assert.equal(data.kind === "comparison" && data.comparison.headRef, "blobs-page");
+  assert.equal(data.tree.nodeCount, 15);
+});
+
+test("rejects a comparison that breaks the contract", () => {
+  const cases: ReadonlyArray<[string, unknown, RegExp]> = [
+    ["owner", "-bad", /owner/],
+    ["url", "https://example.com/x", /github\.com/],
+    ["headRef", "", /headRef/],
+    ["baseSha", "abc", /baseSha/],
+    ["behindBy", -1, /at least 0/],
+    ["swapped", "no", /swapped must be a boolean/],
+    ["title", undefined, /title must be a string/],
+  ];
+  for (const [field, value, message] of cases) {
+    const json = tinyComparisonJson();
+    (json["comparison"] as Record<string, unknown>)[field] = value;
+    assert.throws(() => decodeComparisonData(json), message, field);
+  }
+  const truncated = tinyComparisonJson();
+  truncated["truncated"] = { files: false, tree: true };
+  assert.throws(() => decodeComparisonData(truncated), /never truncated/);
 });
 
 const violations: ReadonlyArray<[string, (tree: TreeJson) => void, RegExp]> = [

@@ -23,7 +23,7 @@ test("links each changed file to its anchor in the files tab", () => {
 });
 
 test("links an untouched file to itself, as of the pull request", () => {
-  assert.equal(fileUrl({ owner: "a", repo: "b.c", number: 1 }, "0f".repeat(20), "docs/what's new?/50% & #1.md"), `https://github.com/a/b.c/blob/${"0f".repeat(20)}/docs/what's%20new%3F/50%25%20%26%20%231.md`);
+  assert.equal(fileUrl({ owner: "a", repo: "b.c" }, "0f".repeat(20), "docs/what's new?/50% & #1.md"), `https://github.com/a/b.c/blob/${"0f".repeat(20)}/docs/what's%20new%3F/50%25%20%26%20%231.md`);
 });
 
 test("hashes across block boundaries and multi-byte characters", () => {

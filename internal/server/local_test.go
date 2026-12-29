@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"wtreef/internal/desktop"
+	"wtreef/internal/github"
 	"wtreef/internal/localgit"
 	"wtreef/internal/pullrequest"
 	"wtreef/internal/recent"
@@ -30,6 +32,11 @@ type fakeFolder struct {
 	err      error
 	// panics, when set, is a bug in reading the folder.
 	panics string
+	// origin, worktrees and checkout are what git says about it.
+	origin      string
+	worktrees   []string
+	checkout    localgit.Checkout
+	originCalls atomic.Int32
 }
 
 func (fake *fakeFolder) Root() string { return fake.snapshot.Root }
@@ -44,6 +51,15 @@ func (fake *fakeFolder) Snapshot(context.Context) (localgit.Snapshot, error) {
 	}
 	return fake.snapshot, fake.err
 }
+
+func (fake *fakeFolder) Origin(context.Context) (string, error) {
+	fake.originCalls.Add(1)
+	return fake.origin, nil
+}
+
+func (fake *fakeFolder) Worktrees(context.Context) ([]string, error) { return fake.worktrees, nil }
+
+func (fake *fakeFolder) Checkout(context.Context) localgit.Checkout { return fake.checkout }
 
 type fakePullRequests struct {
 	fake *fakeGitHub
@@ -70,6 +86,32 @@ func (source *fakePullRequests) Forget(_ context.Context, id pullrequest.ID) err
 	return nil
 }
 
+// fakeRepositories stands in for GitHub and the commit stores.
+type fakeRepositories struct {
+	contents   github.RepositoryContents
+	comparison pullrequest.Comparison
+	tree       pullrequest.Tree
+	err        error
+	forgotten  chan string
+}
+
+func (source *fakeRepositories) Contents(context.Context, pullrequest.Repository) (github.RepositoryContents, error) {
+	return source.contents, source.err
+}
+
+func (source *fakeRepositories) Compare(
+	_ context.Context, _ pullrequest.Repository, _ string, _ string, progress *LoadProgress,
+) (pullrequest.Comparison, pullrequest.Tree, error) {
+	progress.Fetching(0)
+	progress.Comparing()
+	return source.comparison, source.tree, source.err
+}
+
+func (source *fakeRepositories) Forget(_ context.Context, repository pullrequest.Repository, base string, head string) error {
+	source.forgotten <- repository.String() + " " + base + "..." + head
+	return nil
+}
+
 type fakeDesktop struct {
 	chosen string
 	opened []string
@@ -92,11 +134,13 @@ func (fake *fakeDesktop) OpenInEditor(path string) error {
 // localWorld is a local server with a real folder on disk, whose git is fake.
 type localWorld struct {
 	*LocalServer
-	folder  string
-	branch  *fakeFolder
-	pulls   *fakePullRequests
-	desktop *fakeDesktop
-	found   []string
+	folder string
+	branch *fakeFolder
+	pulls  *fakePullRequests
+	// repositories answers for every repository alike.
+	repositories *fakeRepositories
+	desktop      *fakeDesktop
+	found        []string
 }
 
 func newLocalWorld(t *testing.T, change func(config *LocalConfig)) *localWorld {
@@ -115,11 +159,13 @@ func newLocalWorld(t *testing.T, change func(config *LocalConfig)) *localWorld {
 			BaseSHA: testHeadSHA, HeadSHA: testHeadSHA, Uncommitted: true, Additions: 4, Deletions: 1,
 			Files: []pullrequest.ChangedFile{file.WithLines(50)}, Tree: tree,
 		}},
-		pulls:   &fakePullRequests{fake: newFakeGitHub(t), forgotten: make(chan string, 8)},
-		desktop: &fakeDesktop{chosen: folder},
+		pulls:        &fakePullRequests{fake: newFakeGitHub(t), forgotten: make(chan string, 8)},
+		repositories: &fakeRepositories{forgotten: make(chan string, 8)},
+		desktop:      &fakeDesktop{chosen: folder},
 	}
 	config := LocalConfig{
 		PullRequests: world.pulls,
+		Repositories: world.repositories,
 		OpenFolder: func(_ context.Context, directory string, _ string) (LocalFolder, error) {
 			if directory != folder && directory != filepath.Join(folder, "src") {
 				return nil, localgit.ErrNotRepository
@@ -375,6 +421,14 @@ func TestLocalRoutes(t *testing.T) {
 		{"http://localhost:3753/l2beat/l2beat/pull/1", http.StatusOK},
 		{"http://localhost:3753/l2beat/l2beat/pull/1/files", http.StatusOK},
 		{"http://localhost:3753/l2beat/l2beat/issues/1", http.StatusNotFound},
+		{"http://localhost:3753/l2beat/l2beat/compare/main...feature/blobs-page", http.StatusOK},
+		{"http://localhost:3753/l2beat/l2beat/compare/main", http.StatusNotFound},
+		{"http://localhost:3753/l2beat/l2beat/commit/9da73dfae06746bd429870df0e9ac7099ae248a0", http.StatusOK},
+		{"http://localhost:3753/l2beat/l2beat/commit/", http.StatusNotFound},
+		{"http://localhost:3753/api/repositories", http.StatusOK},
+		{"http://localhost:3753/api/repositories/l2beat", http.StatusNotFound},
+		{"http://localhost:3753/api/repositories/l2beat/l2beat/branches", http.StatusNotFound},
+		{"http://localhost:3753/api/repositories/l2beat/../folders", http.StatusBadRequest},
 		{"http://localhost:3753/api/pr/l2beat/l2beat/1", http.StatusNotFound},
 		{"http://localhost:3753/api/changes/unknown", http.StatusNotFound},
 		{"http://127.0.0.1:3753/", http.StatusOK},
@@ -533,6 +587,9 @@ func TestPagePath(t *testing.T) {
 		"/folder?path=/code/my+app%26b":                  {Folder: "/code/my app&b"},
 		"/folder?base=origin/develop&path=C%3A%5Ccode":   {Folder: `C:\code`, Base: "origin/develop"},
 		"/folder?base=release%231&path=/code/%E2%9C%93x": {Folder: "/code/✓x", Base: "release#1"},
+		"/l2beat/l2beat/compare/main...feature/blobs":    {Comparison: &recent.Comparison{Owner: "l2beat", Repo: "l2beat", Base: "main", Head: "feature/blobs"}},
+		"/l2beat/l2beat/compare/v1.0%231...50%25%3F":     {Comparison: &recent.Comparison{Owner: "l2beat", Repo: "l2beat", Base: "v1.0#1", Head: "50%?"}},
+		"/l2beat/l2beat/commit/feature/blobs":            {Comparison: &recent.Comparison{Owner: "l2beat", Repo: "l2beat", Head: "feature/blobs"}},
 	} {
 		if got := PagePath(key); got != want {
 			t.Errorf("PagePath = %s, want %s", got, want)

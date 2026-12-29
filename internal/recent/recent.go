@@ -34,22 +34,56 @@ type PullRequest struct {
 	Number int32  `json:"number"`
 }
 
-// Key tells changes apart: a pull request, or a folder with what it is
-// compared with. Exactly one of PullRequest and Folder is set.
+// Comparison names two of a repository's branches, tags or commits on GitHub.
+type Comparison struct {
+	Owner string `json:"owner"`
+	Repo  string `json:"repo"`
+	// Base is "" for the first parent of Head: one commit by itself.
+	Base string `json:"base"`
+	Head string `json:"head"`
+}
+
+// IsValid reports whether the comparison names a repository and refs that an
+// address can carry; see pullrequest.IsRef.
+func (comparison Comparison) IsValid() bool {
+	if _, err := pullrequest.ParseRepository(comparison.Owner, comparison.Repo); err != nil {
+		return false
+	}
+	return pullrequest.IsRef(comparison.Head) && (comparison.Base == "" || pullrequest.IsRef(comparison.Base))
+}
+
+// Key tells changes apart: a pull request, a comparison, or a folder with
+// what it is compared with. Exactly one of PullRequest, Comparison and Folder
+// is set.
 type Key struct {
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
+	Comparison  *Comparison  `json:"comparison,omitempty"`
 	// Folder is the full path of a checkout.
 	Folder string `json:"folder,omitempty"`
-	// Base is what the person asked to compare with, "" for the default.
+	// Base is what the person asked to compare a folder with, "" for the default.
 	Base string `json:"base,omitempty"`
 }
 
+// NamesOne reports whether exactly one kind of change is named.
+func (key Key) NamesOne() bool {
+	named := 0
+	for _, isNamed := range []bool{key.PullRequest != nil, key.Comparison != nil, key.Folder != ""} {
+		if isNamed {
+			named++
+		}
+	}
+	return named == 1
+}
+
 func (key Key) Equal(other Key) bool {
-	if (key.PullRequest == nil) != (other.PullRequest == nil) {
+	if (key.PullRequest == nil) != (other.PullRequest == nil) || (key.Comparison == nil) != (other.Comparison == nil) {
 		return false
 	}
 	if key.PullRequest != nil {
 		return *key.PullRequest == *other.PullRequest
+	}
+	if key.Comparison != nil {
+		return *key.Comparison == *other.Comparison
 	}
 	return key.Folder == other.Folder && key.Base == other.Base
 }
@@ -192,7 +226,7 @@ func (store *Store) read() ([]Entry, error) {
 }
 
 func (entry Entry) isValid() bool {
-	if (entry.PullRequest != nil) == (entry.Folder != "") {
+	if !entry.NamesOne() || (entry.Comparison != nil && !entry.Comparison.IsValid()) {
 		return false
 	}
 	nodes := entry.Preview.Nodes

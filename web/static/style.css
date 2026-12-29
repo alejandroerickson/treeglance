@@ -552,28 +552,55 @@ kbd {
   padding: 3px 14px 14px;
 }
 
-.panel-top {
+/* The way back, beside the panel's icon: to the picker, and along the list
+   that the reader clicked in. */
+.way {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 28px;
-  margin: 0 28px 7px 0;
+  margin: 0 28px 10px -4px;
+}
+
+.way-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+
+.way-back:hover {
+  background: var(--hover);
+}
+
+.way-back:active {
+  background: var(--press);
+}
+
+.way-back .icon {
+  color: var(--fg2);
+}
+
+.way-step {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
   color: var(--fg2);
   font-size: 12px;
+  white-space: nowrap;
 }
 
-.panel-home {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: 0 -2px 0 -4px;
-  border-radius: 4px;
-}
-
-.panel-home:hover {
-  background: var(--hover);
+.panel-top {
+  display: flex;
+  margin-bottom: 3px;
+  color: var(--fg2);
+  font-size: 12px;
 }
 
 .panel-source {
@@ -616,6 +643,24 @@ a.panel-source:hover {
 }
 
 .panel-line b {
+  color: var(--fg);
+}
+
+/* One sentence, with the way to change it at its end. */
+.panel-compared {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.panel-compared b {
+  font-weight: 500;
+}
+
+.panel-compared .text-button {
+  color: var(--fg2);
+}
+
+.panel-compared .text-button:hover {
   color: var(--fg);
 }
 
@@ -1424,11 +1469,30 @@ a.panel-source:hover {
   background: var(--hover);
 }
 
+/* The row that was opened last, back from its map. */
+.change[aria-current="true"] {
+  background: var(--press);
+}
+
+/* A row with nothing to compare it with yet asks, and goes nowhere. */
+button.change {
+  width: calc(100% + 16px);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
 .thumbnail {
   display: block;
   width: 88px;
   height: 52px;
   border-radius: 4px;
+}
+
+/* Not opened yet, so there is no small map of it: an untouched tile. */
+.thumbnail.is-empty {
+  background: var(--still);
 }
 
 .change-text {
@@ -1448,6 +1512,11 @@ a.panel-source:hover {
   width: 14px;
   height: 14px;
   color: var(--fg2);
+}
+
+.change-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .change-title {
@@ -1490,9 +1559,226 @@ a.panel-source:hover {
   opacity: 1;
 }
 
+/* What a row is compared with is chosen row by row. The button has room of
+   its own at the row's end, so that showing it moves nothing. */
+.change-row.has-compare .change {
+  padding-right: 132px;
+}
+
+.change-compare {
+  position: absolute;
+  top: calc(50% - 14px);
+  right: 0;
+  font-size: 12px;
+  opacity: 0;
+}
+
+.change-row:hover .change-compare,
+.change-row:focus-within .change-compare {
+  opacity: 1;
+}
+
+/* Something to compare with: no small map and no counts, only what it is. */
+.change.is-plain {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px;
+}
+
 .examples {
   display: grid;
   gap: 8px;
+}
+
+/* ---- the picker: the page without a map, once wtreef knows a repository ---- */
+
+/* Until the server says whether this is the picker, neither page is shown. */
+.opening.is-waiting .opening-column {
+  visibility: hidden;
+}
+
+.opening.is-picker {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  align-items: start;
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 16px 12px;
+  overflow: hidden auto;
+  border-right: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+
+.rail .opening-brand {
+  padding: 0 8px 18px;
+}
+
+.rail-title {
+  padding: 12px 8px 6px;
+  color: var(--fg2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+
+a.rail-item:hover {
+  background: var(--hover);
+}
+
+a.rail-item:active,
+.rail-item[aria-current="page"] {
+  background: var(--press);
+}
+
+/* While something is chosen to compare with, only the lists that can answer are links. */
+.rail-item[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.rail-item .icon {
+  color: var(--fg2);
+}
+
+.rail-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-name small {
+  display: block;
+  overflow: hidden;
+  color: var(--fg2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.rail-count {
+  margin-left: auto;
+  color: var(--fg3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.rail-item.is-repository {
+  align-items: flex-start;
+}
+
+.rail-item.is-repository .icon {
+  margin-top: 2px;
+}
+
+.rail-item.is-list {
+  padding-left: 32px;
+  color: var(--fg2);
+}
+
+.rail-item.is-list[aria-current="page"] {
+  color: var(--fg);
+}
+
+.picker-column {
+  max-width: 940px;
+  margin: 0;
+  padding: 16px 40px 120px;
+}
+
+.is-picker .opening-form {
+  margin-top: 0;
+}
+
+.is-picker .opening-field {
+  height: 36px;
+  padding-left: 10px;
+}
+
+.is-picker .opening-field .field-input {
+  font-size: 13px;
+}
+
+.is-picker .opening-go .button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.is-picker .opening-hint {
+  margin-top: 8px;
+}
+
+.is-picker.is-listing .opening-hint {
+  display: none;
+}
+
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 28px 0 16px;
+}
+
+.choose + .list-head {
+  margin-top: 20px;
+}
+
+.list-title {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.list-title:focus {
+  outline: none;
+}
+
+.list-more {
+  margin-top: 12px;
+  color: var(--fg2);
+}
+
+.list-again {
+  margin-top: 12px;
+}
+
+/* The one question the page asks while something is chosen to compare with. */
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--fg2);
+  border-radius: 4px;
+}
+
+/* It has the focus only for a screen reader to start from. */
+.choose:focus {
+  outline: none;
+}
+
+.choose span {
+  flex: 1;
+  min-width: 12em;
+  color: var(--fg2);
 }
 
 .example-note {
@@ -1501,14 +1787,15 @@ a.panel-source:hover {
 }
 
 @media (hover: none) {
-  .change-remove {
+  .change-remove,
+  .change-compare {
     opacity: 1;
   }
 }
 
 /* Without a margin to put it in, taking a change off the list gets a column of its own. */
 @media (max-width: 820px) {
-  .change {
+  .change-row.has-remove .change {
     margin-right: 28px;
   }
 
@@ -1525,6 +1812,54 @@ a.panel-source:hover {
 
   .pill {
     max-width: calc(100% - 70px);
+  }
+
+  /* One column: the rail lies above the list, its repositories side by side and the chosen one's lists under them. */
+  .opening.is-picker {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .rail {
+    position: static;
+    height: auto;
+    padding: 12px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rail .opening-brand {
+    padding-bottom: 10px;
+  }
+
+  .rail-items,
+  .rail-lists {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .rail-lists {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .rail-title {
+    display: none;
+  }
+
+  .rail-item {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .rail-item.is-list {
+    padding-left: 8px;
+  }
+
+  .picker-column {
+    max-width: none;
+    padding: 16px 24px 80px;
   }
 }
 
@@ -1558,6 +1893,21 @@ a.panel-source:hover {
 
   .change-counts {
     justify-content: flex-start;
+  }
+
+  /* No room beside the row: the button goes under it, always there. */
+  .change-row.has-compare .change {
+    padding-right: 8px;
+  }
+
+  .change-compare {
+    position: static;
+    margin: 0 0 10px 70px;
+    opacity: 1;
+  }
+
+  .change.is-plain {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .keys {
@@ -1595,7 +1945,9 @@ a.panel-source:hover {
 
   .chip[aria-pressed="true"],
   .segmented-option[aria-pressed="true"],
-  .file-row.is-selected {
+  .file-row.is-selected,
+  .rail-item[aria-current="page"],
+  .change[aria-current="true"] {
     outline: 2px solid Highlight;
   }
 }

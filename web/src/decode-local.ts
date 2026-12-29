@@ -4,14 +4,15 @@
 
 import { assert } from "./assert.ts";
 import { decodeTree, expectArray, expectBoolean, expectInteger, expectObject, expectString, type Tree } from "./decode.ts";
-import { isOwnerName, isPullNumber, isRepoName, type PullRequestReference } from "./route.ts";
+import { type ComparisonReference, isOwnerName, isPullNumber, isRefName, isRepoName, type PullRequestReference } from "./route.ts";
 
 const LOCAL_API_VERSION = 1;
 
-/** What a page shows: a pull request, or a folder with what to compare it with ("" for the default). */
+/** What a page shows: a pull request, a folder with what to compare it with ("" for the default), or two points of a repository. */
 export type ChangeKey =
   | { readonly kind: "pullRequest"; readonly reference: PullRequestReference }
-  | { readonly kind: "folder"; readonly folder: string; readonly base: string };
+  | { readonly kind: "folder"; readonly folder: string; readonly base: string }
+  | { readonly kind: "comparison"; readonly reference: ComparisonReference };
 
 export interface RecentChange {
   readonly key: ChangeKey;
@@ -82,9 +83,19 @@ function decodeRecentChange(value: unknown): RecentChange {
 }
 
 function decodeChangeKey(object: Readonly<Record<string, unknown>>): ChangeKey {
+  if (object["comparison"] !== undefined) {
+    const named = expectObject(object["comparison"], "comparison");
+    const owner = expectString(named["owner"], "comparison.owner");
+    const repo = expectString(named["repo"], "comparison.repo");
+    const base = expectString(named["base"], "comparison.base");
+    const head = expectString(named["head"], "comparison.head");
+    assert(isOwnerName(owner) && isRepoName(repo), "comparison must name a repository on GitHub");
+    assert((base === "" || isRefName(base)) && isRefName(head), "comparison must name a branch, a tag or a commit at each end");
+    return { kind: "comparison", reference: { owner, repo, base, head } };
+  }
   if (object["pullRequest"] === undefined) {
     const folder = expectString(object["folder"], "folder");
-    assert(folder !== "", "a change is a pull request or a folder");
+    assert(folder !== "", "a change is a pull request, a comparison or a folder");
     return { kind: "folder", folder, base: object["base"] === undefined ? "" : expectString(object["base"], "base") };
   }
   const named = expectObject(object["pullRequest"], "pullRequest");
@@ -97,7 +108,8 @@ function decodeChangeKey(object: Readonly<Record<string, unknown>>): ChangeKey {
 
 /** A change as the local server takes it; decodeChangeKey reads the same shape. */
 export function encodeChangeKey(key: ChangeKey): Readonly<Record<string, unknown>> {
-  return key.kind === "pullRequest" ? { pullRequest: key.reference } : { folder: key.folder, base: key.base };
+  if (key.kind === "pullRequest") return { pullRequest: key.reference };
+  return key.kind === "comparison" ? { comparison: key.reference } : { folder: key.folder, base: key.base };
 }
 
 export function decodeFoundFolders(json: unknown): FoundFolder[] {
@@ -150,11 +162,11 @@ export function decodeProblem(json: unknown): Problem {
   };
 }
 
-function expectCount(value: unknown, context: string): number {
+export function expectCount(value: unknown, context: string): number {
   return expectInteger(value, 0, Number.MAX_SAFE_INTEGER, context);
 }
 
-function expectTime(value: unknown, context: string): number {
+export function expectTime(value: unknown, context: string): number {
   const time = Date.parse(expectString(value, context));
   assert(Number.isFinite(time), `${context} must be a timestamp`);
   return time;

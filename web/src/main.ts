@@ -14,6 +14,7 @@ import { readPair, readThemeChoice, themeOf, watchComputerTheme } from "./prefer
 import type { PullRequestReference } from "./route.ts";
 import { folderSteps, localPullRequestSteps, webSteps } from "./steps.ts";
 import { mountView } from "./view.ts";
+import { readPickerAddress } from "./way-back.ts";
 
 /** index.html carries `<meta name="wtreef-mode">`, filled in by the server. */
 function readMode(): Mode {
@@ -52,7 +53,8 @@ async function showLocal(root: HTMLElement, opening: Opening, key: ChangeKey): P
   const steps = key.kind === "folder" ? folderSteps() : localPullRequestSteps({ stage: "asking", changedFiles: 0, objects: 0, objectsTotal: 0 });
   const showSteps = opening.showLoading(key, steps, () => {
     cancelled.abort();
-    window.location.assign(HOME_PATH);
+    // Back to the list that the reader chose this from.
+    window.location.assign(readPickerAddress());
   });
   const answer = await fetchChange(key, (progress) => showSteps(key.kind === "folder" ? folderSteps() : localPullRequestSteps(progress)), cancelled.signal);
   if (cancelled.signal.aborted) return;

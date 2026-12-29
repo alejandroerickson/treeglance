@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"wtreef/internal/github"
 	"wtreef/internal/localgit"
 	"wtreef/internal/pullrequest"
 	"wtreef/internal/recent"
@@ -51,6 +52,12 @@ type LocalFolder interface {
 	Root() string
 	Head(ctx context.Context) (string, time.Time)
 	Snapshot(ctx context.Context) (localgit.Snapshot, error)
+	// Origin is where its origin remote points, "" when it has none.
+	Origin(ctx context.Context) (string, error)
+	// Worktrees are the checkouts of its repository that are on the disk.
+	Worktrees(ctx context.Context) ([]string, error)
+	// Checkout says how it stands, with zeros for what git could not say.
+	Checkout(ctx context.Context) localgit.Checkout
 }
 
 // LocalPullRequests reads pull requests with git, so they are never truncated.
@@ -58,6 +65,20 @@ type LocalPullRequests interface {
 	Load(ctx context.Context, id pullrequest.ID, progress *LoadProgress) (pullrequest.PullRequest, pullrequest.Tree, error)
 	// Forget frees what was kept of one.
 	Forget(ctx context.Context, id pullrequest.ID) error
+}
+
+// LocalRepositories reads a repository on GitHub: what it holds, for the
+// picker, and two of its commits compared with git.
+type LocalRepositories interface {
+	// Contents asks GitHub what the repository holds, with one request.
+	Contents(ctx context.Context, repository pullrequest.Repository) (github.RepositoryContents, error)
+	// Compare reads head against base, each a branch, a tag or a commit. An
+	// empty base is head's first parent.
+	Compare(
+		ctx context.Context, repository pullrequest.Repository, base string, head string, progress *LoadProgress,
+	) (pullrequest.Comparison, pullrequest.Tree, error)
+	// Forget frees what was kept of a comparison that was asked for.
+	Forget(ctx context.Context, repository pullrequest.Repository, base string, head string) error
 }
 
 // LocalDesktop is what needs the person's own screen; see package desktop.
@@ -71,6 +92,7 @@ type LocalDesktop interface {
 
 type LocalConfig struct {
 	PullRequests LocalPullRequests
+	Repositories LocalRepositories
 	OpenFolder   func(ctx context.Context, directory string, base string) (LocalFolder, error)
 	// FindFolders looks for a dropped folder; see package folders.
 	FindFolders func(ctx context.Context, name string, entries []string) []string
@@ -91,19 +113,21 @@ type LocalConfig struct {
 	Logger       *slog.Logger
 }
 
-// LocalServer shows folders and pull requests to a browser on the same
-// machine. Nothing it shows is cached: opening a page reads the folder, or
-// asks GitHub where the pull request is, again.
+// LocalServer shows folders, pull requests and comparisons to a browser on
+// the same machine. Nothing it shows is cached: opening a page reads the
+// folder, or asks GitHub where the pull request is, again.
 type LocalServer struct {
-	config LocalConfig
-	assets *assetServer
-	jobs   *jobRegistry
-	opened *openedFolders
-	logger *slog.Logger
+	config  LocalConfig
+	assets  *assetServer
+	jobs    *jobRegistry
+	opened  *openedFolders
+	origins *folderOrigins
+	logger  *slog.Logger
 }
 
 func NewLocal(config LocalConfig) (*LocalServer, error) {
-	assert(config.PullRequests != nil && config.OpenFolder != nil && config.FindFolders != nil, "a local server reads changes")
+	assert(config.PullRequests != nil && config.Repositories != nil, "a local server reads changes from GitHub")
+	assert(config.OpenFolder != nil && config.FindFolders != nil, "a local server reads folders")
 	assert(config.ClientAccount != nil, "a local server knows whose browser asks")
 	assert(config.Desktop != nil && config.Recent != nil, "a local server has a desktop and a list of recent changes")
 	assert(config.Logger != nil, "logger is required")
@@ -113,7 +137,7 @@ func NewLocal(config LocalConfig) (*LocalServer, error) {
 	}
 	server := &LocalServer{
 		config: config, assets: assets, jobs: newJobRegistry(config.Logger),
-		opened: newOpenedFolders(config.Recent), logger: config.Logger,
+		opened: newOpenedFolders(config.Recent), origins: newFolderOrigins(), logger: config.Logger,
 	}
 	if config.Shown != nil && config.Shown.Folder != "" {
 		server.opened.add(config.Shown.Folder)
@@ -151,7 +175,7 @@ func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.R
 	switch {
 	case path == "/":
 		server.serveHome(writer, request)
-	case path == folderPagePath, isPullRequestPagePath(path):
+	case path == folderPagePath, isPullRequestPagePath(path), isComparisonPagePath(path):
 		server.assets.servePage(writer)
 	case path == healthPath:
 		serveHealth(writer)
@@ -182,6 +206,14 @@ func PagePath(key recent.Key) string {
 		id, err := pullRequestID(*pull)
 		assert(err == nil, "a key names a real pull request")
 		return "/" + id.Repository().String() + "/pull/" + numberText(id)
+	}
+	if comparison := key.Comparison; comparison != nil {
+		assert(comparison.IsValid(), "a key names a real comparison")
+		repository := "/" + comparison.Owner + "/" + comparison.Repo
+		if comparison.Base == "" {
+			return repository + commitPageSegment + pullrequest.EscapeRef(comparison.Head)
+		}
+		return repository + comparePageSegment + pullrequest.EscapeRef(comparison.Base) + "..." + pullrequest.EscapeRef(comparison.Head)
 	}
 	query := url.Values{"path": {key.Folder}}
 	if key.Base != "" {

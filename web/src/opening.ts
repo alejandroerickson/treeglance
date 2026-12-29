@@ -1,21 +1,21 @@
-// The page without a map: one box that takes a pull request link or a
-// folder's path, what was opened before, and, while a change is read or when
-// it cannot be, what is happening and what to do about it.
+// The page without a map: one box that takes a link from GitHub or a folder's
+// path, what was opened before, and, while a change is read or when it cannot
+// be, what is happening and what to do about it. Once wtreef knows a
+// repository, this page becomes the picker (picker.ts), around the same box.
 
-import { type FoundFolder, type ChangeKey, type Problem, type RecentChange } from "./decode-local.ts";
-import { type Answer, chooseFolder, type DroppedFolder, fetchHome, findFolders, forgetChange, openFolder } from "./api-local.ts";
-import { changeAddress, changeName, parseTypedChange } from "./address.ts";
+import { type FoundFolder, type ChangeKey, type Problem } from "./decode-local.ts";
+import { type Answer, chooseFolder, type DroppedFolder, fetchHome, fetchRepositories, findFolders, openFolder } from "./api-local.ts";
+import { changeAddress, changeName, isFindText, parseTypedChange } from "./address.ts";
 import { append, button, element } from "./dom.ts";
 import { attachDropZone, takeHandedOverDrop } from "./drop-zone.ts";
-import { filesOfTree } from "./files.ts";
-import { formatAdditions, formatAgo, formatDeletions, formatWait, plural } from "./format.ts";
+import { formatAgo, formatWait } from "./format.ts";
 import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
+import { createNotice } from "./notice.ts";
+import { createPicker, type Picker } from "./picker.ts";
+import { createRecentRows, showFolderHint } from "./recent.ts";
 import { createSteps, type Step } from "./steps.ts";
-import { createThumbnail, drawThumbnail } from "./thumbnail.ts";
 
-const THUMBNAIL_WIDTH = 88;
-const THUMBNAIL_HEIGHT = 52;
 /** A retry countdown never runs longer than this, whatever the server says. */
 const RETRY_WAIT_SECONDS_MAX = 6 * 60 * 60;
 
@@ -79,6 +79,8 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   /** What the button does for as long as the box says the same as when it went wrong. */
   let retry: { readonly text: string; readonly run: () => void } | null = null;
   let waitTimer = 0;
+  /** Set once wtreef knows a repository, on the page where a change is chosen. */
+  let picker: Picker | null = null;
 
   const settle = (): void => {
     window.clearInterval(waitTimer);
@@ -192,6 +194,8 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
       retry.run();
       return;
     }
+    // Words that are not a link or a path are for the picker's list: Show opens the first row they find.
+    if (picker !== null && isFindText(input.value, window.location.host) && picker.openFirst()) return;
     const typed = parseTypedChange(input.value, window.location.host, hasFolders);
     if (typed.kind === "pullRequest") {
       window.location.assign(changeAddress(typed.key));
@@ -201,14 +205,32 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
       showProblem(typed.problem, null, null);
     }
   });
-  input.addEventListener("input", settle);
+  input.addEventListener("input", () => {
+    settle();
+    picker?.find(isFindText(input.value, window.location.host) ? input.value.trim() : "");
+  });
 
   // Back from a map, the browser shows this page as it was left: busy.
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted || !page.isConnected) return;
     settle();
-    if (hasFolders) void showRecent(list, hint, look, choose);
+    if (picker !== null) picker.refresh();
+    else if (hasFolders) void showRecent(list, hint, look, choose);
   });
+
+  /** The page where a change is chosen: the picker when wtreef knows a repository, and otherwise as it always was. */
+  const startChoosing = async (): Promise<void> => {
+    // Until the server says which of the two it is, neither is shown.
+    page.classList.add("is-waiting");
+    const answer = await fetchRepositories();
+    page.classList.remove("is-waiting");
+    const known = answer.kind === "done" ? answer.value : [];
+    if (known.length === 0) start();
+    else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
+    input.focus({ preventScroll: true });
+    const dropped = takeHandedOverDrop();
+    if (dropped !== null) find(dropped);
+  };
 
   const start = (): void => {
     if (hasFolders) {
@@ -244,32 +266,18 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
       start();
     },
     start: () => {
+      if (hasFolders) {
+        void startChoosing();
+        return;
+      }
       start();
       input.focus();
-      const dropped = hasFolders ? takeHandedOverDrop() : null;
-      if (dropped !== null) find(dropped);
     },
   };
 }
 
 function showNotice(notice: HTMLElement, problem: Problem, sign: "alert" | "folder"): void {
-  const text = append(element("p", "notice-text"), element("b", "", problem.message));
-  if (problem.advice !== "") text.append(" ", ...withMono(problem.advice));
-  const box = element("div", "notice");
-  box.append(icon(sign), text);
-  notice.replaceChildren(box);
-}
-
-/** Words between backquotes are something to type, so they are in mono. */
-export function splitMono(text: string): ReadonlyArray<{ readonly text: string; readonly isMono: boolean }> {
-  return text
-    .split("`")
-    .map((part, index) => ({ text: part, isMono: index % 2 === 1 }))
-    .filter((part) => part.text !== "");
-}
-
-function withMono(text: string): Array<HTMLElement | string> {
-  return splitMono(text).map((part) => (part.isMono ? element("span", "mono", part.text) : part.text));
+  notice.replaceChildren(createNotice(problem, sign));
 }
 
 function whichFolder(name: string, found: readonly FoundFolder[], pick: (folder: string) => void): HTMLElement[] {
@@ -312,13 +320,7 @@ function countDown(submit: HTMLButtonElement, seconds: number): number {
 async function showRecent(list: HTMLElement, hint: HTMLElement, look: Look, choose: () => void): Promise<void> {
   const answer = await fetchHome();
   const home = answer.kind === "done" ? answer.value : { canChooseFolder: false, recent: [] };
-  hint.replaceChildren("Or drop a folder anywhere on this page");
-  if (home.canChooseFolder) {
-    const chooseButton = button("text-button", "choose one");
-    chooseButton.addEventListener("click", choose);
-    hint.append(", or ", chooseButton);
-  }
-  hint.append(".");
+  showFolderHint(hint, home.canChooseFolder, choose);
   if (home.recent.length === 0) {
     list.replaceChildren();
     return;
@@ -326,44 +328,7 @@ async function showRecent(list: HTMLElement, hint: HTMLElement, look: Look, choo
   const title = element("h2", "opening-list-title", "Recent");
   title.id = "recent-title";
   title.tabIndex = -1;
-  const rows = element("ul", "changes");
-  rows.setAttribute("aria-labelledby", title.id);
-  rows.append(...home.recent.map((change) => createRecentRow(change, look, title)));
-  list.replaceChildren(title, rows);
-}
-
-function createRecentRow(change: RecentChange, look: Look, title: HTMLElement): HTMLElement {
-  const { key } = change;
-  const name = element("b", "change-name");
-  if (key.kind === "folder") name.append(icon("folder"), change.place);
-  else name.append(`${key.reference.owner}/${key.reference.repo} #${key.reference.number}`);
-  const counts = append(element("span", "change-counts"), append(element("span", ""), element("b", "", String(plural(change.changedFiles, "file", "files")))));
-  if (change.additions > 0) counts.append(element("span", "add", formatAdditions(change.additions)));
-  if (change.deletions > 0) counts.append(element("span", "del", formatDeletions(change.deletions)));
-  const thumbnail = createThumbnail();
-  const anchor = element("a", "change");
-  anchor.href = changeAddress(key);
-  append(
-    anchor,
-    thumbnail,
-    append(element("span", "change-text"), name, element("span", "change-title", change.title)),
-    append(element("span", "change-facts"), counts, element("span", "", `Opened ${formatAgo(change.openedAtMs, Date.now())}`)),
-  );
-  drawThumbnail(thumbnail, filesOfTree(change.preview), look, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
-  const remove = button("button is-icon change-remove", "", `Take ${key.kind === "folder" ? change.place : changeName(key)} off this list`);
-  remove.title = "Take it off this list";
-  remove.append(icon("close"));
-  const row = append(element("li", "change-row"), anchor, remove);
-  remove.addEventListener("click", () => {
-    void forgetChange(key).then((answer) => {
-      if (answer.kind === "problem") return;
-      const rows = row.parentElement;
-      row.remove();
-      if (rows?.childElementCount === 0) rows.parentElement?.replaceChildren();
-      else title.focus();
-    });
-  });
-  return row;
+  list.replaceChildren(title, createRecentRows(home.recent, look, title, () => {}));
 }
 
 function showExamples(list: HTMLElement, hint: HTMLElement): void {

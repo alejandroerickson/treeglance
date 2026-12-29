@@ -23,8 +23,15 @@ export interface Controls {
 }
 
 /** What each key does, in words that the page uses elsewhere too. */
-function keyRows(isApple: boolean): ReadonlyArray<readonly [keys: ReadonlyArray<string | { readonly key: string }>, what: string]> {
+function keyRows(isApple: boolean, hasPicker: boolean): ReadonlyArray<readonly [keys: ReadonlyArray<string | { readonly key: string }>, what: string]> {
   const key = (name: string) => ({ key: name });
+  // The website has no picker and no lists: its way back is to the page where a link is pasted.
+  const wayBack: ReturnType<typeof keyRows> = hasPicker
+    ? [
+        [[key("O")], "Back to the picker"],
+        [[key("J"), key("K")], "The next one in the list, or the one above"],
+      ]
+    : [[[key("O")], "Open another change"]];
   return [
     [["Click, or ", key("Enter")], "Go into a folder, or select a file"],
     [["Again on the file"], "Open it"],
@@ -36,6 +43,7 @@ function keyRows(isApple: boolean): ReadonlyArray<readonly [keys: ReadonlyArray<
     [[key("/")], "Find changed files"],
     [[key("H")], "Hide what the pointer is on"],
     [[key("P")], "Hide or show the panel"],
+    ...wayBack,
   ];
 }
 
@@ -47,13 +55,13 @@ function iconButton(name: IconName, label: string, title: string, onClick: () =>
   return created;
 }
 
-export function createControls(actions: ControlActions, isApple: boolean): Controls {
+export function createControls(actions: ControlActions, isApple: boolean, hasPicker: boolean): Controls {
   const keys = element("div", "keys glass");
   keys.id = "keys";
   keys.setAttribute("role", "note");
   keys.setAttribute("aria-label", "Keys");
   keys.hidden = true;
-  for (const [parts, what] of keyRows(isApple)) {
+  for (const [parts, what] of keyRows(isApple, hasPicker)) {
     const combination = element("span", "keys-combination");
     combination.append(...parts.map((part) => (typeof part === "string" ? part : element("kbd", "", part.key))));
     append(keys, combination, element("span", "", what));

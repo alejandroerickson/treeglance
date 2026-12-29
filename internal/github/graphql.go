@@ -64,9 +64,10 @@ type graphqlRequest struct {
 }
 
 type graphqlVariables struct {
-	Owner  string  `json:"owner"`
-	Name   string  `json:"name"`
-	Number int32   `json:"number"`
+	Owner string `json:"owner"`
+	Name  string `json:"name"`
+	// Number is left out of a query about a repository, which declares none.
+	Number int32   `json:"number,omitempty"`
 	After  *string `json:"after"`
 }
 
@@ -369,30 +370,39 @@ func (client *Client) fetchRepositoryPage(
 }
 
 func (client *Client) postGraphQL(ctx context.Context, request graphqlRequest) (graphqlResponse, http.Header, error) {
+	var decoded graphqlResponse
+	header, err := client.postGraphQLInto(ctx, request, &decoded)
+	if err != nil {
+		return graphqlResponse{}, nil, err
+	}
+	return decoded, header, nil
+}
+
+// postGraphQLInto decodes the answer into a type that fits the query.
+func (client *Client) postGraphQLInto(ctx context.Context, request graphqlRequest, into any) (http.Header, error) {
 	body, err := json.Marshal(request)
 	assert(err == nil, "GraphQL request types always encode")
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, client.graphqlURL, bytes.NewReader(body))
 	if err != nil {
-		return graphqlResponse{}, nil, upstreamError(graphqlOperationName, "building request: "+err.Error())
+		return nil, upstreamError(graphqlOperationName, "building request: "+err.Error())
 	}
 	httpRequest.Header.Set("Content-Type", "application/json")
 	httpRequest.Header.Set("Accept", "application/json")
 	response, err := client.send(httpRequest)
 	if err != nil {
 		client.logger.Warn("github request failed", "operation", graphqlOperationName, "error", err)
-		return graphqlResponse{}, nil, upstreamError(graphqlOperationName, "transport: "+err.Error())
+		return nil, upstreamError(graphqlOperationName, "transport: "+err.Error())
 	}
 	defer client.finish(response)
 	if err := client.checkStatus(response, graphqlOperationName); err != nil {
-		return graphqlResponse{}, nil, err
+		return nil, err
 	}
-	var decoded graphqlResponse
 	decoder := json.NewDecoder(io.LimitReader(response.Body, graphqlResponseBytesMax))
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := decoder.Decode(into); err != nil {
 		client.logger.Warn("github response malformed", "operation", graphqlOperationName, "error", err)
-		return graphqlResponse{}, nil, upstreamError(graphqlOperationName, "malformed response: "+err.Error())
+		return nil, upstreamError(graphqlOperationName, "malformed response: "+err.Error())
 	}
-	return decoded, response.Header, nil
+	return response.Header, nil
 }
 
 // classifyGraphQLErrors gives rate limiting precedence over not-found so a

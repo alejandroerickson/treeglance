@@ -122,6 +122,66 @@ func NewBranchResponse(
 	}
 }
 
+// ComparisonResponse is the body for two commits of a repository on GitHub:
+// that of a pull request, around a comparison instead.
+type ComparisonResponse struct {
+	Version    int                `json:"version"`
+	Comparison ResponseComparison `json:"comparison"`
+	Tree       Nodes              `json:"tree"`
+	Truncated  ResponseTruncated  `json:"truncated"`
+	FetchedAt  string             `json:"fetchedAt"`
+}
+
+type ResponseComparison struct {
+	Owner   string `json:"owner"`
+	Repo    string `json:"repo"`
+	URL     string `json:"url"`
+	BaseRef string `json:"baseRef"`
+	HeadRef string `json:"headRef"`
+	// BaseSHA is where the two split.
+	BaseSHA      string `json:"baseSha"`
+	HeadSHA      string `json:"headSha"`
+	Title        string `json:"title"`
+	AheadBy      int64  `json:"aheadBy"`
+	BehindBy     int64  `json:"behindBy"`
+	Swapped      bool   `json:"swapped"`
+	Additions    int64  `json:"additions"`
+	Deletions    int64  `json:"deletions"`
+	ChangedFiles int64  `json:"changedFiles"`
+}
+
+// NewComparisonResponse never truncates: git lists everything. The counts are
+// those of the files.
+func NewComparisonResponse(comparison pullrequest.Comparison, tree pullrequest.Tree, fetchedAt time.Time) ComparisonResponse {
+	assert(!fetchedAt.IsZero(), "fetch time is set")
+	assert(!tree.Truncated(), "trees read with git are complete")
+	assert(comparison.AheadBy >= 0 && comparison.BehindBy >= 0, "commit counts are not negative")
+	response := ComparisonResponse{
+		Version: WireFormatVersion,
+		Comparison: ResponseComparison{
+			Owner:        comparison.Repository.Owner(),
+			Repo:         comparison.Repository.Name(),
+			URL:          comparison.URL,
+			BaseRef:      comparison.BaseRef,
+			HeadRef:      comparison.HeadRef,
+			BaseSHA:      comparison.BaseSHA.String(),
+			HeadSHA:      comparison.HeadSHA.String(),
+			Title:        comparison.Title,
+			AheadBy:      comparison.AheadBy,
+			BehindBy:     comparison.BehindBy,
+			Swapped:      comparison.Swapped,
+			ChangedFiles: int64(len(comparison.Files)),
+		},
+		Tree:      Build(tree, comparison.Files),
+		FetchedAt: fetchedAt.UTC().Truncate(time.Second).Format(time.RFC3339),
+	}
+	for _, file := range comparison.Files {
+		response.Comparison.Additions += file.Additions()
+		response.Comparison.Deletions += file.Deletions()
+	}
+	return response
+}
+
 // Marshal encodes the response as JSON.
 func Marshal(response Response) []byte {
 	assert(response.Version == WireFormatVersion, "response comes from NewResponse")
@@ -131,6 +191,12 @@ func Marshal(response Response) []byte {
 
 func MarshalBranch(response BranchResponse) []byte {
 	assert(response.Version == WireFormatVersion, "response comes from NewBranchResponse")
+	assert(len(response.Tree.Names) >= 1, "tree has a root")
+	return encode(response)
+}
+
+func MarshalComparison(response ComparisonResponse) []byte {
+	assert(response.Version == WireFormatVersion, "response comes from NewComparisonResponse")
 	assert(len(response.Tree.Names) >= 1, "tree has a root")
 	return encode(response)
 }

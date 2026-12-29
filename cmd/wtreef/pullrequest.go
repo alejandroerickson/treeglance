@@ -28,6 +28,11 @@ type pullRequests struct {
 	// cacheDirectory holds one commit store per repository.
 	cacheDirectory string
 	logger         *slog.Logger
+	// graphqlURL, restBaseURL and remote are GitHub's, except in tests.
+	graphqlURL  string
+	restBaseURL string
+	// remote is where git fetches a repository's commits from.
+	remote func(repository pullrequest.Repository) string
 
 	mutex  sync.Mutex
 	client *github.Client
@@ -39,7 +44,13 @@ func newPullRequests(logger *slog.Logger) (*pullRequests, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &pullRequests{cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger}, nil
+	return &pullRequests{
+		cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger,
+		graphqlURL: github.DefaultGraphQLURL, restBaseURL: github.DefaultRESTBaseURL,
+		remote: func(repository pullrequest.Repository) string {
+			return "https://github.com/" + repository.String() + ".git"
+		},
+	}, nil
 }
 
 // login asks for the token every time, so that `gh auth login` counts at once.
@@ -54,8 +65,8 @@ func (source *pullRequests) login(ctx context.Context) (*github.Client, string, 
 		source.token = token
 		source.client = github.NewClient(github.Config{
 			Token:          token,
-			GraphQLURL:     github.DefaultGraphQLURL,
-			RESTBaseURL:    github.DefaultRESTBaseURL,
+			GraphQLURL:     source.graphqlURL,
+			RESTBaseURL:    source.restBaseURL,
 			ConcurrencyMax: localGitHubConcurrency,
 			RequestTimeout: githubRequestTimeout,
 			AllowPrivate:   true,
@@ -91,7 +102,7 @@ func (source *pullRequests) Load(
 		return fail(err)
 	}
 	store := localgit.NewCommitStore(source.storeDirectory(pull.Repository))
-	url := "https://github.com/" + pull.Repository.String() + ".git"
+	url := source.remote(pull.Repository)
 	received := &localgit.FetchProgress{OnObjects: progress.Received}
 	if err := store.Fetch(ctx, url, token, storeName(id), mergeBase, pull.HeadSHA, received); err != nil {
 		return fail(err)
@@ -129,14 +140,21 @@ func storeName(id pullrequest.ID) string { return strconv.Itoa(int(id.Number()))
 // describeNoAccess names the account, since the usual cause is being logged
 // in with another one.
 func describeNoAccess(ctx context.Context, client *github.Client) error {
+	return &server.Problem{
+		Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't read that pull request.",
+		Advice: "It is private, or the link is wrong. " + otherLoginAdvice,
+	}
+}
+
+const otherLoginAdvice = "To use another GitHub login, run `gh auth login`, then try again."
+
+// loginName is whose token wtreef has, in words that start a sentence.
+func loginName(ctx context.Context, client *github.Client) string {
 	login, err := client.FetchLogin(ctx)
 	if err != nil {
-		login = "Your GitHub login"
+		return "Your GitHub login"
 	}
-	return &server.Problem{
-		Code: "not_found", Status: http.StatusNotFound, Title: login + " can't read that pull request.",
-		Advice: "It is private, or the link is wrong. To use another GitHub login, run `gh auth login`, then try again.",
-	}
+	return login
 }
 
 // githubToken prefers the variables gh itself reads over gh's login.

@@ -74,6 +74,31 @@ export interface Branch {
   readonly changedFiles: number;
 }
 
+/** Two points of a repository on GitHub, compared from where they split, as a pull request is. */
+export interface Comparison {
+  readonly owner: string;
+  readonly repo: string;
+  /** Its page on GitHub. */
+  readonly url: string;
+  /** As asked, or the other way around when `swapped`; a commit's first parent is its 40 hex digits. */
+  readonly baseRef: string;
+  readonly headRef: string;
+  /** Where the two split: their merge base. */
+  readonly baseSha: string;
+  readonly headSha: string;
+  /** The first line of head's commit message. */
+  readonly title: string;
+  /** Commits that head has and base lacks. */
+  readonly aheadBy: number;
+  /** Commits that base has and head lacks: how far base has moved since the two split. */
+  readonly behindBy: number;
+  /** As asked there was nothing to show, so base and head changed places. */
+  readonly swapped: boolean;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly changedFiles: number;
+}
+
 /** A change as a whole. */
 export interface ChangeSummary {
   readonly additions: number;
@@ -117,8 +142,18 @@ export interface BranchData {
   readonly fetchedAtMs: number;
 }
 
+export interface ComparisonData {
+  readonly kind: "comparison";
+  readonly comparison: Comparison;
+  readonly tree: Tree;
+  /** git lists everything, so nothing is ever missing. */
+  readonly truncatedFiles: false;
+  readonly truncatedTree: false;
+  readonly fetchedAtMs: number;
+}
+
 /** Everything the map can show. */
-export type TreemapData = PullRequestData | BranchData;
+export type TreemapData = PullRequestData | BranchData | ComparisonData;
 
 export const LOAD_STAGES = ["idle", "pullRequest", "files", "tree"] as const;
 export type LoadStage = (typeof LOAD_STAGES)[number];
@@ -168,26 +203,63 @@ export function decodePullRequestData(json: unknown): PullRequestData {
   };
 }
 
-/** The local server shows a folder's branch, or a pull request that it read with git. */
+/** The local server shows a folder's branch, or a pull request or a comparison that it read with git. */
 export function decodeLocalData(json: unknown): TreemapData {
   const object = expectObject(json, "response");
-  return "pullRequest" in object ? decodePullRequestData(object) : decodeBranchData(object);
+  if ("pullRequest" in object) return decodePullRequestData(object);
+  return "comparison" in object ? decodeComparisonData(object) : decodeBranchData(object);
 }
 
 export function decodeBranchData(json: unknown): BranchData {
   const object = expectObject(json, "response");
+  return { kind: "branch", branch: decodeBranch(object["branch"]), ...decodeWholeChange(object, "a local branch") };
+}
+
+export function decodeComparisonData(json: unknown): ComparisonData {
+  const object = expectObject(json, "response");
+  return { kind: "comparison", comparison: decodeComparison(object["comparison"]), ...decodeWholeChange(object, "a comparison") };
+}
+
+/** What a change that git listed has besides its own facts. `what` names it when it breaks the contract. */
+function decodeWholeChange(object: JsonObject, what: string): { readonly tree: Tree; readonly truncatedFiles: false; readonly truncatedTree: false; readonly fetchedAtMs: number } {
   assert(object["version"] === WIRE_FORMAT_VERSION, `response.version must be ${WIRE_FORMAT_VERSION}`);
   const truncated = expectObject(object["truncated"], "truncated");
-  assert(truncated["files"] === false && truncated["tree"] === false, "a local branch is never truncated");
+  assert(truncated["files"] === false && truncated["tree"] === false, `${what} is never truncated`);
   const fetchedAtMs = Date.parse(expectString(object["fetchedAt"], "fetchedAt"));
   assert(Number.isFinite(fetchedAtMs), "fetchedAt must be a timestamp");
+  return { tree: decodeTree(object["tree"]), truncatedFiles: false, truncatedTree: false, fetchedAtMs };
+}
+
+function decodeComparison(value: unknown): Comparison {
+  const object = expectObject(value, "comparison");
+  const owner = expectString(object["owner"], "comparison.owner");
+  const repo = expectString(object["repo"], "comparison.repo");
+  const url = expectString(object["url"], "comparison.url");
+  const baseRef = expectString(object["baseRef"], "comparison.baseRef");
+  const headRef = expectString(object["headRef"], "comparison.headRef");
+  const baseSha = expectString(object["baseSha"], "comparison.baseSha");
+  const headSha = expectString(object["headSha"], "comparison.headSha");
+  assert(isOwnerName(owner), "comparison.owner must be a GitHub owner name");
+  assert(isRepoName(repo), "comparison.repo must be a GitHub repository name");
+  assert(url.startsWith(GITHUB_URL_PREFIX), "comparison.url must point at github.com");
+  assert(baseRef !== "" && headRef !== "", "comparison.baseRef and headRef must not be empty");
+  assert(SHA_PATTERN.test(baseSha), "comparison.baseSha must be a commit hash");
+  assert(SHA_PATTERN.test(headSha), "comparison.headSha must be a commit hash");
   return {
-    kind: "branch",
-    branch: decodeBranch(object["branch"]),
-    tree: decodeTree(object["tree"]),
-    truncatedFiles: false,
-    truncatedTree: false,
-    fetchedAtMs,
+    owner,
+    repo,
+    url,
+    baseRef,
+    headRef,
+    baseSha,
+    headSha,
+    title: expectString(object["title"], "comparison.title"),
+    aheadBy: expectInteger(object["aheadBy"], 0, Number.MAX_SAFE_INTEGER, "comparison.aheadBy"),
+    behindBy: expectInteger(object["behindBy"], 0, Number.MAX_SAFE_INTEGER, "comparison.behindBy"),
+    swapped: expectBoolean(object["swapped"], "comparison.swapped"),
+    additions: expectInteger(object["additions"], 0, Number.MAX_SAFE_INTEGER, "comparison.additions"),
+    deletions: expectInteger(object["deletions"], 0, Number.MAX_SAFE_INTEGER, "comparison.deletions"),
+    changedFiles: expectInteger(object["changedFiles"], 0, Number.MAX_SAFE_INTEGER, "comparison.changedFiles"),
   };
 }
 

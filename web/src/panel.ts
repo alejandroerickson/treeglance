@@ -7,12 +7,15 @@ import { countExtensions, CHANGED_KINDS, FileKind, KIND_LABELS, type MapFile } f
 import type { FileList } from "./file-list.ts";
 import { type Filters, isFiltering } from "./filters.ts";
 import { formatAdditions, formatCount, formatDeletions, plural } from "./format.ts";
-import { icon, mark } from "./icons.ts";
+import { icon } from "./icons.ts";
 import { type Look, PAIR_KEYS, type PairKey, PAIRS, type ThemeChoice } from "./look.ts";
 import { SizeMode } from "./map-tree.ts";
 import { FileOrder, FIND_LENGTH_MAX } from "./query.ts";
 import { createSegmented } from "./segmented.ts";
 import { kindTile } from "./small-tile.ts";
+
+/** A sentence with the names in it that are told apart from the words. */
+export type Words = ReadonlyArray<string | { readonly strong: string }>;
 
 /** What is said about a change at the top. */
 export interface ChangeFacts {
@@ -22,11 +25,26 @@ export interface ChangeFacts {
   readonly changedFiles: number;
   readonly additions: number;
   readonly deletions: number;
+  /** What it is compared with. */
+  readonly compared: Words;
+  /** The picker, asking what to compare this with instead; "" where there is no picker. */
+  readonly changeAddress: string;
   /** What a reader has to know to trust that they see all of it. */
   readonly notes: readonly string[];
 }
 
+/** The way back from the map, at the top of the panel. */
+export interface WayBack {
+  readonly address: string;
+  /** Says where Back goes, and its key. */
+  readonly title: string;
+  /** The map's place in the list that the reader clicked in, when they came from one. `previous` and `next` are "" at the ends. */
+  readonly step: { readonly index: number; readonly count: number; readonly previous: string; readonly next: string } | null;
+}
+
 export interface PanelActions {
+  /** The reader goes to choose what to compare this with. */
+  readonly onChangeCompared: () => void;
   readonly onFind: (text: string) => void;
   readonly onLeaveFind: () => void;
   readonly onToggleKind: (kind: FileKind) => void;
@@ -80,12 +98,12 @@ function kindHint(kind: FileKind, pair: PairKey): string {
   return `More ${added}: more lines added. More ${deleted}: more deleted. Gray: as much added as deleted. Stronger: more of the file changed.`;
 }
 
-export function createPanel(facts: ChangeFacts, changed: readonly MapFile[], list: FileList, actions: PanelActions): Panel {
+export function createPanel(facts: ChangeFacts, way: WayBack, changed: readonly MapFile[], list: FileList, actions: PanelActions): Panel {
   const root = element("aside", "panel glass");
   root.id = "panel";
   root.setAttribute("aria-label", "The change and its files");
   const hiddenLine = element("p", "panel-line");
-  root.append(createHeader(facts, hiddenLine));
+  root.append(createHeader(facts, way, hiddenLine, actions.onChangeCompared));
 
   /* ---- finding ---- */
   const find = element("input", "field-input");
@@ -265,12 +283,43 @@ function createChips(name: string): HTMLElement {
   return box;
 }
 
-function createHeader(facts: ChangeFacts, hiddenLine: HTMLElement): HTMLElement {
-  const home = element("a", "panel-home");
-  home.href = "/";
-  home.title = "Open another change";
-  home.setAttribute("aria-label", "Open another change");
-  home.append(mark(16));
+/** One step along the list: a link, or at the list's end a button that does nothing. */
+function createStepLink(iconName: "up" | "down", address: string, label: string, key: string): HTMLElement {
+  const step = address === "" ? button("button is-icon", "", label) : element("a", "button is-icon");
+  if (step instanceof HTMLAnchorElement) {
+    step.href = address;
+    step.setAttribute("aria-label", label);
+  } else {
+    step.disabled = true;
+  }
+  step.title = `${label} (${key})`;
+  step.setAttribute("aria-keyshortcuts", key);
+  step.append(icon(iconName));
+  return step;
+}
+
+function createWayBack(way: WayBack): HTMLElement {
+  const back = element("a", "way-back");
+  back.href = way.address;
+  back.title = way.title;
+  back.setAttribute("aria-keyshortcuts", "O");
+  back.append(icon("back"), element("span", "", "Back"));
+  const row = append(element("nav", "way"), back);
+  row.setAttribute("aria-label", "Other changes");
+  const { step } = way;
+  if (step === null) return row;
+  row.append(
+    append(
+      element("div", "way-step"),
+      createStepLink("up", step.previous, "The one above in the list", "K"),
+      element("span", "", `${formatCount(step.index + 1)} of ${formatCount(step.count)}`),
+      createStepLink("down", step.next, "The next one in the list", "J"),
+    ),
+  );
+  return row;
+}
+
+function createHeader(facts: ChangeFacts, way: WayBack, hiddenLine: HTMLElement, onChangeCompared: () => void): HTMLElement {
   const { strong, rest, href } = facts.source;
   const source = href === "" ? element("span", "panel-source") : element("a", "panel-source");
   if (source instanceof HTMLAnchorElement) {
@@ -280,20 +329,32 @@ function createHeader(facts: ChangeFacts, hiddenLine: HTMLElement): HTMLElement 
   }
   // A folder's name comes before where it is, a pull request's number after its repository.
   if (href === "") append(source, element("b", "", strong), ` ${rest}`);
+  else if (strong === "") source.append(rest);
   else append(source, `${rest} `, element("b", "", strong));
   source.title = href === "" ? rest : "Open it on GitHub";
   const totals = append(element("p", "panel-line"), append(element("span", ""), element("b", "", formatCount(facts.changedFiles)), facts.changedFiles === 1 ? " changed file" : " changed files"));
   if (facts.additions > 0) totals.append(element("span", "add", formatAdditions(facts.additions)));
   if (facts.deletions > 0) totals.append(element("span", "del", formatDeletions(facts.deletions)));
+  const compared = element("p", "panel-line panel-compared");
+  compared.append(...facts.compared.map((part) => (typeof part === "string" ? part : element("b", "", part.strong))));
+  if (facts.changeAddress !== "") {
+    const change = element("a", "text-button", "Change");
+    change.href = facts.changeAddress;
+    change.title = "Compare it with something else";
+    change.addEventListener("click", onChangeCompared);
+    compared.append(" ", change);
+  }
   hiddenLine.hidden = true;
   const title = element("h1", "panel-title", facts.title);
   // It is cut after two lines.
   title.title = facts.title;
   return append(
     element("header", "panel-head"),
-    append(element("div", "panel-top"), home, source),
+    createWayBack(way),
+    append(element("p", "panel-top"), source),
     title,
     totals,
+    compared,
     ...facts.notes.map((note) => element("p", "panel-line", note)),
     hiddenLine,
   );

@@ -86,6 +86,38 @@ func TestMarshalMatchesWireFormat(t *testing.T) {
 	}
 }
 
+func TestMarshalComparisonMatchesWireFormat(t *testing.T) {
+	files := newFiles(t, change{"src/a.ts", pullrequest.StatusModified, 4, 1}, change{"b.md", pullrequest.StatusAdded, 2, 0})
+	tree := newTree(t, false, entry{"src/a.ts", 99}, entry{"b.md", 5})
+	pull := testPullRequest(t, nil, 0)
+	comparison := pullrequest.Comparison{
+		Repository: pull.Repository, URL: "https://github.com/L2Beat/l2beat/compare/main...blobs-page", BaseRef: "main", HeadRef: "blobs-page",
+		BaseSHA: pull.BaseSHA, HeadSHA: pull.HeadSHA, Title: "Blobs <page>", AheadBy: 3, BehindBy: 41, Swapped: true, Files: files,
+	}
+	body := MarshalComparison(NewComparisonResponse(comparison, tree, time.Date(2026, 10, 12, 13, 0, 0, 0, time.UTC)))
+	var decoded map[string]any
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	checkKeys(t, decoded, "version", "comparison", "tree", "truncated", "fetchedAt")
+	want := map[string]any{
+		"owner": "L2Beat", "repo": "l2beat", "url": "https://github.com/L2Beat/l2beat/compare/main...blobs-page",
+		"baseRef": "main", "headRef": "blobs-page", "baseSha": pull.BaseSHA.String(), "headSha": pull.HeadSHA.String(),
+		"title": "Blobs <page>", "aheadBy": 3.0, "behindBy": 41.0, "swapped": true,
+		// The counts are those of the files.
+		"additions": 6.0, "deletions": 1.0, "changedFiles": 2.0,
+	}
+	if !reflect.DeepEqual(decoded["comparison"], want) {
+		t.Fatalf("comparison = %v", decoded["comparison"])
+	}
+	if !reflect.DeepEqual(decoded["truncated"], map[string]any{"files": false, "tree": false}) || decoded["fetchedAt"] != "2026-10-12T13:00:00Z" {
+		t.Fatalf("truncated %v, fetchedAt %v", decoded["truncated"], decoded["fetchedAt"])
+	}
+	if names := decoded["tree"].(map[string]any)["names"].([]any); len(names) != 4 {
+		t.Fatalf("names = %v", names)
+	}
+}
+
 func checkKeys(t *testing.T, object map[string]any, want ...string) {
 	t.Helper()
 	got := make([]string, 0, len(object))

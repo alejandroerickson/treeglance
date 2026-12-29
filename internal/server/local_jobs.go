@@ -30,7 +30,7 @@ const (
 type LoadStage string
 
 const (
-	// StageAsking waits for GitHub to say what the pull request is.
+	// StageAsking waits for GitHub to say what the pull request or comparison is.
 	StageAsking LoadStage = "asking"
 	// StageFetching gets its commits with git.
 	StageFetching LoadStage = "fetching"
@@ -140,7 +140,7 @@ func (registry *jobRegistry) start(
 		key: key, context: ctx, cancel: cancel, done: make(chan struct{}),
 		progress: &LoadProgress{snapshot: progressSnapshot{Stage: StageComparing}},
 	}
-	if key.PullRequest != nil {
+	if key.PullRequest != nil || key.Comparison != nil {
 		started.progress.snapshot.Stage = StageAsking
 	}
 	registry.running[started] = struct{}{}

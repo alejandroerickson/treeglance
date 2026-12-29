@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,5 +128,105 @@ func TestListReadsAPreviewFromBeforeTheRepositoryWasInIt(t *testing.T) {
 	check(t, err)
 	if entries, err = NewStore(path).List(); err != nil || len(entries) != 2 || len(entries[1].Preview.Names) != 4 {
 		t.Fatalf("after saving: %v, error %v", entries, err)
+	}
+}
+
+func TestKeysTellTheThreeKindsOfChangeApart(t *testing.T) {
+	comparison := func(base string, head string) Key {
+		return Key{Comparison: &Comparison{Owner: "l2beat", Repo: "l2beat", Base: base, Head: head}}
+	}
+	pull := Key{PullRequest: &PullRequest{Owner: "l2beat", Repo: "l2beat", Number: 7}}
+	folder := Key{Folder: "/code/l2beat", Base: "main"}
+	keys := []Key{pull, folder, {Folder: "/code/l2beat"}, comparison("main", "blobs-page"), comparison("blobs-page", "main"), comparison("", "main")}
+	for left := range keys {
+		for right := range keys {
+			if keys[left].Equal(keys[right]) != (left == right) {
+				t.Errorf("%d and %d: Equal = %v", left, right, left != right)
+			}
+		}
+	}
+	if same := comparison("main", "blobs-page"); !same.Equal(keys[3]) {
+		t.Error("two keys for one comparison differ")
+	}
+	for name, key := range map[string]Key{
+		"nothing": {}, "a base alone": {Base: "main"}, "two kinds": {PullRequest: pull.PullRequest, Folder: "/code"},
+		"all three": {PullRequest: pull.PullRequest, Comparison: keys[3].Comparison, Folder: "/code"},
+	} {
+		if key.NamesOne() {
+			t.Errorf("%s names one change", name)
+		}
+	}
+	for _, key := range keys {
+		if !key.NamesOne() {
+			t.Errorf("%+v does not name one change", key)
+		}
+	}
+}
+
+func TestComparisonIsValid(t *testing.T) {
+	testCases := map[Comparison]bool{
+		{Owner: "l2beat", Repo: "l2beat", Base: "main", Head: "feature/blobs-page"}: true,
+		// One commit by itself.
+		{Owner: "l2beat", Repo: "l2beat", Head: "9da73dfae06746bd429870df0e9ac7099ae248a0"}: true,
+		{Owner: "l2beat", Repo: "l2beat", Base: "v1.0#1", Head: "50%"}:                      true,
+		{Owner: "l2beat", Repo: "l2beat", Base: "main"}:                                     false,
+		{Owner: "l2beat", Repo: "l2beat", Base: "main", Head: "a..b"}:                       false,
+		{Owner: "l2beat", Repo: "l2beat", Base: "a b", Head: "main"}:                        false,
+		{Owner: "l2beat", Repo: "l2beat", Base: "--upload-pack=x", Head: "main"}:            false,
+		{Owner: "l2beat", Repo: "l2beat", Base: "main", Head: "line\nbreak"}:                false,
+		{Owner: "l2beat", Repo: "l2beat", Base: "main", Head: strings.Repeat("a", 256)}:     false,
+		{Owner: "-l2beat", Repo: "l2beat", Base: "main", Head: "topic"}:                     false,
+		{Owner: "l2beat", Repo: "..", Base: "main", Head: "topic"}:                          false,
+		{Owner: "l2beat/l2beat", Repo: "", Base: "main", Head: "topic"}:                     false,
+	}
+	for comparison, want := range testCases {
+		if got := comparison.IsValid(); got != want {
+			t.Errorf("%+v: IsValid = %v, want %v", comparison, got, want)
+		}
+	}
+}
+
+// Methodology: the first file is one that a wtreef from before comparisons
+// wrote, byte for byte in its form; the list must read it and keep its
+// entries when a comparison is added.
+func TestStoreKeepsComparisonsBesideWhatItHadBefore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recent.json")
+	preview := `{"names":[""],"parents":[-1],"kinds":[0],"statuses":[0],"bytes":[0],"additions":[0],"deletions":[0],"fileCounts":[0],"lines":[0],"movedFrom":[""]}`
+	before := `{"version":1,"entries":[` +
+		`{"pullRequest":{"owner":"l2beat","repo":"l2beat","number":7},"title":"Blobs page","changedFiles":9,"additions":120,"deletions":14,"openedAt":"2026-12-26T10:00:00Z","preview":` + preview + `},` +
+		`{"folder":"/code/l2beat","base":"origin/develop","title":"t","changedFiles":1,"additions":1,"deletions":0,"openedAt":"2026-12-25T10:00:00Z","preview":` + preview + `}]}`
+	check(t, os.WriteFile(path, []byte(before), 0o600))
+	store := NewStore(path)
+	entries, err := store.List()
+	check(t, err)
+	if len(entries) != 2 || entries[0].PullRequest.Number != 7 || entries[0].Additions != 120 || entries[1].Folder != "/code/l2beat" || entries[1].Base != "origin/develop" {
+		t.Fatalf("entries = %+v", entries)
+	}
+	compared := Entry{
+		Key:   Key{Comparison: &Comparison{Owner: "l2beat", Repo: "l2beat", Base: "", Head: "feature/blobs#1"}},
+		Title: "Blobs page", OpenedAt: time.Unix(1, 0).UTC(), Preview: NewPreview(pullrequest.Tree{}, nil),
+	}
+	_, err = store.Add(compared)
+	check(t, err)
+	entries, err = NewStore(path).List()
+	check(t, err)
+	if len(entries) != 3 || !entries[0].Equal(compared.Key) || entries[0].Comparison.Head != "feature/blobs#1" || entries[1].PullRequest == nil || entries[2].Folder == "" {
+		t.Fatalf("entries = %+v", entries)
+	}
+	// An empty base is written, so that the file says what was asked.
+	if content, err := os.ReadFile(path); err != nil || !strings.Contains(string(content), `"comparison":{"owner":"l2beat","repo":"l2beat","base":"","head":"feature/blobs#1"}`) {
+		t.Fatalf("file = %s, error %v", content, err)
+	}
+	check(t, store.Remove(compared.Key))
+	if entries, _ := store.List(); len(entries) != 2 {
+		t.Fatalf("%d entries after removing the comparison", len(entries))
+	}
+	// One that an address could not carry is not listed, and neither is one that names two changes.
+	broken := strings.Replace(before, `"entries":[`, `"entries":[`+
+		`{"comparison":{"owner":"l2beat","repo":"l2beat","base":"a..b","head":"main"},"preview":`+preview+`},`+
+		`{"comparison":{"owner":"l2beat","repo":"l2beat","base":"main","head":"topic"},"folder":"/code","preview":`+preview+`},`, 1)
+	check(t, os.WriteFile(path, []byte(broken), 0o600))
+	if entries, err := store.List(); err != nil || len(entries) != 2 {
+		t.Fatalf("entries = %+v, error %v", entries, err)
 	}
 }

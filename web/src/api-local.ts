@@ -16,6 +16,8 @@ import {
   type Problem,
 } from "./decode-local.ts";
 import { decodeLocalData, type TreemapData } from "./decode.ts";
+import { decodeRepositories, decodeRepository, decodeRepositoryFolders, type KnownRepository, type Repository, type RepositoryFolder } from "./decode-repository.ts";
+import type { RepositoryName } from "./route.ts";
 
 export type Answer<T> = { readonly kind: "done"; readonly value: T } | { readonly kind: "problem"; readonly problem: Problem };
 
@@ -72,6 +74,25 @@ async function askFor<T>(method: "GET" | "POST", path: string, body: unknown, de
 
 export function fetchHome(): Promise<Answer<Home>> {
   return askFor("GET", "/api/home", null, decodeHome);
+}
+
+/** The repositories that something was opened of, the one opened last first. */
+export function fetchRepositories(): Promise<Answer<KnownRepository[]>> {
+  return askFor("GET", "/api/repositories", null, decodeRepositories);
+}
+
+function repositoryPath(name: RepositoryName): string {
+  return `/api/repositories/${encodeURIComponent(name.owner)}/${encodeURIComponent(name.repo)}`;
+}
+
+/** What a repository has on GitHub: its pull requests, branches, tags and newest commits. */
+export function fetchRepository(name: RepositoryName): Promise<Answer<Repository>> {
+  return askFor("GET", repositoryPath(name), null, decodeRepository);
+}
+
+/** A repository's folders on this computer. The server reads each of them, which can take a second. */
+export function fetchRepositoryFolders(name: RepositoryName): Promise<Answer<RepositoryFolder[]>> {
+  return askFor("GET", `${repositoryPath(name)}/folders`, null, decodeRepositoryFolders);
 }
 
 /** Opens a folder by its path as somebody typed it, which also lets wtreef read it. Gives its full path. */

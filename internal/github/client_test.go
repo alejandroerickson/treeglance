@@ -42,6 +42,8 @@ type fakeGitHub struct {
 	treeHeaders     http.Header
 	treeQuery       string
 	treePath        string
+	// treeEscapedPath is the path as it was sent.
+	treeEscapedPath string
 	authorization   string
 	// graphql answers the n-th (0-based) GraphQL request.
 	graphql func(writer http.ResponseWriter, index int, request graphqlRequest)
@@ -77,6 +79,7 @@ func (fake *fakeGitHub) serve(writer http.ResponseWriter, request *http.Request)
 	fake.treeHeaders = request.Header.Clone()
 	fake.treeQuery = request.URL.RawQuery
 	fake.treePath = request.URL.Path
+	fake.treeEscapedPath = request.URL.EscapedPath()
 	fake.mutex.Unlock()
 	fake.tree(writer)
 }

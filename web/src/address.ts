@@ -1,7 +1,7 @@
 // The address of each page, and what a reader can type to get to one. Pure.
 
 import type { ChangeKey, Problem } from "./decode-local.ts";
-import { parsePullRequestInput, parseRoute, pullRequestPath } from "./route.ts";
+import { comparisonPath, parseComparisonInput, parsePullRequestInput, parseRoute, pullRequestPath } from "./route.ts";
 
 export const HOME_PATH = "/";
 const FOLDER_PATH = "/folder";
@@ -19,7 +19,9 @@ export function ownParameters(key: ChangeKey): URLSearchParams {
 }
 
 export function changeAddress(key: ChangeKey): string {
-  return key.kind === "pullRequest" ? pullRequestPath(key.reference) : `${FOLDER_PATH}?${ownParameters(key).toString().replace(/%2F/g, "/")}`;
+  if (key.kind === "pullRequest") return pullRequestPath(key.reference);
+  if (key.kind === "comparison") return comparisonPath(key.reference);
+  return `${FOLDER_PATH}?${ownParameters(key).toString().replace(/%2F/g, "/")}`;
 }
 
 export function parsePage(pathname: string, search: string, hasFolders: boolean): Page {
@@ -30,16 +32,24 @@ export function parsePage(pathname: string, search: string, hasFolders: boolean)
   }
   const route = parseRoute(pathname);
   if (route.kind === "landing") return { kind: "home" };
-  return route.kind === "pullRequest" ? { kind: "change", key: { kind: "pullRequest", reference: route.reference } } : route;
+  if (route.kind === "pullRequest") return { kind: "change", key: { kind: "pullRequest", reference: route.reference } };
+  // The website reads pull requests only.
+  if (route.kind === "comparison" && hasFolders) return { kind: "change", key: { kind: "comparison", reference: route.reference } };
+  return { kind: "notFound" };
 }
 
-/** A change as people name it: "owner/repo#123", or a folder's path. */
+/**
+ * A change as people name it, and as the box takes it back: "owner/repo#123",
+ * "owner/repo/compare/base...head", "owner/repo/commit/hash", or a folder's path.
+ */
 export function changeName(key: ChangeKey): string {
   if (key.kind === "folder") return key.folder;
+  if (key.kind === "comparison") return comparisonPath(key.reference).slice(1);
   return `${key.reference.owner}/${key.reference.repo}#${key.reference.number}`;
 }
 
 export type TypedChange =
+  /** A pull request or, on the reader's own computer, a comparison: something on GitHub. */
   | { readonly kind: "pullRequest"; readonly key: ChangeKey }
   /** As it was typed: the server knows the computer's folders. */
   | { readonly kind: "folder"; readonly text: string }
@@ -57,9 +67,23 @@ export function parseTypedChange(input: string, ownHost: string, hasFolders: boo
   const text = input.trim();
   const reference = parsePullRequestInput(text, ownHost);
   if (reference !== null) return { kind: "pullRequest", key: { kind: "pullRequest", reference } };
+  const comparison = hasFolders ? parseComparisonInput(text, ownHost) : null;
+  if (comparison !== null) return { kind: "pullRequest", key: { kind: "comparison", reference: comparison } };
   if (text === "") return wrong("There is nothing in the box yet.", hasFolders ? "Paste a pull request link, or a folder's path." : "Paste a pull request link.");
   if (ISSUE_PATTERN.test(text)) return wrong("That link is to an issue.", LINK_ADVICE);
   if (LINK_PATTERN.test(text)) return wrong("That link is not to a pull request.", LINK_ADVICE);
   if (hasFolders) return { kind: "folder", text };
   return wrong("That is not a pull request link.", "Try `owner/repo/pull/123` or `owner/repo#123`.");
+}
+
+/** A path starts like one: `~`, `/`, `.`, a drive letter or `file:`. */
+const PLACE_PATTERN = /^(?:[~/\\.]|[A-Za-z]:[\\/]|file:)/i;
+
+/**
+ * Whether what is in the box is words to find in a list, not somewhere to go:
+ * a link, a pull request's name and a folder's path go where they always went.
+ */
+export function isFindText(input: string, ownHost: string): boolean {
+  const text = input.trim();
+  return text !== "" && parseTypedChange(text, ownHost, true).kind === "folder" && !PLACE_PATTERN.test(text);
 }
