@@ -232,7 +232,7 @@ func TestLocalOpensAndShowsAFolder(t *testing.T) {
 	}
 	home := answer[homeResponse](t, world.ask("GET", "/api/home", nil), http.StatusOK)
 	if len(home.Recent) != 1 || home.Recent[0].Folder != world.folder || home.Recent[0].Title != "local-mode, compared with origin/main" ||
-		home.Recent[0].ChangedFiles != 1 || !home.CanChooseFolder || home.Recent[0].Preview.Paths[0] != "src/index.ts" {
+		home.Recent[0].ChangedFiles != 1 || !home.CanChooseFolder || !slices.Contains(home.Recent[0].Preview.Names, "index.ts") {
 		t.Fatalf("home = %+v", home)
 	}
 }

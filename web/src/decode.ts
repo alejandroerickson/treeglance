@@ -264,7 +264,7 @@ function isPullRequestState(text: string): text is PullRequestState {
   return (PULL_REQUEST_STATES as readonly string[]).includes(text);
 }
 
-function decodeTree(value: unknown): Tree {
+export function decodeTree(value: unknown): Tree {
   const object = expectObject(value, "tree");
   const namesJson = expectArray(object["names"], "tree.names");
   const nodeCount = namesJson.length;

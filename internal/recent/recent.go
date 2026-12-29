@@ -1,6 +1,6 @@
 // Package recent remembers the changes that were shown, newest first, in one
 // file of the person's own configuration. It holds what the opening page
-// lists: names, totals, and enough of the files to draw a small map.
+// lists: names, totals, and enough of the repository to draw a small map.
 package recent
 
 import (
@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"wtreef/internal/prune"
 	"wtreef/internal/pullrequest"
 )
 
@@ -63,30 +64,52 @@ type Entry struct {
 	Preview      Preview   `json:"preview"`
 }
 
-// Preview is the largest changed files as parallel arrays.
-type Preview struct {
-	Paths     []string             `json:"paths"`
-	Statuses  []pullrequest.Status `json:"statuses"`
-	Additions []int64              `json:"additions"`
-	Deletions []int64              `json:"deletions"`
-	Lines     []int64              `json:"lines"`
-}
+// Preview is a small map of a change: the files that changed most, in the
+// repository around them. It is a tree as the wire format has it.
+type Preview struct{ prune.Nodes }
 
-func NewPreview(files []pullrequest.ChangedFile) Preview {
+// NewPreview draws files into tree, which is the whole repository.
+func NewPreview(tree pullrequest.Tree, files []pullrequest.ChangedFile) Preview {
 	largest := slices.Clone(files)
 	slices.SortStableFunc(largest, func(left pullrequest.ChangedFile, right pullrequest.ChangedFile) int {
 		return cmp.Compare(right.Additions()+right.Deletions(), left.Additions()+left.Deletions())
 	})
-	largest = largest[:min(len(largest), PreviewFilesMax)]
-	preview := Preview{Paths: []string{}, Statuses: []pullrequest.Status{}, Additions: []int64{}, Deletions: []int64{}, Lines: []int64{}}
-	for _, file := range largest {
-		preview.Paths = append(preview.Paths, file.Path())
-		preview.Statuses = append(preview.Statuses, file.Status())
-		preview.Additions = append(preview.Additions, file.Additions())
-		preview.Deletions = append(preview.Deletions, file.Deletions())
-		preview.Lines = append(preview.Lines, file.Lines())
+	return Preview{prune.BuildPreview(tree, largest[:min(len(largest), PreviewFilesMax)])}
+}
+
+// UnmarshalJSON also reads what a list had before the repository was in it:
+// the changed files alone, as parallel arrays. Such a change keeps its small
+// map of only those until it is opened again.
+func (preview *Preview) UnmarshalJSON(content []byte) error {
+	saved := struct {
+		prune.Nodes
+		Paths []string `json:"paths"`
+	}{}
+	if err := json.Unmarshal(content, &saved); err != nil {
+		return err
 	}
-	return preview
+	if saved.Names != nil || saved.Paths == nil {
+		preview.Nodes = saved.Nodes
+		return nil
+	}
+	count := len(saved.Paths)
+	if len(saved.Statuses) != count || len(saved.Additions) != count || len(saved.Deletions) != count || len(saved.Lines) != count {
+		// isValid turns it down.
+		preview.Nodes = prune.Nodes{}
+		return nil
+	}
+	files := make([]pullrequest.ChangedFile, 0, count)
+	seen := make(map[string]bool, count)
+	for index, path := range saved.Paths {
+		file, err := pullrequest.NewChangedFile(path, saved.Statuses[index], saved.Additions[index], saved.Deletions[index])
+		if err != nil || seen[path] || saved.Lines[index] < 0 {
+			continue
+		}
+		seen[path] = true
+		files = append(files, file.WithLines(saved.Lines[index]))
+	}
+	preview.Nodes = prune.BuildPreview(pullrequest.Tree{}, files)
+	return nil
 }
 
 // Store is the file. Another wtreef may share it, so every call reads it
@@ -172,9 +195,11 @@ func (entry Entry) isValid() bool {
 	if (entry.PullRequest != nil) == (entry.Folder != "") {
 		return false
 	}
-	count := len(entry.Preview.Paths)
-	return len(entry.Preview.Statuses) == count && len(entry.Preview.Additions) == count &&
-		len(entry.Preview.Deletions) == count && len(entry.Preview.Lines) == count
+	nodes := entry.Preview.Nodes
+	count := len(nodes.Names)
+	return count >= 1 && len(nodes.Parents) == count && len(nodes.Kinds) == count && len(nodes.Statuses) == count &&
+		len(nodes.Bytes) == count && len(nodes.Additions) == count && len(nodes.Deletions) == count &&
+		len(nodes.FileCounts) == count && len(nodes.Lines) == count && len(nodes.MovedFrom) == count
 }
 
 // write replaces the file in one step, readable by its owner only: it names

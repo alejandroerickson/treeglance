@@ -3,7 +3,7 @@
 // what went wrong. See "Local mode" in docs/wire-format.md.
 
 import { assert } from "./assert.ts";
-import { expectArray, expectBoolean, expectInteger, expectObject, expectString, FileStatus } from "./decode.ts";
+import { decodeTree, expectArray, expectBoolean, expectInteger, expectObject, expectString, type Tree } from "./decode.ts";
 import { isOwnerName, isPullNumber, isRepoName, type PullRequestReference } from "./route.ts";
 
 const LOCAL_API_VERSION = 1;
@@ -12,15 +12,6 @@ const LOCAL_API_VERSION = 1;
 export type ChangeKey =
   | { readonly kind: "pullRequest"; readonly reference: PullRequestReference }
   | { readonly kind: "folder"; readonly folder: string; readonly base: string };
-
-/** The largest files of a change, enough for a small map. */
-export interface Preview {
-  readonly paths: readonly string[];
-  readonly statuses: readonly number[];
-  readonly additions: readonly number[];
-  readonly deletions: readonly number[];
-  readonly lines: readonly number[];
-}
 
 export interface RecentChange {
   readonly key: ChangeKey;
@@ -31,7 +22,8 @@ export interface RecentChange {
   readonly additions: number;
   readonly deletions: number;
   readonly openedAtMs: number;
-  readonly preview: Preview;
+  /** The files that changed most, in the repository around them: enough for a small map. */
+  readonly preview: Tree;
 }
 
 export interface Home {
@@ -85,7 +77,7 @@ function decodeRecentChange(value: unknown): RecentChange {
     additions: expectCount(object["additions"], "recent[].additions"),
     deletions: expectCount(object["deletions"], "recent[].deletions"),
     openedAtMs: expectTime(object["openedAt"], "recent[].openedAt"),
-    preview: decodePreview(object["preview"]),
+    preview: decodeTree(object["preview"]),
   };
 }
 
@@ -106,23 +98,6 @@ function decodeChangeKey(object: Readonly<Record<string, unknown>>): ChangeKey {
 /** A change as the local server takes it; decodeChangeKey reads the same shape. */
 export function encodeChangeKey(key: ChangeKey): Readonly<Record<string, unknown>> {
   return key.kind === "pullRequest" ? { pullRequest: key.reference } : { folder: key.folder, base: key.base };
-}
-
-function decodePreview(value: unknown): Preview {
-  const object = expectObject(value, "preview");
-  const paths = expectArray(object["paths"], "preview.paths").map((path) => expectString(path, "preview.paths[]"));
-  const column = (name: string, maximum: number): number[] => {
-    const values = expectArray(object[name], `preview.${name}`);
-    assert(values.length === paths.length, `preview.${name} must have one entry per path`);
-    return values.map((entry) => expectInteger(entry, 0, maximum, `preview.${name}[]`));
-  };
-  return {
-    paths,
-    statuses: column("statuses", FileStatus.renamed),
-    additions: column("additions", Number.MAX_SAFE_INTEGER),
-    deletions: column("deletions", Number.MAX_SAFE_INTEGER),
-    lines: column("lines", Number.MAX_SAFE_INTEGER),
-  };
 }
 
 export function decodeFoundFolders(json: unknown): FoundFolder[] {

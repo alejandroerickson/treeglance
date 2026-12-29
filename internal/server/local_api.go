@@ -518,7 +518,7 @@ func (server *LocalServer) readPullRequest(ctx context.Context, id pullrequest.I
 	assert(!tree.Truncated() && !pull.FilesTruncated(), "git lists everything")
 	server.remember(recent.Entry{
 		Key:   recent.Key{PullRequest: &recent.PullRequest{Owner: pull.Repository.Owner(), Repo: pull.Repository.Name(), Number: pull.Number}},
-		Title: pull.Title, ChangedFiles: pull.ChangedFiles, Additions: pull.Additions, Deletions: pull.Deletions, Preview: recent.NewPreview(pull.Files),
+		Title: pull.Title, ChangedFiles: pull.ChangedFiles, Additions: pull.Additions, Deletions: pull.Deletions, Preview: recent.NewPreview(tree, pull.Files),
 	})
 	return prune.Marshal(prune.NewResponse(pull, tree, time.Now())), nil
 }
@@ -578,7 +578,7 @@ func (server *LocalServer) readFolder(ctx context.Context, key recent.Key) ([]by
 	}
 	server.remember(recent.Entry{
 		Key: recent.Key{Folder: snapshot.Root, Base: key.Base}, Title: title + ", compared with " + snapshot.BaseRef,
-		ChangedFiles: int64(len(snapshot.Files)), Additions: snapshot.Additions, Deletions: snapshot.Deletions, Preview: recent.NewPreview(snapshot.Files),
+		ChangedFiles: int64(len(snapshot.Files)), Additions: snapshot.Additions, Deletions: snapshot.Deletions, Preview: recent.NewPreview(snapshot.Tree, snapshot.Files),
 	})
 	body := prune.MarshalBranch(response)
 	server.logger.Debug("folder read", "folder", snapshot.Root, "base", snapshot.BaseRef, "files", len(snapshot.Files),

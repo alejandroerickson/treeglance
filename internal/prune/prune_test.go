@@ -31,7 +31,7 @@ type change struct {
 
 // buildCut lays out as if every repository were too large to list whole.
 func buildCut(tree pullrequest.Tree, files []pullrequest.ChangedFile) Nodes {
-	return build(tree, files, -1)
+	return build(tree, files, -1, UnchangedChildrenMax)
 }
 
 func TestBuildListsEveryFile(t *testing.T) {
@@ -57,12 +57,12 @@ func TestBuildCutsDownOnlyPastTheLimit(t *testing.T) {
 	}
 	files := newFiles(t, change{"src/x.ts", pullrequest.StatusModified, 1, 1})
 	// The changed file does not count.
-	whole := build(newTree(t, false, entries...), files, 100)
+	whole := build(newTree(t, false, entries...), files, 100, UnchangedChildrenMax)
 	checkInvariants(t, whole)
 	if len(whole.Names) != 104 || slices.Contains(whole.Kinds, KindCollapsedDirectory) {
 		t.Fatalf("%d nodes, want root, 2 folders and 101 files", len(whole.Names))
 	}
-	cut := build(newTree(t, false, entries...), files, 99)
+	cut := build(newTree(t, false, entries...), files, 99, UnchangedChildrenMax)
 	checkInvariants(t, cut)
 	checkCut(t, cut)
 	if docs := findNode(t, cut, "docs"); cut.Kinds[docs] != KindCollapsedDirectory || cut.FileCounts[docs] != 100 {
@@ -398,7 +398,7 @@ func TestBuildRandomTreesAreDeterministicAndConserveTotals(t *testing.T) {
 		random := rand.New(rand.NewPCG(seed, seed*7919))
 		entries, changes, missingCount := randomInputs(random)
 		for _, unchangedFilesMax := range []int{-1, UnchangedFilesMax} {
-			nodes := build(newTree(t, false, entries...), newFiles(t, changes...), unchangedFilesMax)
+			nodes := build(newTree(t, false, entries...), newFiles(t, changes...), unchangedFilesMax, UnchangedChildrenMax)
 			checkInvariants(t, nodes)
 			checkConservation(t, nodes, entries, len(entries)+missingCount)
 			if unchangedFilesMax < 0 {
@@ -409,7 +409,7 @@ func TestBuildRandomTreesAreDeterministicAndConserveTotals(t *testing.T) {
 			for range 3 {
 				random.Shuffle(len(changes), func(i, j int) { changes[i], changes[j] = changes[j], changes[i] })
 				random.Shuffle(len(entries), func(i, j int) { entries[i], entries[j] = entries[j], entries[i] })
-				shuffled := build(newTree(t, false, entries...), newFiles(t, changes...), unchangedFilesMax)
+				shuffled := build(newTree(t, false, entries...), newFiles(t, changes...), unchangedFilesMax, UnchangedChildrenMax)
 				if !reflect.DeepEqual(nodes, shuffled) {
 					t.Fatalf("seed %d: output depends on input order", seed)
 				}

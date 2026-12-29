@@ -3,7 +3,6 @@
 // files around them.
 
 import { assert } from "./assert.ts";
-import type { Preview } from "./decode-local.ts";
 import { FileStatus, NodeKind, type Tree } from "./decode.ts";
 
 /** Said the same way everywhere: "new", "edited", "deleted", "moved", "untouched". */
@@ -96,26 +95,6 @@ export function filesOfTree(tree: Tree): MapFile[] {
     });
   }
   return files;
-}
-
-export function filesOfPreview(preview: Preview): MapFile[] {
-  return preview.paths.map((path, index) => {
-    const kind = kindOf(preview.statuses[index] ?? 0);
-    const additions = preview.additions[index] ?? 0;
-    return {
-      index,
-      leaf: LeafKind.file,
-      path,
-      name: path.slice(path.lastIndexOf("/") + 1),
-      kind,
-      additions,
-      deletions: preview.deletions[index] ?? 0,
-      lines: lineCount(preview.lines[index] ?? 0, additions, 0, kind),
-      bytes: 0,
-      files: 1,
-      movedFrom: "",
-    };
-  });
 }
 
 export function isChanged(file: MapFile): boolean {

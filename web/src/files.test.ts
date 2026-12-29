@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodePullRequestData } from "./decode.ts";
-import { countExtensions, extensionOf, FileKind, filesOfPreview, filesOfTree, LeafKind, NO_EXTENSION } from "./files.ts";
+import { countExtensions, extensionOf, FileKind, filesOfTree, LeafKind, NO_EXTENSION } from "./files.ts";
 import { loadFixtureJson, makeFile, TINY_FIXTURE } from "./test-support.ts";
 
 test("every leaf of the tree is a file on the map", () => {
@@ -31,11 +31,6 @@ test("every leaf of the tree is a file on the map", () => {
   assert.deepEqual([files[0]?.lines, files[5]?.lines, files[10]?.lines], [3200, 0, 60], "known, gone, and all of a new one");
   assert.equal(files[7]?.lines, Math.round(300 / 36), "a length that is not known comes from the size");
   assert.equal(files[6]?.movedFrom, "src/old-name.ts");
-});
-
-test("a preview has files of the same sort", () => {
-  const [file] = filesOfPreview({ paths: ["src/a.ts"], statuses: [2], additions: [5], deletions: [1], lines: [40] });
-  assert.deepEqual([file?.name, file?.kind, file?.lines], ["a.ts", FileKind.edited, 40]);
 });
 
 test("extensions are counted for changed files, those without one last", () => {

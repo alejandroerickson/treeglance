@@ -29,6 +29,10 @@ const UnchangedFilesMax = 120_000
 // shows in a larger one, before the remainder merges into its rest node.
 const UnchangedChildrenMax = 32
 
+// PreviewChildrenMax is that for a map the size of a stamp, where a folder
+// nothing changed in is a few pixels.
+const PreviewChildrenMax = 6
+
 // Nodes is the pruned tree as parallel arrays, field for field the wire
 // format's "tree" object. Kind and Status are int8 rather than uint8
 // because encoding/json would encode a []uint8 as base64.
@@ -49,7 +53,9 @@ type Nodes struct {
 // directories, changed files, and unchanged candidates, linked by index.
 type layout struct {
 	// isWhole is whether every unchanged file is listed.
-	isWhole                bool
+	isWhole bool
+	// unchangedChildrenMax is how many unchanged children a directory shows when not.
+	unchangedChildrenMax   int
 	directories            []directory
 	directoryIndexByPath   map[string]int32
 	changedFiles           []changedFile
@@ -91,11 +97,19 @@ type candidate struct {
 // on the inputs' contents, not on the order of files. Tree order only
 // matters for malformed trees whose paths collide (see placeUnchangedFile).
 func Build(tree pullrequest.Tree, files []pullrequest.ChangedFile) Nodes {
-	return build(tree, files, UnchangedFilesMax)
+	return build(tree, files, UnchangedFilesMax, UnchangedChildrenMax)
 }
 
-func build(tree pullrequest.Tree, files []pullrequest.ChangedFile, unchangedFilesMax int) Nodes {
+// BuildPreview is Build for a small map: a tile for each of files, and the
+// rest of the repository around them as whole folders. A changed file that is
+// not in files counts as unchanged.
+func BuildPreview(tree pullrequest.Tree, files []pullrequest.ChangedFile) Nodes {
+	return build(tree, files, 0, PreviewChildrenMax)
+}
+
+func build(tree pullrequest.Tree, files []pullrequest.ChangedFile, unchangedFilesMax int, unchangedChildrenMax int) Nodes {
 	layout := newLayout(files)
+	layout.unchangedChildrenMax = unchangedChildrenMax
 	layout.isWhole = layout.countUnchanged(tree) <= unchangedFilesMax
 	if layout.isWhole {
 		for index := 0; index < tree.Len(); index++ {
@@ -268,14 +282,14 @@ func (layout *layout) selectUnchangedChildren() {
 	for directoryIndex := range layout.directories {
 		directory := &layout.directories[directoryIndex]
 		slices.SortFunc(directory.candidateIndexes, compare)
-		if len(directory.candidateIndexes) <= UnchangedChildrenMax {
+		if len(directory.candidateIndexes) <= layout.unchangedChildrenMax {
 			continue
 		}
-		for _, candidateIndex := range directory.candidateIndexes[UnchangedChildrenMax:] {
+		for _, candidateIndex := range directory.candidateIndexes[layout.unchangedChildrenMax:] {
 			layout.addToRest(int32(directoryIndex), layout.candidates[candidateIndex].bytes,
 				layout.candidates[candidateIndex].fileCount)
 		}
-		directory.candidateIndexes = directory.candidateIndexes[:UnchangedChildrenMax]
+		directory.candidateIndexes = directory.candidateIndexes[:layout.unchangedChildrenMax]
 		assert(directory.restFileCount >= 1, "overflowing candidates produce a rest node")
 	}
 }

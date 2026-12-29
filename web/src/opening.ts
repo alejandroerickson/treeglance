@@ -7,7 +7,7 @@ import { type Answer, chooseFolder, type DroppedFolder, fetchHome, findFolders, 
 import { changeAddress, changeName, parseTypedChange } from "./address.ts";
 import { append, button, element } from "./dom.ts";
 import { attachDropZone, takeHandedOverDrop } from "./drop-zone.ts";
-import { filesOfPreview } from "./files.ts";
+import { filesOfTree } from "./files.ts";
 import { formatAdditions, formatAgo, formatDeletions, formatWait, plural } from "./format.ts";
 import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
@@ -349,7 +349,7 @@ function createRecentRow(change: RecentChange, look: Look, title: HTMLElement): 
     append(element("span", "change-text"), name, element("span", "change-title", change.title)),
     append(element("span", "change-facts"), counts, element("span", "", `Opened ${formatAgo(change.openedAtMs, Date.now())}`)),
   );
-  drawThumbnail(thumbnail, filesOfPreview(change.preview), look, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+  drawThumbnail(thumbnail, filesOfTree(change.preview), look, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
   const remove = button("button is-icon change-remove", "", `Take ${key.kind === "folder" ? change.place : changeName(key)} off this list`);
   remove.title = "Take it off this list";
   remove.append(icon("close"));

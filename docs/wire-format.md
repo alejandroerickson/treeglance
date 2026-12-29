@@ -309,13 +309,18 @@ it is told to open the folder and nothing else is started.
       "title": "my-branch, compared with origin/main",
       "changedFiles": 9, "additions": 120, "deletions": 14,
       "openedAt": "2026-12-26T10:00:00Z",
-      "preview": {                // the 300 most changed files, for a small map
-        "paths": ["src/a.ts", …], "statuses": [2, …], "additions": [12, …], "deletions": [3, …], "lines": [80, …]
-      }
+      "preview": { "names": ["", …], … }  // a tree, for a small map; see below
     }
   ]
 }
 ```
+
+`preview` is a tree as a change has it, of the whole repository, but cut down
+for a map the size of a stamp: the 300 files that changed most are in it one by
+one, a folder on the way to them shows its 6 largest unchanged children, and
+the rest of what did not change is in collapsed directories and rest nodes. A
+change that was last opened before wtreef kept the repository has only its
+changed files, until it is opened again.
 
 ### Folders
 

@@ -5,7 +5,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeFoundFolders, decodeHome, decodeJob, decodeLocalProgress, decodeProblem, encodeChangeKey } from "./decode-local.ts";
 
-const preview = { paths: ["a.ts"], statuses: [1], additions: [5], deletions: [0], lines: [0] };
+// a.ts is new, and lib is a folder of three files that nothing changed in.
+const preview = {
+  names: ["", "a.ts", "lib"],
+  parents: [-1, 0, 0],
+  kinds: [0, 1, 2],
+  statuses: [0, 1, 0],
+  bytes: [0, 90, 400],
+  additions: [0, 5, 0],
+  deletions: [0, 0, 0],
+  fileCounts: [0, 1, 3],
+  lines: [0, 0, 0],
+  movedFrom: ["", "", ""],
+};
 const counts = { title: "t", changedFiles: 1, additions: 5, deletions: 0, openedAt: "2026-12-26T10:00:00Z", preview };
 const home = () => ({
   version: 1,
@@ -26,13 +38,14 @@ test("decodes the opening page's list", () => {
     { kind: "folder", folder: "/code/app", base: "" },
   ]);
   assert.equal(recent[0]?.openedAtMs, Date.parse("2026-12-26T10:00:00Z"));
+  assert.deepEqual([recent[0]?.preview.nodeCount, recent[0]?.preview.fileCounts[2]], [3, 3]);
   assert.deepEqual(encodeChangeKey(recent[1]!.key), { folder: "/code/app", base: "main" });
 });
 
 test("rejects a list that breaks the contract", () => {
   assert.throws(() => decodeHome({ ...home(), version: 2 }), /version/);
   const uneven = { ...home(), recent: [{ ...counts, folder: "/a", place: "", preview: { ...preview, lines: [] } }] };
-  assert.throws(() => decodeHome(uneven), /one entry per path/);
+  assert.throws(() => decodeHome(uneven), /one entry per node/);
   const nameless = { ...home(), recent: [{ ...counts, pullRequest: { owner: "-", repo: "b", number: 7 }, place: "" }] };
   assert.throws(() => decodeHome(nameless), /must name one/);
 });
