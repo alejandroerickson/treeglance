@@ -15,6 +15,8 @@
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const USER_URL = "https://api.github.com/user";
+/** The accounts where the person let this app in. One is enough to know that there are any. */
+const INSTALLATIONS_URL = "https://api.github.com/user/installations?per_page=1";
 const GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 const REFRESH_GRANT_TYPE = "refresh_token";
 /** A login that says how long it lasts says it in seconds, of which a year is more than GitHub gives. */
@@ -217,4 +219,30 @@ export async function fetchLogin(fetch: Fetch, token: string, signal: AbortSigna
   const login = (await readJSON(response))["login"];
   if (typeof login !== "string" || !/^[A-Za-z0-9-]{1,100}(\[bot\])?$/.test(login)) throw new LoginProblem(NO_ANSWER);
   return login;
+}
+
+/**
+ * Whether the person has let the app into any repositories. On GitHub that is
+ * a step of its own: signing in says who they are, and installing the app on
+ * an account says what it may read there. null when GitHub does not say.
+ */
+export async function fetchHasInstallation(fetch: Fetch, token: string, signal: AbortSignal): Promise<boolean | null> {
+  let response: Response;
+  try {
+    response = await fetch(INSTALLATIONS_URL, {
+      method: "GET",
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return null;
+  }
+  if (!response.ok) return null;
+  try {
+    const count = (await readJSON(response))["total_count"];
+    return typeof count === "number" && Number.isFinite(count) ? count > 0 : null;
+  } catch {
+    return null;
+  }
 }

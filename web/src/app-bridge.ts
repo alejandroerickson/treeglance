@@ -18,6 +18,13 @@ export interface AppLogin {
   readonly installAddress: string;
 }
 
+/**
+ * Whether the person let Tree Glance into any repositories on GitHub. That is
+ * a step of its own there, after signing in: "none" until it is done.
+ * "unknown" when GitHub does not say, or the login is a token somebody pasted.
+ */
+export type AppAccess = "some" | "none" | "unknown";
+
 /** `userCode` is what the person types on GitHub. */
 export type SignInStart = { readonly kind: "code"; readonly userCode: string } | { readonly kind: "problem"; readonly message: string };
 
@@ -28,6 +35,8 @@ export interface AppBridge {
   /** Where a dropped folder is on this computer, which a browser does not say. */
   readonly pathOf: (file: File) => string;
   readonly login: () => Promise<AppLogin>;
+  /** Asks GitHub, so it takes a moment and is not asked more than every few seconds. */
+  readonly access: () => Promise<AppAccess>;
   /** Asks GitHub for a code to type on its website. */
   readonly startSignIn: () => Promise<SignInStart>;
   /** Copies the code and opens GitHub's page for it in the person's browser. */

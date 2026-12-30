@@ -9,9 +9,9 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, shell } from "electron";
 import { join } from "node:path";
 
-import type { AppLogin, SignInEnd, SignInStart } from "../../web/src/app-bridge.ts";
+import type { AppAccess, AppLogin, SignInEnd, SignInStart } from "../../web/src/app-bridge.ts";
 import { Account } from "./account.ts";
-import { type DeviceCode, fetchLogin, type Fetch, isToken, LoginProblem, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
+import { type DeviceCode, fetchHasInstallation, fetchLogin, type Fetch, isToken, LoginProblem, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
 import { Helper } from "./helper.ts";
 import { isDueForRenewal, type Login, loginFromPastedToken, loginFromTokens } from "./login.ts";
 import { createLog } from "./log.ts";
@@ -169,6 +169,42 @@ let signIn: SignIn | null = null;
 /** One renewal at a time: the token that renews a login can be used once. */
 let renewing: Promise<void> | null = null;
 
+/**
+ * Whether the person let the app into any repositories, which on GitHub is a
+ * step after signing in. "some" is kept while the login lasts; "none" is asked
+ * again, but not more often than ACCESS_APART_MS, while the page waits for it.
+ */
+let access: AppAccess = "unknown";
+let accessAskedAtMs = 0;
+let askingAccess: Promise<AppAccess> | null = null;
+const ACCESS_APART_MS = 3000;
+
+function forgetAccess(): void {
+  access = "unknown";
+  accessAskedAtMs = 0;
+}
+
+function checkAccess(): Promise<AppAccess> {
+  const stored = account.read();
+  // A token that somebody pasted reads what it reads: there is nothing to choose on GitHub.
+  if (stored === null || stored.kind !== "app") return Promise.resolve("unknown");
+  if (access === "some" || Date.now() - accessAskedAtMs < ACCESS_APART_MS) return Promise.resolve(access);
+  askingAccess ??= (async (): Promise<AppAccess> => {
+    accessAskedAtMs = Date.now();
+    await keepLoginFresh();
+    const current = account.read();
+    if (current === null) return "unknown";
+    const has = await fetchHasInstallation(githubFetch, current.token, new AbortController().signal).catch(() => null);
+    // Signed out, or in as another, in the meantime: the answer is about nobody.
+    if (account.read()?.login !== current.login) return "unknown";
+    access = has === null ? "unknown" : has ? "some" : "none";
+    return access;
+  })().finally(() => {
+    askingAccess = null;
+  });
+  return askingAccess;
+}
+
 function loginState(): AppLogin {
   const stored = account.read();
   return {
@@ -191,6 +227,7 @@ function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "can
 
 /** Keeps the login, gives it to the program, and shows every window again as that person sees it. */
 async function signInAs(login: Login): Promise<SignInEnd> {
+  forgetAccess();
   await account.save(login);
   helper.useToken(login.token);
   buildMenu();
@@ -232,6 +269,7 @@ async function useToken(token: unknown): Promise<SignInEnd> {
 async function signOut(): Promise<void> {
   signIn?.cancel.abort();
   signIn = null;
+  forgetAccess();
   await account.clear();
   helper.useToken("");
   buildMenu();
@@ -334,6 +372,7 @@ function answerPage(): void {
     });
   };
   handle("login", loginState);
+  handle("access", checkAccess);
   handle("sign-in:start", startSignIn);
   handle("sign-in:finish", async (): Promise<SignInEnd> => (signIn === null ? { kind: "cancelled" } : signIn.end));
   handle("sign-in:token", useToken);

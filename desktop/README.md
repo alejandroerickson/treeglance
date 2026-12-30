@@ -49,6 +49,13 @@ code, and one click copies it and opens github.com in the reader's own browser,
 where they paste it and GitHub shows what Tree Glance asks for. The other way,
 without a code, needs a secret that an app on somebody's computer cannot keep.
 
+GitHub asks in two pages, and words the first so that it sounds like something
+else. Signing in is "act on your behalf" and says nothing of reading. Only the
+second, where the person chooses repositories, shows what Tree Glance may do.
+So the app names both before either is met, and leads to the second itself as
+soon as somebody is signed in: it asks GitHub whether any repositories were
+chosen, and goes on by itself once they are.
+
 Somebody who is not signed in meets this first, on a page of its own, and
 "Not now" goes on without: folders on the computer need no login. When GitHub
 cannot be reached, the app tries once more before it says so, and writes what
@@ -77,6 +84,8 @@ The app has to be registered once, by whoever publishes it:
 6. Put its **Client ID** in `desktop/app.config.json` as `githubClientId`,
    and the name as its address has it (`github.com/apps/<this>`) as
    `githubAppSlug`. Neither is a secret, and no client secret is needed.
+7. Under Display information, upload `desktop/art/github-app-logo.png` as its
+   logo, so that GitHub's two pages show the mark and not a placeholder.
 
 Without a client ID, the app takes a token instead: a personal access token
 that can read the repositories somebody wants to see. That way stays in every

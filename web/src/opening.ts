@@ -16,7 +16,7 @@ import { createNotice, NO_LOGIN } from "./notice.ts";
 import { createPicker, type Picker } from "./picker.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
 import { createSteps, type Step } from "./steps.ts";
-import { createWelcome, hasSeenWelcome, rememberWelcome } from "./welcome.ts";
+import { createAccessStep, createWelcome, hasSeenAccess, hasSeenWelcome, rememberAccess, rememberWelcome } from "./welcome.ts";
 
 /** A retry countdown never runs longer than this, whatever the server says. */
 const RETRY_WAIT_SECONDS_MAX = 6 * 60 * 60;
@@ -86,17 +86,21 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   /** Set once Tree Glance knows a repository, on the page where a change is chosen. */
   let picker: Picker | null = null;
 
-  /** The app's first page for somebody who is not signed in, and what the page does once that is left. */
-  let welcome: { readonly root: HTMLElement; readonly begin: () => void } | null = null;
+  /**
+   * One of the app's first pages (welcome.ts), for somebody who has not signed in or has not chosen
+   * repositories on GitHub: how it stops, how it is remembered, and what the page does once it is left.
+   */
+  let welcome: { readonly root: HTMLElement; readonly stop: () => void; readonly remember: () => void; readonly begin: () => void } | null = null;
 
   /** Whatever the page does next takes the welcome's place, and it does not come back. */
   const leaveWelcome = (): void => {
     if (welcome === null) return;
-    const { root, begin } = welcome;
+    const { root, stop, remember, begin } = welcome;
     welcome = null;
+    stop();
     root.remove();
     page.classList.remove("is-welcome");
-    rememberWelcome();
+    remember();
     begin();
   };
 
@@ -253,6 +257,8 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     // Until the server says which of the two it is, neither is shown.
     page.classList.add("is-waiting");
     const [answer, login] = await Promise.all([fetchRepositories(), appBridge === null ? null : appBridge.login()]);
+    // GitHub is only asked by somebody who is signed in through the app and was not shown this before.
+    const lacksAccess = appBridge !== null && login !== null && login.signedIn && login.installAddress !== "" && !hasSeenAccess() && (await appBridge.access()) === "none";
     page.classList.remove("is-waiting");
     const known = answer.kind === "done" ? answer.value : [];
     const begin = (): void => {
@@ -264,9 +270,15 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     if (appBridge !== null && login !== null && !login.signedIn && !hasSeenWelcome()) {
       // In the app, somebody who is not signed in meets the way to sign in first, and not after a click that needed it.
       const root = createWelcome(appBridge, leaveWelcome);
-      welcome = { root, begin };
+      welcome = { root, stop: () => {}, remember: rememberWelcome, begin };
       page.classList.add("is-welcome");
       page.append(root);
+    } else if (appBridge !== null && login !== null && lacksAccess) {
+      // Signed in, and GitHub has a second page before anything can be read. The app leads there itself.
+      const step = createAccessStep(appBridge, login, leaveWelcome, leaveWelcome);
+      welcome = { root: step.root, stop: step.stop, remember: rememberAccess, begin };
+      page.classList.add("is-welcome");
+      page.append(step.root);
     } else {
       begin();
     }
