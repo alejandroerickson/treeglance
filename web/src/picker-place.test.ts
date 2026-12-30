@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePickerPlace, pickedAddress, pickerAddress, type PickerPlace, RECENT, subjectName, subjectOfHead } from "./picker-place.ts";
+import { ACCOUNT, listOf, parsePickerPlace, pickedAddress, pickerAddress, type PickerPlace, RECENT, subjectName, subjectOfHead } from "./picker-place.ts";
 
 const REPOSITORY = { owner: "l2beat", repo: "l2beat" };
 const SHA = "81f6d0e53bf3b57632075b9e37590b3b37e50be3";
@@ -13,15 +13,16 @@ const read = (address: string): PickerPlace => parsePickerPlace(new URL(address,
 test("a place's address leads back to it", () => {
   const places: ReadonlyArray<readonly [PickerPlace, string]> = [
     [RECENT, "/"],
-    [{ repository: REPOSITORY, list: "pulls", show: "all", subject: null }, "/?repository=l2beat/l2beat&list=pulls"],
-    [{ repository: REPOSITORY, list: "pulls", show: "open", subject: null }, "/?repository=l2beat/l2beat&list=pulls&show=open"],
-    [{ repository: REPOSITORY, list: "folders", show: "all", subject: null }, "/?repository=l2beat/l2beat&list=folders"],
-    [{ repository: REPOSITORY, list: "branches", show: "all", subject: { kind: "branch", name: "blobs-page" } }, "/?repository=l2beat/l2beat&list=branches&for=branch:blobs-page"],
-    [{ repository: REPOSITORY, list: "tags", show: "all", subject: { kind: "pull", number: 123, head: "fix/a&b" } }, "/?repository=l2beat/l2beat&list=tags&for=pull:123&head=fix/a%26b"],
-    [{ repository: REPOSITORY, list: "commits", show: "all", subject: { kind: "commit", sha: SHA } }, `/?repository=l2beat/l2beat&list=commits&for=commit:${SHA}`],
-    [{ repository: REPOSITORY, list: "branches", show: "all", subject: { kind: "tag", name: "v1.2.0" } }, "/?repository=l2beat/l2beat&list=branches&for=tag:v1.2.0"],
-    [{ repository: REPOSITORY, list: "branches", show: "all", subject: { kind: "folder", folder: "C:\\code\\my app" } }, "/?repository=l2beat/l2beat&list=branches&for=folder:C:%5Ccode%5Cmy+app"],
-    [{ repository: null, list: "branches", show: "all", subject: { kind: "folder", folder: "/code/l2beat" } }, "/?for=folder:/code/l2beat"],
+    [ACCOUNT, "/?on=github"],
+    [{ repository: REPOSITORY, account: false, list: "pulls", show: "all", subject: null }, "/?repository=l2beat/l2beat&list=pulls"],
+    [{ repository: REPOSITORY, account: false, list: "pulls", show: "open", subject: null }, "/?repository=l2beat/l2beat&list=pulls&show=open"],
+    [{ repository: REPOSITORY, account: false, list: "folders", show: "all", subject: null }, "/?repository=l2beat/l2beat&list=folders"],
+    [{ repository: REPOSITORY, account: false, list: "branches", show: "all", subject: { kind: "branch", name: "blobs-page" } }, "/?repository=l2beat/l2beat&list=branches&for=branch:blobs-page"],
+    [{ repository: REPOSITORY, account: false, list: "tags", show: "all", subject: { kind: "pull", number: 123, head: "fix/a&b" } }, "/?repository=l2beat/l2beat&list=tags&for=pull:123&head=fix/a%26b"],
+    [{ repository: REPOSITORY, account: false, list: "commits", show: "all", subject: { kind: "commit", sha: SHA } }, `/?repository=l2beat/l2beat&list=commits&for=commit:${SHA}`],
+    [{ repository: REPOSITORY, account: false, list: "branches", show: "all", subject: { kind: "tag", name: "v1.2.0" } }, "/?repository=l2beat/l2beat&list=branches&for=tag:v1.2.0"],
+    [{ repository: REPOSITORY, account: false, list: "branches", show: "all", subject: { kind: "folder", folder: "C:\\code\\my app" } }, "/?repository=l2beat/l2beat&list=branches&for=folder:C:%5Ccode%5Cmy+app"],
+    [{ repository: null, account: false, list: "branches", show: "all", subject: { kind: "folder", folder: "/code/l2beat" } }, "/?for=folder:/code/l2beat"],
   ];
   for (const [place, address] of places) {
     assert.equal(pickerAddress(place), address);
@@ -34,7 +35,11 @@ test("an address that makes no sense is read as far as it does", () => {
   assert.deepEqual(read("/?repository=-bad/l2beat&list=tags"), RECENT);
   assert.deepEqual(read("/?list=tags"), RECENT);
   assert.deepEqual(read("/?for=branch:x"), RECENT, "only a folder can be asked about without its repository");
-  assert.deepEqual(read("/?repository=l2beat/l2beat&list=issues&show=draft"), { repository: REPOSITORY, list: "pulls", show: "all", subject: null });
+  assert.deepEqual(read("/?on=gitlab"), RECENT);
+  assert.deepEqual(read("/?on=github&list=tags"), ACCOUNT);
+  assert.deepEqual(read("/?on=github&repository=l2beat/l2beat"), listOf(REPOSITORY, "pulls"), "a repository that is named is where the reader is");
+  assert.equal(read("/?on=github&for=folder:/code/l2beat").account, false, "a question about a folder is asked first");
+  assert.deepEqual(read("/?repository=l2beat/l2beat&list=issues&show=draft"), { repository: REPOSITORY, account: false, list: "pulls", show: "all", subject: null });
   assert.equal(read("/?repository=l2beat/l2beat&list=branches&show=open").show, "all", "only pull requests have states");
   assert.equal(read("/?repository=l2beat/l2beat&list=pulls&for=branch:x").list, "branches", "nothing is compared with a pull request");
   assert.equal(read("/?repository=l2beat/l2beat&list=folders&for=tag:x").list, "branches");

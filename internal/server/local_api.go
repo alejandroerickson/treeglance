@@ -85,6 +85,8 @@ func (server *LocalServer) serveAPI(writer http.ResponseWriter, request *http.Re
 		server.answer(writer, request, server.home)
 	case "GET " + repositoriesPath:
 		server.answer(writer, request, server.listRepositories)
+	case "GET " + accountRepositoriesPath:
+		server.answer(writer, request, server.accountRepositories)
 	case "POST " + OpenFolderPath:
 		server.answer(writer, request, server.openFolder)
 	case "POST " + findFolderPath:

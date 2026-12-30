@@ -189,7 +189,7 @@ func TestLocalTakesOnlyComparisonsThatAnAddressCanCarry(t *testing.T) {
 	// Only the change that was named on the command line is for other computers.
 	remote := []string{"RemoteAddr", "192.168.1.9:50000"}
 	answer[problemBody](t, world.ask("POST", "/api/changes", comparisonKey("main", "topic"), remote...), http.StatusForbidden)
-	for _, path := range []string{"/api/repositories", "/api/repositories/l2beat/l2beat", "/api/repositories/l2beat/l2beat/folders"} {
+	for _, path := range []string{"/api/repositories", "/api/account/repositories", "/api/repositories/l2beat/l2beat", "/api/repositories/l2beat/l2beat/folders"} {
 		if response := world.ask("GET", path, nil, remote...); response.Code != http.StatusForbidden {
 			t.Errorf("%s from another computer: status %d", path, response.Code)
 		}
@@ -350,6 +350,57 @@ func TestLocalKeepsARepositoryThatWasLookedAt(t *testing.T) {
 	check(t, err)
 	if listed := list(); !reflect.DeepEqual(listed, []knownRepository{{Owner: "cli", Repo: "cli"}, {Owner: "withastro", Repo: "astro"}}) {
 		t.Fatalf("repositories = %+v", listed)
+	}
+}
+
+func TestLocalListsTheRepositoriesOfTheAccount(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	hello, err := pullrequest.ParseRepository("octocat", "Hello-World")
+	check(t, err)
+	plans, err := pullrequest.ParseRepository("octo-org", "secret.plans")
+	check(t, err)
+	world.repositories.account = github.AccountRepositories{
+		Login: "octocat", Total: 342,
+		Repositories: []github.AccountRepository{
+			{Repository: hello, PushedAt: time.Date(2026, 12, 30, 8, 11, 1, 0, time.FixedZone("CET", 3600)), Description: "My first repository"},
+			{Repository: plans, IsPrivate: true, IsFork: true, IsArchived: true},
+		},
+	}
+	got := answer[map[string]any](t, world.ask("GET", "/api/account/repositories", nil), http.StatusOK)
+	want := map[string]any{
+		"login": "octocat", "total": 342.0,
+		"repositories": []any{
+			map[string]any{"owner": "octocat", "repo": "Hello-World", "isPrivate": false, "isFork": false, "isArchived": false,
+				"pushedAt": "2026-12-30T07:11:01Z", "description": "My first repository"},
+			// One that nothing was pushed to has no time.
+			map[string]any{"owner": "octo-org", "repo": "secret.plans", "isPrivate": true, "isFork": true, "isArchived": true, "pushedAt": "", "description": ""},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("account = %v\nwant %v", got, want)
+	}
+	// Choosing from the list keeps nothing: only a repository that was looked at is kept.
+	listed := answer[struct {
+		Repositories []knownRepository `json:"repositories"`
+	}](t, world.ask("GET", "/api/repositories", nil), http.StatusOK)
+	if len(listed.Repositories) != 0 {
+		t.Fatalf("repositories = %+v, want none", listed.Repositories)
+	}
+
+	// An account without repositories has a list with nothing in it.
+	world.repositories.account = github.AccountRepositories{Login: "octocat"}
+	empty := answer[map[string]any](t, world.ask("GET", "/api/account/repositories", nil), http.StatusOK)
+	if items, isList := empty["repositories"].([]any); !isList || len(items) != 0 || empty["total"] != 0.0 {
+		t.Fatalf("empty = %v", empty)
+	}
+
+	world.repositories.err = &Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "Tree Glance has no GitHub login to use.", Advice: "Run `gh auth login`."}
+	if problem := answer[problemBody](t, world.ask("GET", "/api/account/repositories", nil), http.StatusUnauthorized); problem.Error != "no_login" {
+		t.Fatalf("no login: %+v", problem)
+	}
+	world.repositories.err = github.ErrUpstream
+	if problem := answer[problemBody](t, world.ask("GET", "/api/account/repositories", nil), http.StatusBadGateway); problem.Error != "github_error" {
+		t.Fatalf("GitHub fails: %+v", problem)
 	}
 }
 

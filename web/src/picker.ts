@@ -7,20 +7,23 @@
 // Where the reader is lives in the address (picker-place.ts), so the rail's
 // items are links and Back works. What the lists say is in picker-rows.ts.
 
-import { appBridge } from "./app-bridge.ts";
+import { type AppBridge, appBridge } from "./app-bridge.ts";
 import { changeAddress } from "./address.ts";
-import { type Answer, fetchHome, fetchRepository, fetchRepositoryFolders } from "./api-local.ts";
+import { type Answer, fetchAccount, fetchHome, fetchRepository, fetchRepositoryFolders } from "./api-local.ts";
+import { type AskAgain, createAskAgain } from "./ask-again.ts";
 import type { ChangeKey, Home, Problem } from "./decode-local.ts";
 import type { Tree } from "./decode.ts";
-import type { KnownRepository, Repository, RepositoryFolder } from "./decode-repository.ts";
+import type { Account, KnownRepository, Repository, RepositoryFolder } from "./decode-repository.ts";
 import { append, button, element } from "./dom.ts";
 import { filesOfTree } from "./files.ts";
 import { formatAdditions, formatAgo, formatCount, formatDeletions, plural } from "./format.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Look } from "./look.ts";
-import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN } from "./notice.ts";
+import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN, offerAccess } from "./notice.ts";
 import {
+  ACCOUNT,
   isPointList,
+  listOf,
   type ListKind,
   LISTS,
   parsePickerPlace,
@@ -32,7 +35,7 @@ import {
   type Subject,
   subjectName,
 } from "./picker-place.ts";
-import { branchRows, commitRows, completeSubject, countOpenPulls, folderRows, matchesFind, type PickerRow, pullRows, tagRows, targetRows, type TargetRow } from "./picker-rows.ts";
+import { type AccountRow, accountRows, branchRows, commitRows, completeSubject, countOpenPulls, folderRows, matchesFind, type PickerRow, pullRows, tagRows, targetRows, type TargetRow } from "./picker-rows.ts";
 import { createRecentRows, showFolderHint, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from "./recent.ts";
 import type { RepositoryName } from "./route.ts";
 import { createSegmented } from "./segmented.ts";
@@ -75,6 +78,8 @@ const NOTHING_IN: Readonly<Record<ListKind, string>> = {
   tags: "No tags.",
   folders: "No folders on this computer.",
 };
+/** The page where a repository is chosen from the reader's own on GitHub, and the way to it in the rail. */
+const ADD_NAME = "Add a repository";
 const WORDS_FOR_RECENT = "Paste a link from GitHub, or a folder's path";
 const WORDS_FOR_LIST = "Paste a link from GitHub, or find in this list";
 /** Marks the history entry that "Compare with…" made, so that Cancel can go back over it. */
@@ -179,6 +184,17 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     return loaded.foldersAsked;
   };
 
+  /** The repositories that the reader's account has on GitHub: `undefined` before they are asked for, `null` while the answer is on its way. */
+  let account: Answer<Account> | null | undefined;
+
+  const askAccount = (): void => {
+    account = null;
+    void fetchAccount().then((answer) => {
+      account = answer;
+      if (place.account) draw();
+    });
+  };
+
   const knownAs = (name: RepositoryName): KnownRepository => known.find((one) => repositoryId(one) === repositoryId(name)) ?? { owner: name.owner, repo: name.repo, folders: 0 };
 
   /** The repositories in the rail: the ones Tree Glance knows, and the one in the address when that is another. */
@@ -228,7 +244,7 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
   const startComparing = (subject: Subject): void => {
     const { repository } = place;
     if (repository === null) return;
-    goTo({ repository, list: isPointList(place.list) ? place.list : "branches", show: "all", subject }, true, COMPARE_STATE);
+    goTo({ ...listOf(repository, isPointList(place.list) ? place.list : "branches"), subject }, true, COMPARE_STATE);
     // The button that asked is gone, so the question takes the focus, for a screen reader to start from.
     content.querySelector<HTMLElement>(".choose")?.focus({ preventScroll: true });
   };
@@ -244,7 +260,7 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
       goTo(RECENT, false);
     } else {
       const list: ListKind = subject.kind === "pull" ? "pulls" : subject.kind === "folder" ? "folders" : subject.kind === "commit" ? "commits" : subject.kind === "tag" ? "tags" : "branches";
-      goTo({ repository, list, show: "all", subject: null }, false);
+      goTo(listOf(repository, list), false);
     }
   };
 
@@ -279,7 +295,7 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     const { repository, subject } = place;
     const isChoosing = subject !== null;
     const focused = document.activeElement instanceof HTMLAnchorElement && railItems.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
-    const items: HTMLElement[] = [railItem("", "clock", "Recent", "", "", RECENT, repository === null && !isChoosing, isChoosing), element("div", "rail-title", "Repositories")];
+    const items: HTMLElement[] = [railItem("", "clock", "Recent", "", "", RECENT, repository === null && !isChoosing && !place.account, isChoosing), element("div", "rail-title", "Repositories")];
     for (const one of shownRepositories()) {
       const isSelected = repository !== null && repositoryId(one) === repositoryId(repository);
       const loaded = loads.get(repositoryId(one));
@@ -287,7 +303,7 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
       const folders = listed ?? one.folders;
       const where = folders > 0 ? `GitHub · ${plural(folders, "folder", "folders")} here` : "GitHub";
       const name = `${one.owner}/${one.repo}`;
-      items.push(railItem("is-repository", "repository", name, where, "", { repository: one, list: "pulls", show: "all", subject: null }, false, isChoosing));
+      items.push(railItem("is-repository", "repository", name, where, "", listOf(one, "pulls"), false, isChoosing));
       if (!isSelected) continue;
       const onGitHub = loaded?.onGitHub?.kind === "done" ? loaded.onGitHub.value : null;
       const counts: Readonly<Record<ListKind, string>> = {
@@ -303,10 +319,12 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
       for (const list of LISTS) {
         if (list === "folders" && folders === 0 && place.list !== "folders") continue;
         const isOff = isChoosing && !isPointList(list);
-        lists.append(railItem("is-list", null, LIST_NAMES[list], "", counts[list], { repository: one, list, show: "all", subject }, place.list === list, isOff));
+        lists.append(railItem("is-list", null, LIST_NAMES[list], "", counts[list], { ...listOf(one, list), subject }, place.list === list, isOff));
       }
       items.push(lists);
     }
+    // The way to one that is not here yet: the reader's own on GitHub, to choose from.
+    items.push(railItem("is-add", "plus", ADD_NAME, "", "", ACCOUNT, place.account, isChoosing));
     railItems.replaceChildren(...items);
     if (focused !== null) railItems.querySelector<HTMLElement>(`a[href="${CSS.escape(focused)}"]`)?.focus();
   };
@@ -360,6 +378,14 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     const anchor = element("a", "change is-plain");
     anchor.href = address;
     append(anchor, rowText(row.icon, row.name, row.detail), append(element("span", "change-facts"), element("span", "", when(row.whenMs))));
+    return append(element("li", "change-row"), anchor);
+  };
+
+  /** One of the account's repositories: a click goes to its pull requests, as a click on it in the rail does. */
+  const createAccountRow = (row: AccountRow): HTMLElement => {
+    const anchor = element("a", "change is-plain");
+    placeLink(anchor, listOf(row.repository, "pulls"));
+    append(anchor, rowText("repository", row.name, row.detail), append(element("span", "change-facts"), element("span", "", when(row.whenMs))));
     return append(element("li", "change-row"), anchor);
   };
 
@@ -453,6 +479,73 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     return [accessNotice.notice.root];
   };
 
+  /**
+   * In the app, the line under the account's repositories that leads to GitHub's page, where Tree Glance is let into more of
+   * them. GitHub tells the app nothing when that is done, so while the list is shown it is asked for again (see ask-again.ts).
+   * Both are kept for as long as the list is the same, so that drawing the page again does not start the waiting again.
+   */
+  let accountWatch: { readonly answer: Answer<Account>; readonly again: AskAgain; readonly line: HTMLElement } | null = null;
+
+  const dropAccountWatch = (): void => {
+    accountWatch?.again.stop();
+    accountWatch = null;
+  };
+
+  const watchAccount = (shown: Extract<Answer<Account>, { readonly kind: "done" }>, bridge: AppBridge): HTMLElement => {
+    if (accountWatch?.answer === shown) return accountWatch.line;
+    dropAccountWatch();
+    const names = (list: Account): string => list.repositories.map(repositoryId).sort().join(" ");
+    const ask = async (): Promise<Answer<Account> | null> => {
+      if (!place.account) return null;
+      const next = await fetchAccount();
+      // The order follows what was pushed last, which is no reason to draw the list again.
+      return next.kind === "done" && names(next.value) !== names(shown.value) ? next : null;
+    };
+    const again = createAskAgain(ask, (next) => {
+      if (account !== shown) return;
+      account = next;
+      if (place.account) draw();
+    });
+    const line = element("div", "list-more list-access");
+    line.hidden = true;
+    void bridge.login().then(async ({ installAddress }) => {
+      // A login from a token reads what the token reads, and GitHub has no page of Tree Glance's for it.
+      if (installAddress === "") return;
+      line.append(element("span", "", "A private repository is listed once Tree Glance may read it."));
+      await offerAccess(line, bridge, again.often);
+      line.hidden = false;
+    });
+    accountWatch = { answer: shown, again, line };
+    return line;
+  };
+
+  const drawAccount = (): void => {
+    const title = createTitle(ADD_NAME);
+    const parts: HTMLElement[] = [append(element("div", "list-head"), title)];
+    if (account === undefined) askAccount();
+    if (account === null || account === undefined) {
+      parts.push(waiting("Asking GitHub"));
+    } else if (account.kind === "problem") {
+      parts.push(
+        ...problemNotice(account.problem, () => {
+          askAccount();
+          draw();
+        }),
+      );
+    } else {
+      const { login, total, repositories } = account.value;
+      const all = accountRows(account.value);
+      const rows = all.filter((row) => find === "" || matchesFind(row, find));
+      if (rows.length > 0) parts.push(createRows(rows.map(createAccountRow), title));
+      else parts.push(element("p", "list-more", all.length === 0 ? `GitHub lists no repositories for ${login}.` : `Nothing here is called “${find}”.`));
+      if (total > repositories.length && find === "") {
+        parts.push(element("p", "list-more", `These are the ${formatCount(repositories.length)} that were pushed to last, of ${formatCount(total)}. Any other opens by its link.`));
+      }
+      if (appBridge !== null) parts.push(watchAccount(account, appBridge));
+    }
+    content.replaceChildren(...parts);
+  };
+
   const drawRecent = (): void => {
     const title = createTitle("Recent");
     const head = append(element("div", "list-head"), title);
@@ -485,7 +578,7 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
       if (!isStillAsked()) break;
       if (loaded.folders?.kind === "done" && loaded.folders.value.some((folder) => folder.folder === subject.folder)) {
         findingFor = null;
-        goTo({ repository: one, list: "branches", show: "all", subject }, false);
+        goTo({ ...listOf(one, "branches"), subject }, false);
         return;
       }
     }
@@ -568,7 +661,7 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
       ],
       (show) => {
         // The same list, so what the reader typed to find in it stays.
-        place = { repository, list: "pulls", show, subject: null };
+        place = { ...listOf(repository, "pulls"), show };
         window.history.replaceState(window.history.state, "", pickerAddress(place));
         draw();
         content.querySelector<HTMLElement>('.list-head [aria-pressed="true"]')?.focus();
@@ -608,20 +701,23 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     const { repository, subject } = place;
     page.classList.remove("is-asking-login");
     drawRail();
-    const isListing = repository !== null || subject !== null;
+    const isListing = repository !== null || subject !== null || place.account;
     // The hint is about folders, which a list of a repository's own has no use for.
     page.classList.toggle("is-listing", isListing);
     const words = isListing ? WORDS_FOR_LIST : WORDS_FOR_RECENT;
     input.placeholder = words;
     host.label.textContent = words;
-    document.title = repository === null ? "Tree Glance" : `${repository.owner}/${repository.repo} · Tree Glance`;
+    const named = repository !== null ? `${repository.owner}/${repository.repo}` : place.account ? ADD_NAME : "";
+    document.title = named === "" ? "Tree Glance" : `${named} · Tree Glance`;
     // The map's way back is to a list, not into the middle of a question.
     if (subject === null) rememberPickerAddress(pickerAddress(place));
     if (repository !== null) drawRepository(repository);
     else if (subject?.kind === "folder") void findRepositoryOf(subject);
+    else if (place.account) drawAccount();
     else drawRecent();
     // What is no longer on the page waits for nothing.
     if (accessNotice !== null && !accessNotice.notice.root.isConnected) dropAccessNotice();
+    if (accountWatch !== null && (!place.account || accountWatch.answer !== account)) dropAccountWatch();
   };
 
   column.classList.add("picker-column");
@@ -632,10 +728,10 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     find: (text) => {
       if (text === find) return;
       find = text;
-      if (place.repository !== null) draw();
+      if (place.repository !== null || place.account) draw();
     },
     openFirst: () => {
-      if (place.repository === null) return "no list";
+      if (place.repository === null && !place.account) return "no list";
       const first = content.querySelector<HTMLElement>(".changes .change");
       first?.click();
       return first === null ? "nothing" : "opened";

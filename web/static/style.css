@@ -1921,6 +1921,14 @@ a.rail-item:active,
   margin-top: 12px;
 }
 
+/* Under the account's repositories: why one may be missing, and the way to GitHub's page that adds it. */
+.list-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
 /* The one question the page asks while something is chosen to compare with. */
 .choose {
   display: flex;

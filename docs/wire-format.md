@@ -220,6 +220,7 @@ asks for.
 | `GET /{owner}/{repo}/commit/{sha}`  | `index.html` (the map of one commit)        |
 | `GET /assets/…`, `GET /healthz`, `GET /licenses.txt` | as in web mode             |
 | `GET /api/repositories`             | the repositories Tree Glance knows               |
+| `GET /api/account/repositories`     | the repositories of the GitHub login's account   |
 | `GET /api/repositories/{owner}/{repo}` | what a repository has on GitHub          |
 | `GET /api/repositories/{owner}/{repo}/folders` | its folders on this computer     |
 | `GET /api/status`                   | which Tree Glance this is                        |
@@ -431,6 +432,28 @@ with what it holds. From then on it is on this list, with the time of that
 first answer, so one that somebody went to by its link is there the next time
 though no change of it was opened. Fifty are kept, and the oldest make room.
 One that GitHub does not answer for is not kept.
+
+`GET /api/account/repositories` asks GitHub, with one request, for the
+repositories of the account that the login belongs to: its own, the ones it
+was invited to, and those of its organizations. The page lists them for
+somebody who chooses one to look at:
+
+```jsonc
+{
+  "login": "octocat",
+  "total": 342,          // every one that GitHub has for the account
+  "repositories": [      // the hundred pushed to last, newest first
+    { "owner": "octocat", "repo": "Hello-World", "isPrivate": false, "isFork": false, "isArchived": false,
+      "pushedAt": "2026-12-30T06:11:01Z",   // "" when nothing was pushed to it
+      "description": "" }
+  ]
+}
+```
+
+GitHub leaves out what the login may not read. The desktop app's login reads
+only what the person let Tree Glance read, so there a private repository is
+listed once they did. Nothing is kept of this list: a repository is on the
+list above once it was looked at. Problems are those of a repository below.
 
 `GET /api/repositories/{owner}/{repo}` asks GitHub, with one request, and
 answers:

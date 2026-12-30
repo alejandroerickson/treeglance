@@ -89,6 +89,7 @@ func (source *fakePullRequests) Forget(_ context.Context, id pullrequest.ID) err
 // fakeRepositories stands in for GitHub and the commit stores.
 type fakeRepositories struct {
 	contents   github.RepositoryContents
+	account    github.AccountRepositories
 	comparison pullrequest.Comparison
 	tree       pullrequest.Tree
 	err        error
@@ -97,6 +98,10 @@ type fakeRepositories struct {
 
 func (source *fakeRepositories) Contents(context.Context, pullrequest.Repository) (github.RepositoryContents, error) {
 	return source.contents, source.err
+}
+
+func (source *fakeRepositories) OfAccount(context.Context) (github.AccountRepositories, error) {
+	return source.account, source.err
 }
 
 func (source *fakeRepositories) Compare(

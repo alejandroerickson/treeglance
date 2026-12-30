@@ -1,5 +1,6 @@
 // Where the reader is in the picker, written in its address so that Back and
-// reload work: `/?repository=owner/repo&list=branches&for=branch:blobs-page`.
+// reload work: `/?repository=owner/repo&list=branches&for=branch:blobs-page`,
+// or `/?on=github` for the list of the reader's own repositories there.
 // Parsing is forgiving, as for a map's address: what makes no sense is left
 // out, and no query at all is the list of what was opened before. Pure.
 
@@ -26,8 +27,10 @@ export type Subject =
   | { readonly kind: "folder"; readonly folder: string };
 
 export interface PickerPlace {
-  /** null for the list of what was opened before. */
+  /** null for the list of what was opened before, and for the account's repositories. */
   readonly repository: RepositoryName | null;
+  /** The list of the repositories that the reader's account has on GitHub, to choose one from. Then nothing else is set. */
+  readonly account: boolean;
   readonly list: ListKind;
   /** Which pull requests are listed. */
   readonly show: PullShow;
@@ -35,9 +38,16 @@ export interface PickerPlace {
   readonly subject: Subject | null;
 }
 
-export const RECENT: PickerPlace = { repository: null, list: "pulls", show: "all", subject: null };
+export const RECENT: PickerPlace = { repository: null, account: false, list: "pulls", show: "all", subject: null };
+export const ACCOUNT: PickerPlace = { ...RECENT, account: true };
 
-const PARAMETER = { repository: "repository", list: "list", show: "show", subject: "for", head: "head" } as const;
+/** A repository's list, as a click on it in the rail shows it. */
+export function listOf(repository: RepositoryName, list: ListKind): PickerPlace {
+  return { repository, account: false, list, show: "all", subject: null };
+}
+
+const PARAMETER = { repository: "repository", list: "list", show: "show", subject: "for", head: "head", on: "on" } as const;
+const ON_GITHUB = "github";
 
 export function isPointList(list: ListKind): list is PointList {
   return (POINT_LISTS as readonly string[]).includes(list);
@@ -47,12 +57,15 @@ export function parsePickerPlace(search: string): PickerPlace {
   const parameters = new URLSearchParams(search);
   const repository = parseRepository(parameters.get(PARAMETER.repository) ?? "");
   const subject = parseSubject(parameters.get(PARAMETER.subject) ?? "", parameters.get(PARAMETER.head) ?? "");
-  if (repository === null) return subject?.kind === "folder" ? { ...RECENT, list: "branches", subject } : RECENT;
+  if (repository === null) {
+    if (subject?.kind === "folder") return { ...RECENT, list: "branches", subject };
+    return parameters.get(PARAMETER.on) === ON_GITHUB ? ACCOUNT : RECENT;
+  }
   const asked = parameters.get(PARAMETER.list);
   const list = LISTS.find((known) => known === asked) ?? "pulls";
   const show = PULL_SHOWS.find((known) => known === parameters.get(PARAMETER.show)) ?? "all";
-  if (subject === null) return { repository, list, show: list === "pulls" ? show : "all", subject };
-  return { repository, list: isPointList(list) ? list : "branches", show: "all", subject };
+  if (subject === null) return { repository, account: false, list, show: list === "pulls" ? show : "all", subject };
+  return { repository, account: false, list: isPointList(list) ? list : "branches", show: "all", subject };
 }
 
 function parseRepository(text: string): RepositoryName | null {
@@ -93,6 +106,8 @@ export function pickerAddress(place: PickerPlace): string {
   if (subject !== null && (repository !== null || subject.kind === "folder")) {
     parameters.set(PARAMETER.subject, `${subject.kind}:${subjectValue(subject)}`);
     if (subject.kind === "pull" && subject.head !== "") parameters.set(PARAMETER.head, subject.head);
+  } else if (repository === null && place.account) {
+    parameters.set(PARAMETER.on, ON_GITHUB);
   }
   // These are legal in a query string; leaving them unescaped keeps the address readable.
   const text = parameters.toString().replace(/%2F/g, "/").replace(/%3A/g, ":").replace(/%7E/g, "~");

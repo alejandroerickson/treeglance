@@ -35,6 +35,17 @@ func (reader repositories) Contents(ctx context.Context, repository pullrequest.
 	return contents, reader.source.explainLogin(err)
 }
 
+// OfAccount asks GitHub for the repositories of the account that is logged
+// in, for somebody who chooses one to look at.
+func (reader repositories) OfAccount(ctx context.Context) (github.AccountRepositories, error) {
+	client, _, err := reader.source.login(ctx)
+	if err != nil {
+		return github.AccountRepositories{}, err
+	}
+	account, err := client.FetchAccountRepositories(ctx)
+	return account, reader.source.explainLogin(err)
+}
+
 // Compare asks GitHub which commits head and base are and where they split,
 // then fetches those two commits and lists the files with git, as for a pull
 // request. An empty base is head's first parent.

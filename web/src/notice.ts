@@ -30,8 +30,12 @@ function withMono(text: string): Array<HTMLElement | string> {
  */
 export const NO_ACCESS = "no_access";
 
-/** The way to GitHub's page. `onOpened` runs when it is taken, and then the notice says that it waits. */
-async function offerAccess(box: HTMLElement, bridge: AppBridge, onOpened: (() => void) | null): Promise<void> {
+/**
+ * Puts the way to GitHub's page, where Tree Glance is let in to more
+ * repositories, at the end of `box`. `onOpened` runs when it is taken, and
+ * then the words beside it say that the page waits.
+ */
+export async function offerAccess(box: HTMLElement, bridge: AppBridge, onOpened: (() => void) | null): Promise<void> {
   const { installAddress } = await bridge.login();
   if (installAddress === "") return;
   const more = element("a", "notice-more", "Choose what Tree Glance may read");

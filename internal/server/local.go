@@ -72,6 +72,9 @@ type LocalPullRequests interface {
 type LocalRepositories interface {
 	// Contents asks GitHub what the repository holds, with one request.
 	Contents(ctx context.Context, repository pullrequest.Repository) (github.RepositoryContents, error)
+	// OfAccount asks GitHub which repositories the login's account has, with
+	// one request.
+	OfAccount(ctx context.Context) (github.AccountRepositories, error)
 	// Compare reads head against base, each a branch, a tag or a commit. An
 	// empty base is head's first parent.
 	Compare(

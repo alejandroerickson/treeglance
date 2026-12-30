@@ -43,7 +43,7 @@ export function comparedWith(baseRef: string, behindBy: number): Words {
 
 /** The picker, asking what to compare `subject` with. A folder's repository is for the picker to find. */
 function choosingAddress(repository: RepositoryName | null, subject: Subject): string {
-  return pickerAddress({ repository, list: "branches", show: "all", subject });
+  return pickerAddress({ repository, account: false, list: "branches", show: "all", subject });
 }
 
 /** Every file has a tile of its own, unless the server found them too many; see "Which files are there" in docs/wire-format.md. */

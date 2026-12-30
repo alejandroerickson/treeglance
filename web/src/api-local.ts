@@ -17,7 +17,7 @@ import {
   type Problem,
 } from "./decode-local.ts";
 import { decodeLocalData, type TreemapData } from "./decode.ts";
-import { decodeRepositories, decodeRepository, decodeRepositoryFolders, type KnownRepository, type Repository, type RepositoryFolder } from "./decode-repository.ts";
+import { type Account, decodeAccount, decodeRepositories, decodeRepository, decodeRepositoryFolders, type KnownRepository, type Repository, type RepositoryFolder } from "./decode-repository.ts";
 import type { RepositoryName } from "./route.ts";
 
 export type Answer<T> = { readonly kind: "done"; readonly value: T } | { readonly kind: "problem"; readonly problem: Problem };
@@ -86,6 +86,11 @@ export function fetchHome(): Promise<Answer<Home>> {
 /** The repositories that something was opened of, the one opened last first. */
 export function fetchRepositories(): Promise<Answer<KnownRepository[]>> {
   return askFor("GET", "/api/repositories", null, decodeRepositories);
+}
+
+/** The repositories that the reader's account has on GitHub, the one pushed to last first. */
+export function fetchAccount(): Promise<Answer<Account>> {
+  return askFor("GET", "/api/account/repositories", null, decodeAccount);
 }
 
 function repositoryPath(name: RepositoryName): string {

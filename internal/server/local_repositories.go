@@ -19,12 +19,15 @@ import (
 )
 
 const (
-	repositoriesPath   = "/api/repositories"
-	repositoriesPrefix = "/api/repositories/"
-	foldersSegment     = "folders"
-	comparePageSegment = "/compare/"
-	commitPageSegment  = "/commit/"
-	gitHubHost         = "github.com"
+	repositoriesPath = "/api/repositories"
+	// accountRepositoriesPath is not under repositoriesPrefix, where the next
+	// segment is an owner's name.
+	accountRepositoriesPath = "/api/account/repositories"
+	repositoriesPrefix      = "/api/repositories/"
+	foldersSegment          = "folders"
+	comparePageSegment      = "/compare/"
+	commitPageSegment       = "/commit/"
+	gitHubHost              = "github.com"
 
 	// repositoryTimeout has room for GitHub's answer about a large repository,
 	// which takes several seconds, and for asking whose login it is after.
@@ -379,6 +382,50 @@ func (server *LocalServer) recentEntries() []recent.Entry {
 		server.logger.Warn("reading the recent changes failed", "error", err)
 	}
 	return entries
+}
+
+/* ---- the account's repositories ---- */
+
+type accountResponse struct {
+	Login string `json:"login"`
+	// Total counts every repository that GitHub has for the account, listed
+	// here or not.
+	Total        int                 `json:"total"`
+	Repositories []accountRepository `json:"repositories"`
+}
+
+type accountRepository struct {
+	Owner      string `json:"owner"`
+	Repo       string `json:"repo"`
+	IsPrivate  bool   `json:"isPrivate"`
+	IsFork     bool   `json:"isFork"`
+	IsArchived bool   `json:"isArchived"`
+	// PushedAt is "" for a repository that nothing was pushed to.
+	PushedAt    string `json:"pushedAt"`
+	Description string `json:"description"`
+}
+
+// accountRepositories answers with the repositories that the GitHub login's
+// account has, the one pushed to last first, for somebody who chooses one.
+func (server *LocalServer) accountRepositories(request *http.Request) (any, error) {
+	ctx, cancel := context.WithTimeout(request.Context(), repositoryTimeout)
+	defer cancel()
+	account, err := server.config.Repositories.OfAccount(ctx)
+	if err != nil {
+		return nil, describeGitHubFailure(ctx, err)
+	}
+	response := accountResponse{Login: account.Login, Total: account.Total, Repositories: make([]accountRepository, 0, len(account.Repositories))}
+	for _, one := range account.Repositories {
+		listed := accountRepository{
+			Owner: one.Repository.Owner(), Repo: one.Repository.Name(),
+			IsPrivate: one.IsPrivate, IsFork: one.IsFork, IsArchived: one.IsArchived, Description: one.Description,
+		}
+		if !one.PushedAt.IsZero() {
+			listed.PushedAt = wireTime(one.PushedAt)
+		}
+		response.Repositories = append(response.Repositories, listed)
+	}
+	return response, nil
 }
 
 /* ---- one repository ---- */

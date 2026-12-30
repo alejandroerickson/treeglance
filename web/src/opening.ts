@@ -14,7 +14,7 @@ import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
 import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN } from "./notice.ts";
 import { createPicker, type Picker } from "./picker.ts";
-import { parsePickerPlace, pickerAddress, type PickerPlace } from "./picker-place.ts";
+import { ACCOUNT, listOf, parsePickerPlace, pickerAddress } from "./picker-place.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
 import type { RepositoryLink, RepositoryName } from "./route.ts";
 import { createSteps, type Step } from "./steps.ts";
@@ -232,7 +232,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
 
   /** A repository is not a change: the picker lists what it holds, on the page GitHub's link named. */
   const goToRepository = (link: RepositoryLink): void => {
-    const place: PickerPlace = { repository: { owner: link.owner, repo: link.repo }, list: link.page === "" ? "pulls" : link.page, show: "all", subject: null };
+    const place = listOf({ owner: link.owner, repo: link.repo }, link.page === "" ? "pulls" : link.page);
     if (picker === null) {
       window.location.assign(pickerAddress(place));
       return;
@@ -299,8 +299,9 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     const known = answer.kind === "done" ? answer.value : [];
     const begin = (): void => {
       void showAccount(account);
-      // The picker is the page of somebody who has a repository: one that was opened, or the one the address names.
-      if (known.length === 0 && parsePickerPlace(window.location.search).repository === null) start();
+      // The picker is the page of somebody who has a repository, or is choosing one: the address names it, or the list of their own.
+      const asked = parsePickerPlace(window.location.search);
+      if (known.length === 0 && asked.repository === null && !asked.account) start();
       else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
       input.focus({ preventScroll: true });
     };
@@ -447,7 +448,8 @@ async function showAccount(account: HTMLElement): Promise<void> {
 async function showRecent(list: HTMLElement, hint: HTMLElement, look: Look, choose: () => void): Promise<void> {
   const answer = await fetchHome();
   const home = answer.kind === "done" ? answer.value : { canChooseFolder: false, recent: [] };
-  showFolderHint(hint, home.canChooseFolder, choose);
+  // Somebody with no repository yet has no rail, which is where the way to their own on GitHub is.
+  showFolderHint(hint, home.canChooseFolder, choose, pickerAddress(ACCOUNT));
   if (home.recent.length === 0) {
     list.replaceChildren();
     return;

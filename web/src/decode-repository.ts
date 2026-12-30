@@ -1,6 +1,6 @@
-// What the picker lists: the repositories Tree Glance knows, what one of them
-// holds on GitHub, and its folders on this computer. See "Repositories" in
-// docs/wire-format.md.
+// What the picker lists: the repositories Tree Glance knows, the ones the
+// reader's account has on GitHub, what one of them holds there, and its
+// folders on this computer. See "Repositories" in docs/wire-format.md.
 
 import { assert } from "./assert.ts";
 import { expectArray, expectBoolean, expectInteger, expectObject, expectString, type JsonObject, PULL_REQUEST_STATES, type PullRequestState } from "./decode.ts";
@@ -86,6 +86,45 @@ export interface RepositoryFolder {
   readonly ahead: number;
   /** Files that differ from its last commit, untracked ones included. */
   readonly uncommitted: number;
+}
+
+/** One of the repositories that the reader's account has on GitHub. */
+export interface AccountRepository extends RepositoryName {
+  readonly isPrivate: boolean;
+  readonly isFork: boolean;
+  readonly isArchived: boolean;
+  /** null for a repository that nothing was pushed to. */
+  readonly pushedAtMs: number | null;
+  readonly description: string;
+}
+
+export interface Account {
+  readonly login: string;
+  /** Every repository that GitHub has for the account, listed or not. */
+  readonly total: number;
+  /** The ones pushed to last, newest first. */
+  readonly repositories: readonly AccountRepository[];
+}
+
+export function decodeAccount(json: unknown): Account {
+  const object = expectObject(json, "account");
+  const login = expectString(object["login"], "login");
+  assert(isOwnerName(login), "login must be an account's name on GitHub");
+  return {
+    login,
+    total: expectCount(object["total"], "total"),
+    repositories: expectArray(object["repositories"], "repositories").map((value) => {
+      const one = expectObject(value, "repositories[]");
+      return {
+        ...decodeName(one, "repositories[]"),
+        isPrivate: expectBoolean(one["isPrivate"], "repositories[].isPrivate"),
+        isFork: expectBoolean(one["isFork"], "repositories[].isFork"),
+        isArchived: expectBoolean(one["isArchived"], "repositories[].isArchived"),
+        pushedAtMs: one["pushedAt"] === "" ? null : expectTime(one["pushedAt"], "repositories[].pushedAt"),
+        description: expectString(one["description"], "repositories[].description"),
+      };
+    }),
+  };
 }
 
 export function decodeRepositories(json: unknown): KnownRepository[] {

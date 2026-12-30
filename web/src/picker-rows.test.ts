@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { changeAddress } from "./address.ts";
-import type { Repository, RepositoryFolder } from "./decode-repository.ts";
-import { branchRows, commitRows, completeSubject, countOpenPulls, folderRows, matchesFind, type PickerRow, pullRows, tagRows, targetRows } from "./picker-rows.ts";
+import type { Account, Repository, RepositoryFolder } from "./decode-repository.ts";
+import { accountRows, branchRows, commitRows, completeSubject, countOpenPulls, folderRows, matchesFind, type PickerRow, pullRows, tagRows, targetRows } from "./picker-rows.ts";
 
 const sha = (digit: string): string => digit.repeat(40);
 const AT = Date.parse("2026-10-12T13:00:00Z");
@@ -111,4 +111,26 @@ test("words in the box find rows by either line", () => {
   const row = { name: "#9 Blobs page", detail: "blobs-page into main · open" };
   for (const find of ["blobs", "PAGE main", "#9", "open blobs"]) assert.equal(matchesFind(row, find), true, find);
   for (const find of ["router", "blobs merged"]) assert.equal(matchesFind(row, find), false, find);
+});
+
+test("the account's repositories say what sets each apart, then what it is", () => {
+  const plain = { isPrivate: false, isFork: false, isArchived: false, pushedAtMs: AT, description: "" };
+  const account: Account = {
+    login: "octocat",
+    total: 4,
+    repositories: [
+      { ...plain, owner: "octocat", repo: "Hello-World", description: "My first repository" },
+      { ...plain, owner: "octo-org", repo: "plans", isPrivate: true, description: "What comes next" },
+      { ...plain, owner: "octocat", repo: "old-fork", isFork: true, isArchived: true, pushedAtMs: null },
+      { ...plain, owner: "octocat", repo: "bare" },
+    ],
+  };
+  const rows = accountRows(account);
+  assert.deepEqual(
+    rows.map((row) => `${row.name} | ${row.detail} | ${row.whenMs}`),
+    [`octocat/Hello-World | My first repository | ${AT}`, `octo-org/plans | Private · What comes next | ${AT}`, "octocat/old-fork | Fork · Archived | null", `octocat/bare |  | ${AT}`],
+  );
+  // The box finds by the name and by what GitHub says of it.
+  assert.deepEqual(rows.filter((row) => matchesFind(row, "private next")).map((row) => row.name), ["octo-org/plans"]);
+  assert.deepEqual(rows.filter((row) => matchesFind(row, "octocat/")).map((row) => row.repository.repo), ["Hello-World", "old-fork", "bare"]);
 });

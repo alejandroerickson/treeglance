@@ -87,6 +87,7 @@ Give it a change:
 - paste a pull request's link, or `owner/repo#123`;
 - paste a repository's link, or `owner/repo`, to choose from its pull
   requests, branches, commits and tags; it stays in the list on the left;
+- choose **Add a repository** to pick one of your own on GitHub;
 - drop a folder with a git repository anywhere on the page;
 - paste a folder's path, or choose one;
 - pick one from the list of those you opened before.

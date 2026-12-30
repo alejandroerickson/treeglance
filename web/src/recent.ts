@@ -15,7 +15,8 @@ export const THUMBNAIL_WIDTH = 88;
 export const THUMBNAIL_HEIGHT = 52;
 
 /** How a folder gets here without its path being typed. */
-export function showFolderHint(hint: HTMLElement, canChooseFolder: boolean, choose: () => void): void {
+/** `accountAddress` is where the reader's repositories on GitHub are listed, "" where the page has that way in already. */
+export function showFolderHint(hint: HTMLElement, canChooseFolder: boolean, choose: () => void, accountAddress: string = ""): void {
   hint.replaceChildren("Or drop a folder anywhere on this page");
   if (canChooseFolder) {
     const chooseButton = button("text-button", "choose one");
@@ -23,6 +24,10 @@ export function showFolderHint(hint: HTMLElement, canChooseFolder: boolean, choo
     hint.append(", or ", chooseButton);
   }
   hint.append(".");
+  if (accountAddress === "") return;
+  const account = element("a", "", "your repositories on GitHub");
+  account.href = accountAddress;
+  hint.append(" Or choose from ", account, ".");
 }
 
 /** The rows under `title`, which gets the focus when a row is taken off. `onOpen` hears which row the reader goes to. */

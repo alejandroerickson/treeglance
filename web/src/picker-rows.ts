@@ -6,7 +6,7 @@
 
 import type { ChangeKey } from "./decode-local.ts";
 import type { ChangeSummary } from "./decode.ts";
-import type { Repository, RepositoryFolder, RepositoryPull } from "./decode-repository.ts";
+import type { Account, AccountRepository, Repository, RepositoryFolder, RepositoryPull } from "./decode-repository.ts";
 import { plural } from "./format.ts";
 import type { IconName } from "./icons.ts";
 import { type PointList, type PullShow, shortSha, type Subject } from "./picker-place.ts";
@@ -37,6 +37,24 @@ export interface TargetRow {
 }
 
 const SEPARATOR = " · ";
+
+/** One of the account's repositories, to choose. */
+export interface AccountRow {
+  readonly repository: AccountRepository;
+  readonly name: string;
+  /** What sets it apart from an ordinary public one, then what GitHub says it is. */
+  readonly detail: string;
+  /** When it was last pushed to. */
+  readonly whenMs: number | null;
+}
+
+export function accountRows(account: Account): AccountRow[] {
+  return account.repositories.map((repository) => {
+    const marks = [repository.isPrivate ? "Private" : "", repository.isFork ? "Fork" : "", repository.isArchived ? "Archived" : ""];
+    const detail = [...marks, repository.description].filter((part) => part !== "").join(SEPARATOR);
+    return { repository, name: `${repository.owner}/${repository.repo}`, detail, whenMs: repository.pushedAtMs };
+  });
+}
 
 export function countOpenPulls(repository: Repository): number {
   return repository.pulls.filter((pull) => pull.state === "open").length;

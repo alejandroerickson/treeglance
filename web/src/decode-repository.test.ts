@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeRepositories, decodeRepository, decodeRepositoryFolders } from "./decode-repository.ts";
+import { decodeAccount, decodeRepositories, decodeRepository, decodeRepositoryFolders } from "./decode-repository.ts";
 
 const SHA = "81f6d0e53bf3b57632075b9e37590b3b37e50be3";
 const AT = "2026-10-12T13:00:00Z";
@@ -65,4 +65,36 @@ test("decodes a repository's folders on this computer", () => {
   assert.throws(() => decodeRepositoryFolders({ folders: [{ ...folder(), baseRef: "" }] }), /ahead must be 0 without a baseRef/);
   assert.throws(() => decodeRepositoryFolders({ folders: [{ ...folder(), folder: "" }] }), /folder must not be empty/);
   assert.throws(() => decodeRepositoryFolders({ folders: [{ ...folder(), uncommitted: true }] }), /uncommitted must be a number/);
+});
+
+const account = () => ({
+  login: "octocat",
+  total: 342,
+  repositories: [
+    { owner: "octocat", repo: "Hello-World", isPrivate: false, isFork: false, isArchived: false, pushedAt: AT, description: "My first repository" },
+    { owner: "octo-org", repo: "secret.plans", isPrivate: true, isFork: true, isArchived: true, pushedAt: "", description: "" },
+  ],
+});
+
+test("decodes the repositories of the reader's account", () => {
+  const decoded = decodeAccount(account());
+  assert.equal(decoded.login, "octocat");
+  assert.equal(decoded.total, 342);
+  assert.deepEqual(decoded.repositories[0], { owner: "octocat", repo: "Hello-World", isPrivate: false, isFork: false, isArchived: false, pushedAtMs: Date.parse(AT), description: "My first repository" });
+  assert.equal(decoded.repositories[1]?.pushedAtMs, null, "one that nothing was pushed to has no time");
+  assert.deepEqual(decodeAccount({ login: "octocat", total: 0, repositories: [] }).repositories, []);
+});
+
+test("rejects an account that breaks the contract", () => {
+  const broken: ReadonlyArray<readonly [string, (value: ReturnType<typeof account>) => unknown]> = [
+    ["no login", (value) => ({ ...value, login: "" })],
+    ["a login that is no name", (value) => ({ ...value, login: "octo cat" })],
+    ["a negative total", (value) => ({ ...value, total: -1 })],
+    ["no list", (value) => ({ ...value, repositories: null })],
+    ["a repository that is no name", (value) => ({ ...value, repositories: [{ ...value.repositories[0], owner: "-octocat" }] })],
+    ["privacy unknown", (value) => ({ ...value, repositories: [{ ...value.repositories[0], isPrivate: undefined }] })],
+    ["a time that is none", (value) => ({ ...value, repositories: [{ ...value.repositories[0], pushedAt: "yesterday" }] })],
+    ["no description", (value) => ({ ...value, repositories: [{ ...value.repositories[0], description: null }] })],
+  ];
+  for (const [name, change] of broken) assert.throws(() => decodeAccount(change(account())), name);
 });
