@@ -8,8 +8,8 @@ export interface Login {
   /** The account's name on GitHub. */
   readonly login: string;
   /**
-   * "app" for a login from wtreef's own sign-in, which reads what the person
-   * let wtreef read on GitHub; "token" for one that somebody pasted.
+   * "app" for a login from Tree Glance's own sign-in, which reads what the person
+   * let Tree Glance read on GitHub; "token" for one that somebody pasted.
    */
   readonly kind: "app" | "token";
   /** What renews the login, null for one that does not run out. */

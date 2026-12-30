@@ -12,7 +12,7 @@ const DRAG_GONE_MS = 250;
 const FILE_MESSAGE_MS = 2200;
 /** Enough names to tell folders apart. */
 const ENTRIES_MAX = 200;
-const HANDOVER_ITEM = "wtreef.dropped";
+const HANDOVER_ITEM = "treeglance.dropped";
 
 export function attachDropZone(host: HTMLElement, onDrop: (dropped: DroppedFolder) => void): void {
   const title = element("b", "drop-title");
@@ -32,7 +32,7 @@ export function attachDropZone(host: HTMLElement, onDrop: (dropped: DroppedFolde
     if (!carriesFiles(event)) return;
     event.preventDefault();
     if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "copy";
-    show("Drop the folder to see what changed in it", "wtreef only reads it. Nothing leaves this computer.", DRAG_GONE_MS);
+    show("Drop the folder to see what changed in it", "Tree Glance only reads it. Nothing leaves this computer.", DRAG_GONE_MS);
   });
   window.addEventListener("drop", (event) => {
     if (!carriesFiles(event)) return;

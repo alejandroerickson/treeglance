@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // checkInvariants verifies every invariant listed in docs/wire-format.md,

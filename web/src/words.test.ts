@@ -121,7 +121,7 @@ test("the panel says what a change is compared with, and how far that has moved 
   assert.equal(read(describeChange(pull).compared), "Compared with [main]");
   assert.equal(describeChange(pull).changeAddress, "", "the website has no picker to change it in");
   const local = describeChange(pull, { hasPicker: true, isOneCommit: false });
-  assert.equal(local.changeAddress, "/?repository=wtreef/example&list=branches&for=pull:1&head=feature");
+  assert.equal(local.changeAddress, "/?repository=treeglance/example&list=branches&for=pull:1&head=feature");
 });
 
 test("a comparison is called after its head, and one commit after what it says", () => {

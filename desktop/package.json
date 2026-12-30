@@ -1,11 +1,11 @@
 {
-  "name": "wtreef-desktop",
-  "productName": "wtreef",
+  "name": "treeglance-desktop",
+  "productName": "Tree Glance",
   "version": "0.1.0",
   "private": true,
-  "description": "wtreef as an app: its own window, with wtreef's program and git inside it.",
+  "description": "Tree Glance as an app: its own window, with Tree Glance's program and git inside it.",
   "homepage": "https://github.com/alejandroerickson/wtreef",
-  "author": "wtreef contributors",
+  "author": "Alejandro Erickson",
   "license": "MIT",
   "main": "dist/main.cjs",
   "devDependencies": {
@@ -13,9 +13,9 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "io.github.alejandroerickson.wtreef",
-    "productName": "wtreef",
-    "copyright": "wtreef contributors",
+    "appId": "io.github.alejandroerickson.treeglance",
+    "productName": "Tree Glance",
+    "copyright": "Copyright © 2026 Alejandro Erickson. Parts copyright © 2026 Mateusz Radomski.",
     "directories": {
       "output": "out",
       "buildResources": "art"
@@ -30,12 +30,16 @@
         "to": "."
       },
       {
-        "from": "THIRD-PARTY.md",
-        "to": "THIRD-PARTY.md"
-      },
-      {
         "from": "../LICENSE",
         "to": "LICENSE"
+      },
+      {
+        "from": "../NOTICE.md",
+        "to": "NOTICE.md"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
       }
     ],
     "asar": true,
@@ -51,7 +55,8 @@
       "darkModeSupport": true
     },
     "dmg": {
-      "title": "wtreef ${version}"
-    }
+      "title": "Tree Glance ${version}"
+    },
+    "artifactName": "TreeGlance-${version}-${arch}.${ext}"
   }
 }

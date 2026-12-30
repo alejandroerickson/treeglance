@@ -8,8 +8,8 @@ import (
 	"os/user"
 	"time"
 
-	"wtreef/internal/recent"
-	"wtreef/internal/server"
+	"treeglance/internal/recent"
+	"treeglance/internal/server"
 )
 
 const (
@@ -27,7 +27,7 @@ func currentUser() string {
 	return account.Uid
 }
 
-// runningServer asks whether this account's wtreef has the account's port,
+// runningServer asks whether this account's Tree Glance has the account's port,
 // and which. Another account's is none of ours: it has that person's GitHub
 // login and their list.
 func runningServer() (server.LocalStatus, bool) {
@@ -38,9 +38,9 @@ func runningServer() (server.LocalStatus, bool) {
 	return status, true
 }
 
-// serverAt asks which wtreef listens on address, false for none.
+// serverAt asks which Tree Glance listens on address, false for none.
 func serverAt(address string) (server.LocalStatus, bool) {
-	// A connection of its own: one that was kept may lead to a wtreef that has
+	// A connection of its own: one that was kept may lead to a Tree Glance that has
 	// given up the port since.
 	transport := &http.Transport{}
 	defer transport.CloseIdleConnections()
@@ -60,7 +60,7 @@ func serverAt(address string) (server.LocalStatus, bool) {
 	return status, true
 }
 
-// handOver gives the change to the wtreef that is running, so that there is
+// handOver gives the change to the Tree Glance that is running, so that there is
 // one, with one list of recent changes. False when there is none that takes
 // it; then this process shows the change itself.
 func handOver(shown *recent.Key) bool {

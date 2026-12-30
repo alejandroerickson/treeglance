@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/github"
+	"treeglance/internal/github"
 )
 
 func TestAPIServesTreeWithGzipNegotiation(t *testing.T) {

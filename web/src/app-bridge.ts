@@ -11,7 +11,7 @@ export interface AppLogin {
   /** False in a build that can only take a token. */
   readonly canUseBrowser: boolean;
   /**
-   * GitHub's page where the person chooses which repositories wtreef may
+   * GitHub's page where the person chooses which repositories Tree Glance may
    * read. "" when the login is a token somebody pasted, which reads what it
    * reads, or when nobody is signed in.
    */
@@ -42,4 +42,4 @@ export interface AppBridge {
   readonly onOpenFolder: (listener: (folder: string) => void) => void;
 }
 
-export const appBridge: AppBridge | null = (globalThis as { readonly wtreefApp?: AppBridge }).wtreefApp ?? null;
+export const appBridge: AppBridge | null = (globalThis as { readonly treeGlanceApp?: AppBridge }).treeGlanceApp ?? null;

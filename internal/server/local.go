@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"wtreef/internal/github"
-	"wtreef/internal/localgit"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/recent"
+	"treeglance/internal/github"
+	"treeglance/internal/localgit"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/recent"
 )
 
 const (
-	// LocalAPIVersion changes when a wtreef in a terminal can no longer hand
+	// LocalAPIVersion changes when a Tree Glance in a terminal can no longer hand
 	// a change to one of another version that is already running.
 	LocalAPIVersion = 1
 	// StatusPath answers with LocalStatus.
@@ -34,7 +34,7 @@ const (
 	requestTimeout     = 30 * time.Second
 )
 
-// LocalStatus says which wtreef is running, to one that is being started.
+// LocalStatus says which Tree Glance is running, to one that is being started.
 type LocalStatus struct {
 	App     string `json:"app"`
 	API     int    `json:"api"`
@@ -45,7 +45,7 @@ type LocalStatus struct {
 }
 
 // LocalAppName is LocalStatus.App.
-const LocalAppName = "wtreef"
+const LocalAppName = "treeglance"
 
 // LocalFolder is an opened checkout.
 type LocalFolder interface {
@@ -156,10 +156,10 @@ func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.R
 	// and then read this server as same-origin. It cannot change the Host
 	// header the browser sends, so only local names are answered.
 	if !server.isAllowedHost(request.Host) {
-		serveForbidden(writer, "wtreef answers only to localhost\n")
+		serveForbidden(writer, "Tree Glance answers only to localhost\n")
 		return
 	}
-	// Another account's wtreef asks which this is, to stay out of its way.
+	// Another account's Tree Glance asks which this is, to stay out of its way.
 	if path != StatusPath && path != healthPath && server.isFromAnotherAccount(request) {
 		serveAnotherAccount(writer, isAPI)
 		return
@@ -179,6 +179,8 @@ func (server *LocalServer) ServeHTTP(writer http.ResponseWriter, request *http.R
 		server.assets.servePage(writer)
 	case path == healthPath:
 		serveHealth(writer)
+	case path == licensesPath:
+		serveLicenses(writer)
 	case strings.HasPrefix(path, assetsPrefix):
 		server.assets.serveAsset(writer, request, strings.TrimPrefix(path, assetsPrefix))
 	default:
@@ -193,7 +195,7 @@ func (server *LocalServer) serveHome(writer http.ResponseWriter, request *http.R
 		return
 	}
 	if server.config.Shown == nil {
-		serveForbidden(writer, "wtreef shows its opening page only on the computer it runs on\n")
+		serveForbidden(writer, "Tree Glance shows its opening page only on the computer it runs on\n")
 		return
 	}
 	writer.Header().Set("Cache-Control", "no-store")
@@ -230,7 +232,7 @@ func serveForbidden(writer http.ResponseWriter, message string) {
 }
 
 func serveAnotherAccount(writer http.ResponseWriter, isAPI bool) {
-	const title, advice = "This wtreef belongs to another account on this computer.", "To open yours, run `wtreef home` in a terminal."
+	const title, advice = "This Tree Glance belongs to another account on this computer.", "To open yours, run `treeglance home` in a terminal."
 	if isAPI {
 		writeProblem(writer, &Problem{Code: "another_account", Status: http.StatusForbidden, Title: title, Advice: advice})
 		return

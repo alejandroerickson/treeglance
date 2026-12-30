@@ -19,7 +19,7 @@ function answering(...answers: Array<{ status?: number; json: unknown }>): { fet
 
 const live = (): AbortSignal => new AbortController().signal;
 
-test("a device code is asked for with the client alone: what wtreef may do is set on GitHub", async () => {
+test("a device code is asked for with the client alone: what Tree Glance may do is set on GitHub", async () => {
   const { fetch, asked } = answering({ json: { device_code: "device", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 } });
   assert.deepEqual(await requestDeviceCode(fetch, "client", live()), CODE);
   assert.equal(asked[0]?.url, "https://github.com/login/device/code");
@@ -48,7 +48,7 @@ test("waiting goes on while the person types, and slows down when GitHub says so
 
 test("waiting ends when the person says no, the code runs out, or the answer makes no sense", async () => {
   const noSleep = (): Promise<void> => Promise.resolve();
-  await assert.rejects(waitForToken(answering({ json: { error: "access_denied" } }).fetch, noSleep, "client", CODE, live()), /not to let wtreef in/);
+  await assert.rejects(waitForToken(answering({ json: { error: "access_denied" } }).fetch, noSleep, "client", CODE, live()), /not to let Tree Glance in/);
   await assert.rejects(waitForToken(answering({ json: { error: "expired_token" } }).fetch, noSleep, "client", CODE, live()), /ran out/);
   await assert.rejects(waitForToken(answering({ json: { error: "something_new" } }).fetch, noSleep, "client", CODE, live()), LoginProblem);
   await assert.rejects(waitForToken(answering({ json: { access_token: "has a space" } }).fetch, noSleep, "client", CODE, live()), LoginProblem);

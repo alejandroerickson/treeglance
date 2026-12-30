@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 type Kind int8

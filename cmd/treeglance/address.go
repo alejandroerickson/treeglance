@@ -18,13 +18,13 @@ const (
 	portFile = "port"
 )
 
-// configurationFile is where this account keeps one of wtreef's own files.
+// configurationFile is where this account keeps one of Tree Glance's own files.
 func configurationFile(name string) (string, error) {
 	configuration, err := os.UserConfigDir()
-	return filepath.Join(configuration, "wtreef", name), err
+	return filepath.Join(configuration, "treeglance", name), err
 }
 
-// ownPort is where this account's wtreef listens. Accounts on one computer
+// ownPort is where this account's Tree Glance listens. Accounts on one computer
 // share its ports but not a GitHub login, so each has its own port, and keeps
 // it: the address is what people bookmark.
 func ownPort() int {
@@ -78,7 +78,7 @@ func listenOnNewPort() (net.Listener, error) {
 }
 
 // settleOwnPort gives this account another port when it cannot have its own
-// now, and says whether it did. No wtreef of this account may be running.
+// now, and says whether it did. No Tree Glance of this account may be running.
 func settleOwnPort() (bool, error) {
 	listener, err := net.Listen("tcp", ownAddress())
 	isMoved := err != nil

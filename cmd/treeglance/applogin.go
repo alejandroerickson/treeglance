@@ -10,11 +10,11 @@ import (
 // loginLineBytesMax is far more than a token of GitHub's.
 const loginLineBytesMax = 4096
 
-// appLogin is the GitHub login of the desktop app, which starts wtreef as a
-// part of itself. The app writes the token to wtreef's input, one a line:
-// first when it starts wtreef, then whenever somebody signs in or out or
+// appLogin is the GitHub login of the desktop app, which starts Tree Glance as a
+// part of itself. The app writes the token to Tree Glance's input, one a line:
+// first when it starts Tree Glance, then whenever somebody signs in or out or
 // GitHub renews the token. An empty line means signed out. The input closes
-// when the app is gone, however it went, and wtreef goes with it.
+// when the app is gone, however it went, and Tree Glance goes with it.
 //
 // It is not in the environment, where it could not be renewed and every
 // program of the account could read it.

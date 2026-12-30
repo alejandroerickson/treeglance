@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"testing"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: each test builds a synthetic head tree and changed-file list,

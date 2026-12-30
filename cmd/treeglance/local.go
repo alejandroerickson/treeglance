@@ -16,22 +16,22 @@ import (
 	"syscall"
 	"time"
 
-	"wtreef/internal/desktop"
-	"wtreef/internal/folders"
-	"wtreef/internal/localgit"
-	"wtreef/internal/peer"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/recent"
-	"wtreef/internal/server"
+	"treeglance/internal/desktop"
+	"treeglance/internal/folders"
+	"treeglance/internal/localgit"
+	"treeglance/internal/peer"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/recent"
+	"treeglance/internal/server"
 )
 
 const (
 	// fallbackLocalListenAddress lets the OS pick a port when another program,
-	// or this account's wtreef of another version, has the account's own.
+	// or this account's Tree Glance of another version, has the account's own.
 	fallbackLocalListenAddress = "127.0.0.1:0"
 	localConnectionsMax        = 64
 	startupTimeout             = 60 * time.Second
-	editorVariable             = "WTREEF_EDITOR"
+	editorVariable             = "TREEGLANCE_EDITOR"
 )
 
 // loopbackHosts are the names a browser on this machine uses for us.
@@ -42,7 +42,7 @@ type localOptions struct {
 	// address. When it is given, a taken port is an error instead of a reason
 	// to pick another.
 	listenAddress string
-	// service is set for the wtreef that `wtreef service` keeps running.
+	// service is set for the Tree Glance that `treeglance service` keeps running.
 	service bool
 	// editorExplicit is set when -editor was given.
 	editorExplicit bool
@@ -58,20 +58,20 @@ type localOptions struct {
 	webDirectory string
 	// version asks for the build's version instead of a page.
 	version bool
-	// app is set by the desktop app, which starts wtreef as a part of itself:
+	// app is set by the desktop app, which starts Tree Glance as a part of itself:
 	// see -app.
 	app bool
 }
 
 // runLocal shows a folder's branch, a pull request, or the opening page in a
-// browser. When a wtreef is running already, that one shows it.
+// browser. When a Tree Glance is running already, that one shows it.
 func runLocal(arguments []string, home bool) int {
 	parsed, err := parseLocalOptions(arguments, home, os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
+		fmt.Fprintln(os.Stderr, "treeglance:", err)
 		return 2
 	}
 	if parsed.version {
@@ -83,7 +83,7 @@ func runLocal(arguments []string, home bool) int {
 
 func showLocalOrFail(parsed localOptions) int {
 	if err := showLocal(parsed); err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
+		fmt.Fprintln(os.Stderr, "treeglance:", err)
 		return 1
 	}
 	return 0
@@ -100,7 +100,7 @@ func showLocal(parsed localOptions) error {
 		page = server.PagePath(*shown)
 	}
 	announce := func(address string) {
-		fmt.Fprintf(os.Stdout, "wtreef: %s\n  %s\n", description, address)
+		fmt.Fprintf(os.Stdout, "treeglance: %s\n  %s\n", description, address)
 		if parsed.open {
 			screen.OpenPage(address)
 		}
@@ -108,7 +108,7 @@ func showLocal(parsed localOptions) error {
 	if parsed.listenAddress == "" && !parsed.service && parsed.webDirectory == "" && handOver(shown) {
 		announce(ownPage() + page)
 		if parsed.editorExplicit {
-			fmt.Fprintln(os.Stderr, "wtreef: it was running already, so -editor changes nothing. Stop it first, or set "+editorVariable+" and run `wtreef service install`.")
+			fmt.Fprintln(os.Stderr, "treeglance: it was running already, so -editor changes nothing. Stop it first, or set "+editorVariable+" and run `treeglance service install`.")
 		}
 		return nil
 	}
@@ -145,7 +145,7 @@ func showLocal(parsed localOptions) error {
 	}
 	announce(originOf(listener.Addr()) + page)
 	if warning := exposureWarning(listener.Addr()); warning != "" {
-		fmt.Fprintln(os.Stderr, "wtreef:", warning)
+		fmt.Fprintln(os.Stderr, "treeglance:", warning)
 	}
 	stop, stopWaiting := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopWaiting()
@@ -246,14 +246,14 @@ func buildVersion() string {
 }
 
 func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOptions, error) {
-	name := "wtreef"
+	name := "treeglance"
 	if home {
-		name = "wtreef home"
+		name = "treeglance home"
 	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
-		fmt.Fprint(output, usage, "\nFlags of 'wtreef' and 'wtreef home':\n")
+		fmt.Fprint(output, usage, "\nFlags of 'treeglance' and 'treeglance home':\n")
 		flags.PrintDefaults()
 	}
 	parsed := localOptions{home: home}
@@ -281,7 +281,7 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 		}
 	})
 	if home && flags.NArg() > 0 {
-		return localOptions{}, fmt.Errorf("wtreef home takes no directory or pull request, got %v", flags.Args())
+		return localOptions{}, fmt.Errorf("treeglance home takes no directory or pull request, got %v", flags.Args())
 	}
 	switch flags.NArg() {
 	case 0:
@@ -306,7 +306,7 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	}
 	if parsed.app {
 		// The app shows the page in its own window, and must not be handed
-		// the wtreef that a terminal or the service started.
+		// the Tree Glance that a terminal or the service started.
 		parsed.open = false
 		if parsed.listenAddress == "" {
 			parsed.listenAddress = fallbackLocalListenAddress
@@ -315,7 +315,7 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	return parsed, nil
 }
 
-// listenLocal listens on the account's own port. Another account's wtreef
+// listenLocal listens on the account's own port. Another account's Tree Glance
 // may have it, from when this one was not running; then this account gets
 // another for good. Any other program is likely to be gone the next time, so
 // the service waits for that, and a terminal gets a port for the moment.
@@ -328,7 +328,7 @@ func listenLocal(parsed localOptions) (net.Listener, error) {
 	if err == nil {
 		return listener, nil
 	}
-	if status, isWtreef := serverAt(address); isWtreef && status.User != currentUser() {
+	if status, isTreeGlance := serverAt(address); isTreeGlance && status.User != currentUser() {
 		return listenOnNewPort()
 	}
 	if parsed.service {

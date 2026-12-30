@@ -1,6 +1,6 @@
 // The page without a map: one box that takes a link from GitHub or a folder's
 // path, what was opened before, and, while a change is read or when it cannot
-// be, what is happening and what to do about it. Once wtreef knows a
+// be, what is happening and what to do about it. Once Tree Glance knows a
 // repository, this page becomes the picker (picker.ts), around the same box.
 
 import { type FoundFolder, type ChangeKey, type Problem } from "./decode-local.ts";
@@ -43,7 +43,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   const hasFolders = mode === "local";
   const page = element("div", "opening");
   const brand = append(element("header", "opening-brand"));
-  brand.append(mark(20), "wtreef");
+  brand.append(mark(20), "Tree Glance");
   const heading = element("h1", "opening-title", "See what changed");
 
   const form = element("form", "opening-form");
@@ -82,7 +82,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   /** What the button does for as long as the box says the same as when it went wrong. */
   let retry: { readonly text: string; readonly run: () => void } | null = null;
   let waitTimer = 0;
-  /** Set once wtreef knows a repository, on the page where a change is chosen. */
+  /** Set once Tree Glance knows a repository, on the page where a change is chosen. */
   let picker: Picker | null = null;
 
   const settle = (): void => {
@@ -232,7 +232,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     else if (hasFolders) void showRecent(list, hint, look, choose);
   });
 
-  /** The page where a change is chosen: the picker when wtreef knows a repository, and otherwise as it always was. */
+  /** The page where a change is chosen: the picker when Tree Glance knows a repository, and otherwise as it always was. */
   const startChoosing = async (): Promise<void> => {
     // Until the server says which of the two it is, neither is shown.
     page.classList.add("is-waiting");
@@ -332,7 +332,7 @@ function countDown(submit: HTMLButtonElement, seconds: number): number {
 
 /* ---- below the box ---- */
 
-const SIGNED_OUT: Problem = { code: NO_LOGIN, message: "wtreef is not signed in to GitHub.", advice: "Sign in to see pull requests, branches and private repositories." };
+const SIGNED_OUT: Problem = { code: NO_LOGIN, message: "Tree Glance is not signed in to GitHub.", advice: "Sign in to see pull requests, branches and private repositories." };
 
 async function showAccount(account: HTMLElement): Promise<void> {
   if (appBridge === null) return;

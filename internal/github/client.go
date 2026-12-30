@@ -19,7 +19,7 @@ const (
 	DefaultGraphQLURL  = "https://api.github.com/graphql"
 	DefaultRESTBaseURL = "https://api.github.com"
 
-	userAgent                = "wtreef (+https://wtreef.com)"
+	userAgent                = "treeglance"
 	restAPIVersion           = "2022-11-28"
 	errorBodySnippetBytesMax = 512
 	drainBytesMax            = 64 << 10

@@ -10,7 +10,7 @@ import (
 // Owner is the system's id for the account whose program connected from
 // client to server. It is false when that cannot be told: on Windows, after
 // the program hung up, and for a connection that something outside this
-// system made, such as a browser on Windows to a wtreef in WSL.
+// system made, such as a browser on Windows to a Tree Glance in WSL.
 func Owner(client netip.AddrPort, server netip.AddrPort) (string, bool) {
 	id, isKnown := owner(plain(client), plain(server))
 	if !isKnown {

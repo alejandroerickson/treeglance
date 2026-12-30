@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: every stored tree has identical contents, so every file has

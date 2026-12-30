@@ -6,7 +6,7 @@ import { isDueForRenewal, loginFromPastedToken, loginFromTokens, parseLogin, REN
 const NOW = 1_800_000_000_000;
 const HOUR_MS = 60 * 60 * 1000;
 
-test("a login from wtreef's sign-in is renewed before it runs out, and only then", () => {
+test("a login from Tree Glance's sign-in is renewed before it runs out, and only then", () => {
   const login = loginFromTokens({ accessToken: "ghu_0123456789", refreshToken: "ghr_0123456789", expiresInSeconds: 8 * 60 * 60, refreshExpiresInSeconds: 15897600 }, "octocat", NOW);
   assert.deepEqual(login, { token: "ghu_0123456789", login: "octocat", kind: "app", refreshToken: "ghr_0123456789", expiresAtMs: NOW + 8 * HOUR_MS });
   assert.ok(!isDueForRenewal(login, NOW));

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"wtreef/internal/cache"
+	"treeglance/internal/cache"
 )
 
 // ipv6ClientPrefixBits groups IPv6 clients by /64, the block a single

@@ -1,9 +1,9 @@
-// wtreef's own program, which reads repositories and compares them. The app
+// Tree Glance's own program, which reads repositories and compares them. The app
 // starts it as a part of itself: on a port that only this computer reaches,
 // with the git that came in the app. The app writes the GitHub login it holds
 // to the program's input, one token a line, whenever it changes; the program
 // stops when that input closes, which also happens when the app dies. See
-// -app in cmd/wtreef.
+// -app in cmd/treeglance.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { delimiter, join } from "node:path";
@@ -16,7 +16,7 @@ const ADDRESS = /^\s*http:\/\/localhost:(\d{1,5})\/\s*$/m;
 const OUTPUT_BYTES_MAX = 16 << 10;
 
 export interface HelperFiles {
-  /** wtreef's program. */
+  /** Tree Glance's program. */
   readonly program: string;
   /** The folder with bin/git in it. */
   readonly git: string;
@@ -104,7 +104,7 @@ export class Helper {
         child.kill();
         reject(new Error(reason));
       };
-      const timer = setTimeout(() => fail("wtreef's program did not start."), START_TIMEOUT_MS);
+      const timer = setTimeout(() => fail("Tree Glance's program did not start."), START_TIMEOUT_MS);
       child.stdout?.setEncoding("utf8").on("data", (text: string) => {
         if (output.length > OUTPUT_BYTES_MAX) return;
         output += text;
@@ -116,13 +116,13 @@ export class Helper {
       child.stderr?.setEncoding("utf8").on("data", (text: string) => this.#log(text.trimEnd()));
       child.once("error", (error) => {
         clearTimeout(timer);
-        fail(`wtreef's program could not be started: ${error.message}`);
+        fail(`Tree Glance's program could not be started: ${error.message}`);
       });
       // Gone by itself: the next question starts it again.
       child.once("exit", (code, signal) => {
         clearTimeout(timer);
-        this.#log(`wtreef's program stopped (${signal ?? code})`);
-        fail("wtreef's program stopped.");
+        this.#log(`Tree Glance's program stopped (${signal ?? code})`);
+        fail("Tree Glance's program stopped.");
       });
     });
   }

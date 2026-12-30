@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // source says which layout slice a pending node comes from.

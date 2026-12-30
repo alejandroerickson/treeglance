@@ -46,7 +46,6 @@ test("accepts pasted pull request references", () => {
     "https://github.com/l2beat/l2beat/pull/13157#issuecomment-1",
     "http://www.github.com/l2beat/l2beat/pull/13157",
     "github.com/l2beat/l2beat/pull/13157",
-    "https://wtreef.com/l2beat/l2beat/pull/13157",
     "l2beat/l2beat/pull/13157",
     "  l2beat/l2beat#13157  ",
   ];
@@ -57,8 +56,8 @@ test("accepts pasted pull request references", () => {
 
 test("accepts pasted URLs from the host serving the page", () => {
   const expected = { owner: "l2beat", repo: "l2beat", number: 13157 };
-  const input = "https://wtreef.example.com/l2beat/l2beat/pull/13157";
-  assert.deepEqual(parsePullRequestInput(input, "wtreef.example.com"), expected);
+  const input = "https://maps.example.com/l2beat/l2beat/pull/13157";
+  assert.deepEqual(parsePullRequestInput(input, "maps.example.com"), expected);
   assert.equal(parsePullRequestInput(input), null);
 });
 

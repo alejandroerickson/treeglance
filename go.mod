@@ -1,4 +1,4 @@
-module wtreef
+module treeglance
 
 go 1.26
 

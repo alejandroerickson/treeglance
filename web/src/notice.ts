@@ -24,15 +24,15 @@ function withMono(text: string): Array<HTMLElement | string> {
 
 /**
  * What the desktop app's program says when GitHub shows its login nothing by
- * that name. A login from wtreef's own sign-in reads only what the person let
- * wtreef read, and GitHub has a page for changing that.
+ * that name. A login from Tree Glance's own sign-in reads only what the person let
+ * Tree Glance read, and GitHub has a page for changing that.
  */
 export const NO_ACCESS = "no_access";
 
 async function offerAccess(box: HTMLElement, bridge: AppBridge): Promise<void> {
   const { installAddress } = await bridge.login();
   if (installAddress === "") return;
-  const more = element("a", "notice-more", "Choose what wtreef may read");
+  const more = element("a", "notice-more", "Choose what Tree Glance may read");
   more.href = installAddress;
   more.target = "_blank";
   more.rel = "noopener";

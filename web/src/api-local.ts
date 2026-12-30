@@ -32,10 +32,10 @@ export interface DroppedFolder {
 
 const NOT_RUNNING: Problem = {
   code: "unreachable",
-  message: "wtreef is not running.",
-  advice: appBridge === null ? "Start it again with `wtreef home`, then try again." : "Quit wtreef and open it again.",
+  message: "Tree Glance is not running.",
+  advice: appBridge === null ? "Start it again with `treeglance home`, then try again." : "Quit Tree Glance and open it again.",
 };
-const NOT_UNDERSTOOD: Problem = { code: "not_understood", message: "wtreef gave an answer that this page can't read.", advice: "Reload the page: wtreef may have been updated." };
+const NOT_UNDERSTOOD: Problem = { code: "not_understood", message: "Tree Glance gave an answer that this page can't read.", advice: "Reload the page: Tree Glance may have been updated." };
 
 const HTTP_ACCEPTED = 202;
 const HTTP_NO_CONTENT = 204;
@@ -68,7 +68,7 @@ function read<T>(decode: () => Answer<T>): Answer<T> {
   try {
     return decode();
   } catch (error) {
-    console.error("wtreef: answer violates docs/wire-format.md", error);
+    console.error("treeglance: answer violates docs/wire-format.md", error);
     return { kind: "problem", problem: NOT_UNDERSTOOD };
   }
 }
@@ -102,7 +102,7 @@ export function fetchRepositoryFolders(name: RepositoryName): Promise<Answer<Rep
   return askFor("GET", `${repositoryPath(name)}/folders`, null, decodeRepositoryFolders);
 }
 
-/** Opens a folder by its path as somebody typed it, which also lets wtreef read it. Gives its full path. */
+/** Opens a folder by its path as somebody typed it, which also lets Tree Glance read it. Gives its full path. */
 export function openFolder(folder: string, base: string): Promise<Answer<string>> {
   return askFor("POST", "/api/folders/open", { folder, base }, decodeFolder);
 }

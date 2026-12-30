@@ -32,7 +32,7 @@ func TestEditorCommand(t *testing.T) {
 		editor  string
 		want    []string
 	}{
-		"chosen for wtreef":           {fake(systemLinux, []string{"code"}, nil, nil), "subl -n", []string{"subl", "-n"}},
+		"chosen for Tree Glance":      {fake(systemLinux, []string{"code"}, nil, nil), "subl -n", []string{"subl", "-n"}},
 		"chosen, with a space in it":  {fake(systemWindows, nil, []string{`C:\Program Files\ed.exe`}, nil), `"C:\Program Files\ed.exe"`, []string{`C:\Program Files\ed.exe`}},
 		"chosen macOS application":    {fake(systemMac, nil, []string{"/Applications/My Editor.app"}, nil), "/Applications/My Editor.app", []string{"open", "-a", "/Applications/My Editor.app"}},
 		"set for every program":       {fake(systemLinux, []string{"code"}, nil, map[string]string{"VISUAL": "zed --wait"}), "", []string{"zed", "--wait"}},

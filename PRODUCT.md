@@ -17,13 +17,13 @@ who installs it, so a stranger has to be able to read the map without an explana
 
 ## Product Purpose
 
-wtreef draws a change as a map of its files, so that a reader sees where the change lands and how
+Tree Glance draws a change as a map of its files, so that a reader sees where the change lands and how
 big each part is before reading any diff. Success is that the reader trusts they have seen the
 complete picture: every changed file is on the map, and nothing was left out without saying so.
 
 ## Positioning
 
-- The map shows every changed file. wtreef fetches a pull request with git itself, so it is not cut
+- The map shows every changed file. Tree Glance fetches a pull request with git itself, so it is not cut
   off at the 3,000 files where GitHub's API stops, and it says whether its totals match GitHub's.
 - The map stays where it is. Moving around is a camera flying over one fixed layout, so a reader
   can remember where things are.
@@ -34,11 +34,11 @@ complete picture: every changed file is on the map, and nothing was left out wit
 - A local server that is left running all the time, listening on this computer only. It has no
   login.
 - The reader pastes a pull request URL into the page. If their GitHub access can read it (their
-  `gh` login or `GITHUB_TOKEN`), wtreef fetches it into a working area of its own and shows it.
+  `gh` login or `GITHUB_TOKEN`), Tree Glance fetches it into a working area of its own and shows it.
   Nothing is checked out into the reader's repositories.
-- The reader drops a local folder onto any page of wtreef, or gives its path, and sees what its branch
+- The reader drops a local folder onto any page of Tree Glance, or gives its path, and sees what its branch
   changed: commits and uncommitted edits. It looks and works the same as a pull request.
-- Once wtreef knows a repository on GitHub, from a pull request or from a folder whose origin is there, its
+- Once Tree Glance knows a repository on GitHub, from a pull request or from a folder whose origin is there, its
   opening page is the picker: the repository's pull requests, branches, commits and tags, and its folders on this
   computer, which are the folders that were opened and their git worktrees. A click compares one with its usual
   other end, and any of them can be compared with a branch, a tag or a commit that the reader picks.
@@ -49,7 +49,7 @@ complete picture: every changed file is on the map, and nothing was left out wit
 
 ## Capabilities and Constraints
 
-Kept from wtreef today:
+Kept from the tool as it is today:
 
 - One Go binary that uses only the standard library. The client is plain TypeScript with no runtime
   dependencies: the map is drawn on a canvas and the rest is DOM.
@@ -94,12 +94,12 @@ Decided for the redesign:
 - In every folder, what changed comes first and the untouched rest sits together after it.
 - One Find box takes the place of the Include and Exclude patterns. It finds changed files.
 - The list of files follows the camera, and is ordered by most changed or by path.
-- wtreef keeps running: `wtreef service install` starts it at every sign-in with what each system has for
+- Tree Glance keeps running: `treeglance service install` starts it at every sign-in with what each system has for
   that. Starting it is one command, never a surprise.
-- `wtreef serve`, the website for public pull requests, stays, with the same page.
+- `treeglance serve`, the website for public pull requests, stays, with the same page.
 - Find keeps every tile in place and fades the ones that do not match.
 - Both kinds of change are compared on the reader's computer. A pull request is fetched with git into
-  a folder of wtreef's own, which holds both versions of every changed file.
+  a folder of Tree Glance's own, which holds both versions of every changed file.
 - Opening a file in a pull request shows its diff on GitHub, or an untouched file itself. In a local folder, which has no diff on
   GitHub, it opens the file in the reader's editor.
 - When the map first opens, the panel may cover its right quarter.
@@ -118,11 +118,11 @@ Not decided:
 - GitHub Enterprise and other hosts.
 - A repository with more than 100 branches: GitHub gives them by name, not by date, so some are missing from the
   list. A repository that is not on GitHub has no lists, only its folder.
-- Where people download it. Today it is built from source; the npm package is the original wtreef.
+- Where people download it. Today it is built from source; the `wtreef` package on npm is the original program, not this one.
 
 ## Brand Commitments
 
-- The name is wtreef.
+- The name is Tree Glance. It started as a fork of wtreef, and says so in `NOTICE.md`.
 - The owner asked for these, and they are binding: a floating right-hand panel of frosted glass in
   a very dark gray that blurs the map behind it, with corners that are only slightly rounded; a
   light theme; and a display that is not busy.

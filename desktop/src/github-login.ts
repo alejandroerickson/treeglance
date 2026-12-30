@@ -5,7 +5,7 @@
 //
 // https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow
 
-// wtreef is registered as a GitHub App, not an OAuth App: what it may do is
+// Tree Glance is registered as a GitHub App, not an OAuth App: what it may do is
 // set on the registration (reading code and pull requests, nothing else), and
 // the person chooses which private repositories it sees. Such a login lasts
 // eight hours and comes with a second token that renews it.
@@ -98,7 +98,7 @@ function clamp(value: unknown, fallback: number, min: number, max: number): numb
 export function parseDeviceCode(json: Record<string, unknown>): DeviceCode {
   const { device_code: deviceCode, user_code: userCode, verification_uri: verificationUri } = json;
   if (typeof deviceCode !== "string" || deviceCode === "" || typeof userCode !== "string" || !/^[A-Z0-9-]{4,20}$/.test(userCode)) {
-    if (json["error"] === "device_flow_disabled") throw new LoginProblem("This build of wtreef cannot sign in through the browser. Use a token instead.");
+    if (json["error"] === "device_flow_disabled") throw new LoginProblem("This build of Tree Glance cannot sign in through the browser. Use a token instead.");
     throw new LoginProblem(NO_ANSWER);
   }
   if (typeof verificationUri !== "string" || !verificationUri.startsWith("https://github.com/")) throw new LoginProblem(NO_ANSWER);
@@ -137,7 +137,7 @@ export async function waitForToken(fetch: Fetch, sleep: Sleep, clientId: string,
       case "expired_token":
         throw new LoginProblem("The code ran out. Sign in again for a new one.");
       case "access_denied":
-        throw new LoginProblem("GitHub was told not to let wtreef in.");
+        throw new LoginProblem("GitHub was told not to let Tree Glance in.");
       default:
         throw new LoginProblem(NO_ANSWER);
     }
@@ -165,7 +165,7 @@ export async function renewTokens(fetch: Fetch, clientId: string, refreshToken: 
   const json = await ask(fetch, TOKEN_URL, { client_id: clientId, grant_type: REFRESH_GRANT_TYPE, refresh_token: refreshToken }, signal);
   const tokens = parseTokens(json);
   if (tokens !== null) return tokens;
-  if (json["error"] === "bad_refresh_token") throw new TokenRefused("wtreef's GitHub login ran out. Sign in again.");
+  if (json["error"] === "bad_refresh_token") throw new TokenRefused("Tree Glance's GitHub login ran out. Sign in again.");
   throw new LoginProblem(NO_ANSWER);
 }
 

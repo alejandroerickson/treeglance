@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 const WireFormatVersion = 1

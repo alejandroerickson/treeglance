@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"wtreef/internal/github"
-	"wtreef/internal/server"
+	"treeglance/internal/github"
+	"treeglance/internal/server"
 )
 
-func TestAppFlagKeepsWtreefToItself(t *testing.T) {
+func TestAppFlagKeepsTreeGlanceToItself(t *testing.T) {
 	parsed, err := parseLocalOptions([]string{"-app"}, true, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -21,12 +21,12 @@ func TestAppFlagKeepsWtreefToItself(t *testing.T) {
 	if !parsed.app || parsed.open || parsed.listenAddress != fallbackLocalListenAddress {
 		t.Fatalf("-app opens no browser and takes a port of its own, got %+v", parsed)
 	}
-	// With an address of its own, a wtreef that is running already is not asked to show the page.
+	// With an address of its own, a Tree Glance that is running already is not asked to show the page.
 	if parsed, err = parseLocalOptions([]string{"-app", "-listen", "127.0.0.1:4000"}, true, io.Discard); err != nil || parsed.listenAddress != "127.0.0.1:4000" {
 		t.Fatalf("-listen is kept, got %+v, %v", parsed, err)
 	}
 	if _, err = parseLocalOptions([]string{"-app"}, false, io.Discard); err == nil {
-		t.Fatal("-app is for `wtreef home` only")
+		t.Fatal("-app is for `treeglance home` only")
 	}
 }
 
@@ -87,7 +87,7 @@ func TestAppLoginFollowsTheApp(t *testing.T) {
 func TestAProblemNamesWhatTheAppCanDo(t *testing.T) {
 	inApp, inTerminal := &pullRequests{appLogin: &appLogin{}}, &pullRequests{}
 	if problem := inApp.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "no_access" || strings.Contains(problem.Advice, "gh auth") {
-		t.Fatalf("the app's page offers to let wtreef in on no_access: %+v", problem)
+		t.Fatalf("the app's page offers to let Tree Glance in on no_access: %+v", problem)
 	}
 	if problem := inTerminal.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "not_found" || !strings.Contains(problem.Advice, "`gh auth login`") {
 		t.Fatalf("a terminal has gh: %+v", problem)

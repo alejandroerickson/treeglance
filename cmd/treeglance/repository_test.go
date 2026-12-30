@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"wtreef/internal/github"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/server"
+	"treeglance/internal/github"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/server"
 )
 
 // Methodology: a real repository stands in for the one on GitHub. Git fetches
@@ -227,7 +227,7 @@ func TestCompareReadsTwoCommitsFromWhereTheySplit(t *testing.T) {
 	// Each comparison keeps its commits under a name of its own, beside a pull
 	// request's, and the store goes with the last of them.
 	store := filepath.Join(cache, "l2beat", "l2beat.git")
-	if kept := strings.Count(testGit(t, store, "--git-dir=.", "for-each-ref", "--format=%(refname)"), "refs/wtreef/compare-"); kept != 2*len(testCases) {
+	if kept := strings.Count(testGit(t, store, "--git-dir=.", "for-each-ref", "--format=%(refname)"), "refs/treeglance/compare-"); kept != 2*len(testCases) {
 		t.Fatalf("%d refs are kept, want two for each of %d comparisons", kept, len(testCases))
 	}
 	for index, testCase := range testCases {

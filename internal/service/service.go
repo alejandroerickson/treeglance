@@ -1,4 +1,4 @@
-// Package service keeps wtreef running: started when the person signs in,
+// Package service keeps Tree Glance running: started when the person signs in,
 // and as that person, never as an administrator. macOS does it with a launch
 // agent, Linux and WSL with a systemd user unit, and Windows with an entry
 // among the programs that start at sign-in.
@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	macLabel    = "wtreef"
-	unitName    = "wtreef.service"
+	macLabel    = "treeglance"
+	unitName    = "treeglance.service"
 	windowsRun  = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-	windowsName = "wtreef"
+	windowsName = "treeglance"
 
 	bootstrapAttemptsMax = 10
 	bootstrapPause       = 300 * time.Millisecond
@@ -30,7 +30,7 @@ const (
 
 // Program is what is kept running.
 type Program struct {
-	// Path is the wtreef binary, and Arguments what it is started with.
+	// Path is the Tree Glance binary, and Arguments what it is started with.
 	Path      string
 	Arguments []string
 	// Environment is carried over from the terminal: a program started at
@@ -47,7 +47,7 @@ type Variable struct {
 // one. runningPID is as for Uninstall.
 func Install(ctx context.Context, program Program, runningPID int) error {
 	if strings.Contains(filepath.ToSlash(program.Path), "/_npx/") {
-		return errors.New("npx keeps wtreef in a folder that it cleans up. Install wtreef first, then run this again")
+		return errors.New("npx keeps Tree Glance in a folder that it cleans up. Install Tree Glance first, then run this again")
 	}
 	switch runtime.GOOS {
 	case "darwin":
@@ -58,7 +58,7 @@ func Install(ctx context.Context, program Program, runningPID int) error {
 	return installLinux(ctx, program)
 }
 
-// Uninstall stops it, and it is not started again. runningPID is the wtreef
+// Uninstall stops it, and it is not started again. runningPID is the Tree Glance
 // that answers now, 0 for none; only Windows needs to be told.
 func Uninstall(ctx context.Context, runningPID int) error {
 	switch runtime.GOOS {
@@ -122,7 +122,7 @@ func installMac(ctx context.Context, program Program) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFile(path, macAgent(program, filepath.Join(home, "Library", "Logs", "wtreef.log"))); err != nil {
+	if err := writeFile(path, macAgent(program, filepath.Join(home, "Library", "Logs", "treeglance.log"))); err != nil {
 		return err
 	}
 	_ = run(ctx, "launchctl", "bootout", macTarget())
@@ -194,9 +194,9 @@ func installLinux(ctx context.Context, program Program) error {
 		return err
 	}
 	if err := run(ctx, "systemctl", "--user", "show-environment"); err != nil {
-		return fmt.Errorf("this Linux does not run systemd for you, so nothing can keep wtreef running.\n"+
+		return fmt.Errorf("this Linux does not run systemd for you, so nothing can keep Tree Glance running.\n"+
 			"In WSL, add these two lines to /etc/wsl.conf, run `wsl --shutdown` in Windows, and try again:\n  [boot]\n  systemd=true\n"+
-			"Anywhere else, start `wtreef service run` the way your desktop starts programs (%w)", err)
+			"Anywhere else, start `treeglance service run` the way your desktop starts programs (%w)", err)
 	}
 	if err := writeFile(path, unit(program)); err != nil {
 		return err
@@ -220,12 +220,12 @@ func unit(program Program) string {
 	for _, argument := range append([]string{program.Path}, program.Arguments...) {
 		command = append(command, quoteUnit(argument, true))
 	}
-	text := "[Unit]\nDescription=wtreef, a map of what changed\n\n[Service]\nExecStart=" + strings.Join(command, " ") + "\n"
+	text := "[Unit]\nDescription=Tree Glance, a map of what changed\n\n[Service]\nExecStart=" + strings.Join(command, " ") + "\n"
 	for _, variable := range program.Environment {
 		text += "Environment=" + quoteUnit(variable.Name+"="+variable.Value, false) + "\n"
 	}
-	// Only wtreef is stopped with it: an editor that it opened a file in is the
-	// reader's. wtreef stops its own git.
+	// Only Tree Glance is stopped with it: an editor that it opened a file in is the
+	// reader's. Tree Glance stops its own git.
 	return text + "Restart=on-failure\nRestartSec=30\nKillMode=process\n\n[Install]\nWantedBy=default.target\n"
 }
 
@@ -254,7 +254,7 @@ func startWindows(ctx context.Context, program Program) error {
 	return run(ctx, "powershell.exe", "-NoProfile", "-Command", windowsStart(program))
 }
 
-// windowsCommandLine starts wtreef without the console window that Windows
+// windowsCommandLine starts Tree Glance without the console window that Windows
 // opens for it otherwise.
 func windowsCommandLine(program Program) string {
 	return `powershell.exe -NoProfile -WindowStyle Hidden -Command "` + strings.ReplaceAll(windowsStart(program), `"`, `\"`) + `"`

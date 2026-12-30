@@ -17,9 +17,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"wtreef/internal/cache"
-	"wtreef/internal/github"
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/cache"
+	"treeglance/internal/github"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: handlers run in-process against an in-memory asset FS and a
@@ -106,7 +106,7 @@ func testAssets() fstest.MapFS {
 	return fstest.MapFS{
 		"index.html": {Data: []byte(`<!doctype html><link rel="stylesheet" href="/assets/style.css?v={{VERSION}}">` +
 			`<script src="/assets/app.js?v={{VERSION}}"></script>`)},
-		"app.js":    {Data: bytes.Repeat([]byte("console.log('wtreef');\n"), 200)},
+		"app.js":    {Data: bytes.Repeat([]byte("console.log('treeglance');\n"), 200)},
 		"style.css": {Data: []byte("body{margin:0}")},
 		".gitkeep":  {Data: nil},
 	}
@@ -193,6 +193,8 @@ func TestRoutingAndSecurityHeaders(t *testing.T) {
 		{"GET", "/l2beat/l2beat/pull", 404, text},
 		{"GET", "/healthz", 200, text},
 		{"GET", "/healthz/", 404, text},
+		{"GET", "/licenses.txt", 200, text},
+		{"GET", "/licenses.txt/", 404, text},
 		{"GET", "/assets/app.js", 200, javascript},
 		{"GET", "/assets/style.css?v=whatever", 200, css},
 		{"GET", "/assets/index.html", 404, text},

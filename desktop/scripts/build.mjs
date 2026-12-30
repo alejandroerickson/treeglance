@@ -1,14 +1,14 @@
 // Builds the desktop app into desktop/out. Everything it needs at run time
-// goes inside it: the page, wtreef's program, git, and Chrome's engine.
+// goes inside it: the page, Tree Glance's program, git, and Chrome's engine.
 //
-//   node desktop/scripts/build.mjs            the app's folder, to try it (out/mac-arm64/wtreef.app)
+//   node desktop/scripts/build.mjs            the app's folder, to try it (out/mac-arm64/Tree Glance.app)
 //   node desktop/scripts/build.mjs package    what people download: a .dmg and a .zip
 //   node desktop/scripts/build.mjs parts      only the parts, for `npx electron .` in desktop/
 //
 // GOARCH builds for the other chip (amd64 for an Intel Mac).
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,8 +34,10 @@ const run = (program, parameters, options = {}) => execFileSync(program, paramet
 // The page first: the program carries it inside.
 run("node", ["build.mjs", "web"], { cwd: ROOT });
 const parts = join(DESKTOP, "vendor", `${system}-${chip}`);
+// The whole folder goes into the app, so what an earlier build left in it must not.
+rmSync(join(parts, "helper"), { recursive: true, force: true });
 mkdirSync(join(parts, "helper"), { recursive: true });
-run("node", ["build.mjs", "server", join(parts, "helper", "wtreef")], { cwd: ROOT, env: { ...process.env, GOOS: "darwin", GOARCH: chip === "x64" ? "amd64" : "arm64", CGO_ENABLED: "0" } });
+run("node", ["build.mjs", "server", join(parts, "helper", "treeglance")], { cwd: ROOT, env: { ...process.env, GOOS: "darwin", GOARCH: chip === "x64" ? "amd64" : "arm64", CGO_ENABLED: "0" } });
 await fetchGit(system, chip);
 
 const esbuild = await import("esbuild");

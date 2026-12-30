@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 const (

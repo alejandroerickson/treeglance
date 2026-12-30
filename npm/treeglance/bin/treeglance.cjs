@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Runs the wtreef binary built for this machine. npm installs exactly one of
-// the optional @wtreef/<platform>-<arch> packages: the one whose os and cpu
+// Runs the Tree Glance binary built for this machine. npm installs exactly one of
+// the optional @treeglance/<platform>-<arch> packages: the one whose os and cpu
 // match. Arguments, stdio and the exit status pass straight through.
 //
 // npm skips an optional package it cannot fetch without failing the install,
-// e.g. one published seconds after wtreef itself, and npx then keeps reusing
+// e.g. one published seconds after Tree Glance itself, and npx then keeps reusing
 // that install. So when the package is missing, the launcher downloads it
 // from the registry once and accepts the binary only if it matches the
 // SHA-256 that npm/build.mjs recorded in checksums.json.
@@ -25,21 +25,21 @@ const TAR_BLOCK_BYTES = 512;
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(`wtreef: ${error.message}`);
+    console.error(`treeglance: ${error.message}`);
     process.exit(1);
   });
 }
 
 async function main() {
   const target = `${process.platform}-${process.arch}`;
-  const binaryName = process.platform === "win32" ? "wtreef.exe" : "wtreef";
+  const binaryName = process.platform === "win32" ? "treeglance.exe" : "treeglance";
   const binary = installedBinary(target, binaryName) ?? (await downloadedBinary(target, binaryName));
   run(binary);
 }
 
 function installedBinary(target, binaryName) {
   try {
-    return require.resolve(`@wtreef/${target}/bin/${binaryName}`);
+    return require.resolve(`@treeglance/${target}/bin/${binaryName}`);
   } catch {
     return null;
   }
@@ -57,7 +57,7 @@ async function downloadedBinary(target, binaryName) {
   }
   const version = require("../package.json").version;
   const url = tarballURL(process.env.npm_config_registry || REGISTRY_DEFAULT, target, version);
-  console.error(`wtreef: npm left out @wtreef/${target}; downloading ${url}`);
+  console.error(`treeglance: npm left out @treeglance/${target}; downloading ${url}`);
   const archive = gunzipSync(await fetchBytes(url));
   const content = tarEntry(archive, `package/bin/${binaryName}`);
   const actual = createHash("sha256").update(content).digest("hex");
@@ -70,7 +70,7 @@ async function downloadedBinary(target, binaryName) {
 
 function tarballURL(registry, target, version) {
   const base = registry.endsWith("/") ? registry : `${registry}/`;
-  return `${base}@wtreef/${target}/-/${target}-${version}.tgz`;
+  return `${base}@treeglance/${target}/-/${target}-${version}.tgz`;
 }
 
 async function fetchBytes(url) {
@@ -137,7 +137,7 @@ function run(binary) {
     process.on(signal, () => child.kill(signal));
   }
   child.on("error", (error) => {
-    console.error(`wtreef: could not start ${binary}: ${error.message}`);
+    console.error(`treeglance: could not start ${binary}: ${error.message}`);
     process.exit(1);
   });
   child.on("exit", (code, signal) => {

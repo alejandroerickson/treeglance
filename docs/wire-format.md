@@ -6,10 +6,10 @@ assert the invariants listed here; a violation is a bug, not a recoverable error
 ## Modes
 
 One binary serves the page in two modes. `index.html` carries
-`<meta name="wtreef-mode" content="{{MODE}}">`; the server replaces
+`<meta name="treeglance-mode" content="{{MODE}}">`; the server replaces
 `{{MODE}}` with `web` or `local`, and the client picks its app from it.
 
-- **web** (`wtreef serve`): the routes below, pull requests from GitHub.
+- **web** (`treeglance serve`): the routes below, pull requests from GitHub.
 - **local** (every other way of starting it): see [Local mode](#local-mode).
 
 ## Routes (web)
@@ -23,6 +23,7 @@ One binary serves the page in two modes. `index.html` carries
 | `GET /api/pr/{owner}/{repo}/{number}`   | JSON, see below                            |
 | `GET /api/progress/{owner}/{repo}/{number}` | JSON, see [Progress](#get-apiprogressownerreponumber) |
 | `GET /healthz`                          | `200 ok`                                   |
+| `GET /licenses.txt`                     | the license and the notices, as text       |
 | anything else                           | `404`                                      |
 
 `index.html` references assets as `/assets/app.js?v={{VERSION}}` and
@@ -175,7 +176,7 @@ All errors are JSON: `{ "error": "<code>", "message": "<human readable>" }`.
 | 429    | `too_many_requests`   | per-client rate limit hit; `Retry-After` header is set       |
 | 502    | `upstream_error`      | GitHub failed or returned something unexpected               |
 | 503    | `github_rate_limited` | the server's GitHub token is out of budget; `Retry-After` set |
-| 500    | `internal_error`      | a bug in wtreef: building the response panicked. The server logs the stack and keeps running |
+| 500    | `internal_error`      | a bug in Tree Glance: building the response panicked. The server logs the stack and keeps running |
 
 ## `GET /api/progress/{owner}/{repo}/{number}`
 
@@ -217,11 +218,11 @@ asks for.
 | `GET /{owner}/{repo}/pull/{number}` | `index.html` (the map of a pull request)    |
 | `GET /{owner}/{repo}/compare/{base}...{head}` | `index.html` (the map of a comparison) |
 | `GET /{owner}/{repo}/commit/{sha}`  | `index.html` (the map of one commit)        |
-| `GET /assets/…`, `GET /healthz`     | as in web mode                              |
-| `GET /api/repositories`             | the repositories wtreef knows               |
+| `GET /assets/…`, `GET /healthz`, `GET /licenses.txt` | as in web mode             |
+| `GET /api/repositories`             | the repositories Tree Glance knows               |
 | `GET /api/repositories/{owner}/{repo}` | what a repository has on GitHub          |
 | `GET /api/repositories/{owner}/{repo}/folders` | its folders on this computer     |
-| `GET /api/status`                   | which wtreef this is                        |
+| `GET /api/status`                   | which Tree Glance this is                        |
 | `GET /api/home`                     | what was opened before                      |
 | `POST /api/folders/open`            | opens a folder by its path                  |
 | `POST /api/folders/find`            | the folders that a dropped one can be       |
@@ -249,10 +250,10 @@ There is no login, so the server is careful about who asks:
   (`Sec-Fetch-Site`, `Origin`) get `403`, except for `GET /api/status`.
 - Other computers, where `-listen` lets them in, can only read the change that
   was named on the command line. Everything else in the API is for the
-  computer that wtreef runs on: requests from a loopback address, with a
+  computer that Tree Glance runs on: requests from a loopback address, with a
   loopback `Host` whatever `-listen` allows.
 - Other accounts on that computer get `403` for everything but
-  `GET /api/status` and `/healthz`, by which one account's wtreef knows that
+  `GET /api/status` and `/healthz`, by which one account's Tree Glance knows that
   another's has the port. The system says whose program made a connection on
   macOS and Linux. The administrator is let in, and so is a connection whose
   account is not known, which on Windows is all of them.
@@ -279,7 +280,7 @@ itself. Its page is `/{owner}/{repo}/compare/{base}...{head}`, cut at the first
 ### Problems
 
 ```jsonc
-{ "error": "not_a_repository", "message": "There is no git repository in notes.", "advice": "wtreef needs one …" }
+{ "error": "not_a_repository", "message": "There is no git repository in notes.", "advice": "Tree Glance needs one …" }
 ```
 
 `message` says what happened and `advice` what to do, for the page to show as
@@ -290,23 +291,23 @@ they are. Words between backquotes are something to type.
 | 400    | `bad_request`        | the body or a path in it makes no sense                 |
 | 401    | `no_login`           | there is no GitHub login to use; in the app, the page offers to sign in |
 | 403    | `forbidden`          | see [Who is answered](#who-is-answered)                 |
-| 403    | `another_account`    | it is another account's wtreef                          |
+| 403    | `another_account`    | it is another account's Tree Glance                          |
 | 403    | `folder_not_opened`  | the folder has to be opened first; the page asks        |
 | 404    | `not_found`          | no such folder, pull request, file or job, or no access |
-| 404    | `no_access`          | in the app: GitHub shows the login nothing by that name; the page offers to let wtreef read more |
+| 404    | `no_access`          | in the app: GitHub shows the login nothing by that name; the page offers to let Tree Glance read more |
 | 404    | `not_a_folder`       | the path is a file                                      |
 | 404    | `not_a_repository`   | the folder is not in a git repository                   |
 | 409    | `nothing_to_compare` | no commits, or no branch to compare with                |
 | 409    | `cancelled`          | somebody stopped it                                     |
 | 409, 503 | `busy`             | a folder window is open already, or too much is being read |
 | 500    | `local_error`        | git, the editor or the system failed                    |
-| 500    | `internal_error`     | a bug in wtreef; the server logs the stack and goes on  |
+| 500    | `internal_error`     | a bug in Tree Glance; the server logs the stack and goes on  |
 | 502    | `github_error`       | GitHub failed, or asks to wait                          |
 
 ### `GET /api/status`
 
-`{ "app": "wtreef", "api": 1, "version": "…", "pid": 123, "user": "501" }`,
-with the system's id for the account it runs as. A wtreef that is started asks
+`{ "app": "treeglance", "api": 1, "version": "…", "pid": 123, "user": "501" }`,
+with the system's id for the account it runs as. A Tree Glance that is started asks
 this on the default port: when one with the same `api` and `user` is running,
 it is told to open the folder and nothing else is started.
 
@@ -333,7 +334,7 @@ it is told to open the folder and nothing else is started.
 for a map the size of a stamp: the 300 files that changed most are in it one by
 one, a folder on the way to them shows its 6 largest unchanged children, and
 the rest of what did not change is in collapsed directories and rest nodes. A
-change that was last opened before wtreef kept the repository has only its
+change that was last opened before Tree Glance kept the repository has only its
 changed files, until it is opened again.
 
 ### Folders
@@ -378,9 +379,9 @@ moved files in its own way. A folder's body has a `branch` instead of the
 {
   "version": 1,
   "branch": {
-    "repo": "wtreef",             // the checkout's directory name
-    "folder": "/Users/me/wtreef",
-    "place": "~/wtreef",
+    "repo": "treeglance",             // the checkout's directory name
+    "folder": "/Users/me/treeglance",
+    "place": "~/treeglance",
     "headRef": "local-mode",      // "" when HEAD is detached
     "baseRef": "origin/main",
     "baseSha": "…",               // merge base of baseRef and HEAD (40 or 64 hex)
@@ -504,7 +505,7 @@ Its `200` body is that of a pull request with a `comparison` in place of the
 The two are compared from where they split, as a pull request is: the files are
 `git diff -M <merge base> <head>`. `behindBy` says how far `base` has moved
 since. When `head` has nothing that `base` lacks and `base` has commits that
-`head` lacks, comparing them as asked would show nothing, so wtreef swaps them:
+`head` lacks, comparing them as asked would show nothing, so Tree Glance swaps them:
 `swapped` is true, and `baseRef` and `headRef` are the other way around from
 what was asked. Two that are the same commit are `409 nothing_to_compare`, and
 so is a commit without a parent when `base` is empty.

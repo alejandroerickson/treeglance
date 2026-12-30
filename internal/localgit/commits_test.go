@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: a real repository stands in for GitHub and is fetched over
@@ -149,7 +149,7 @@ func TestFetchRemovesTheLocksOfTheDead(t *testing.T) {
 			t.Fatalf("with a lock left by %s: %v", owner, err)
 		}
 	}
-	// Another wtreef that is alive keeps its lock, for as long as a fetch can take.
+	// Another Tree Glance that is alive keeps its lock, for as long as a fetch can take.
 	alive := strconv.Itoa(os.Getppid())
 	writeFile(t, store.directory, ownerName, alive)
 	writeFile(t, store.directory, "shallow.lock", "")

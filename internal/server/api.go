@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"wtreef/internal/cache"
-	"wtreef/internal/contain"
-	"wtreef/internal/github"
-	"wtreef/internal/prune"
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/cache"
+	"treeglance/internal/contain"
+	"treeglance/internal/github"
+	"treeglance/internal/prune"
+	"treeglance/internal/pullrequest"
 )
 
 const (

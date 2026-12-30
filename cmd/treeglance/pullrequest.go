@@ -13,10 +13,10 @@ import (
 	"strings"
 	"sync"
 
-	"wtreef/internal/github"
-	"wtreef/internal/localgit"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/server"
+	"treeglance/internal/github"
+	"treeglance/internal/localgit"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/server"
 )
 
 const localGitHubConcurrency = 4
@@ -49,7 +49,7 @@ func newPullRequests(logger *slog.Logger, login *appLogin) (*pullRequests, error
 		return nil, err
 	}
 	return &pullRequests{
-		cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger, appLogin: login,
+		cacheDirectory: filepath.Join(userCache, "treeglance", "pull-requests"), logger: logger, appLogin: login,
 		graphqlURL: github.DefaultGraphQLURL, restBaseURL: github.DefaultRESTBaseURL,
 		remote: func(repository pullrequest.Repository) string {
 			return "https://github.com/" + repository.String() + ".git"
@@ -150,11 +150,11 @@ func (source *pullRequests) describeNoAccess(ctx context.Context, client *github
 // noAccess is what GitHub says of everything a login may not read, and of
 // everything that is not there: nothing. wrong is the other thing it can be,
 // such as "the link is wrong". In a terminal the way out is another login.
-// The app's login reads only what the person let wtreef read on GitHub, so
+// The app's login reads only what the person let Tree Glance read on GitHub, so
 // its page offers to change that, which is what no_access is for.
 func (source *pullRequests) noAccess(title string, wrong string) *server.Problem {
 	if source.appLogin != nil {
-		return &server.Problem{Code: "no_access", Status: http.StatusNotFound, Title: title, Advice: "It is private and wtreef may not read it yet, or " + wrong + "."}
+		return &server.Problem{Code: "no_access", Status: http.StatusNotFound, Title: title, Advice: "It is private and Tree Glance may not read it yet, or " + wrong + "."}
 	}
 	return &server.Problem{Code: "not_found", Status: http.StatusNotFound, Title: title, Advice: "It is private, or " + wrong + ". To use another GitHub login, run `gh auth login`, then try again."}
 }
@@ -169,10 +169,10 @@ func (source *pullRequests) explainLogin(err error) error {
 	if source.appLogin != nil {
 		advice = "Sign in again."
 	}
-	return &server.Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "GitHub no longer takes wtreef's login.", Advice: advice}
+	return &server.Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "GitHub no longer takes Tree Glance's login.", Advice: advice}
 }
 
-// loginName is whose token wtreef has, in words that start a sentence.
+// loginName is whose token Tree Glance has, in words that start a sentence.
 func loginName(ctx context.Context, client *github.Client) string {
 	login, err := client.FetchLogin(ctx)
 	if err != nil {
@@ -190,7 +190,7 @@ func githubToken(ctx context.Context, login *appLogin) (string, error) {
 			return token, nil
 		}
 		return "", &server.Problem{
-			Code: "no_login", Status: http.StatusUnauthorized, Title: "wtreef is not signed in to GitHub.",
+			Code: "no_login", Status: http.StatusUnauthorized, Title: "Tree Glance is not signed in to GitHub.",
 			Advice: "Sign in to see pull requests, branches and private repositories.",
 		}
 	}
@@ -199,7 +199,7 @@ func githubToken(ctx context.Context, login *appLogin) (string, error) {
 		if strings.ContainsFunc(token, isInvalidTokenCharacter) {
 			return "", &server.Problem{
 				Code: "no_login", Status: http.StatusUnauthorized, Title: name + " has a space or a line break in it.",
-				Advice: "Set it again without, and start wtreef again.",
+				Advice: "Set it again without, and start Tree Glance again.",
 			}
 		}
 		if token != "" {
@@ -213,7 +213,7 @@ func githubToken(ctx context.Context, login *appLogin) (string, error) {
 			return "", ctx.Err()
 		}
 		return "", &server.Problem{
-			Code: "no_login", Status: http.StatusUnauthorized, Title: "wtreef has no GitHub login to use.",
+			Code: "no_login", Status: http.StatusUnauthorized, Title: "Tree Glance has no GitHub login to use.",
 			Advice: "Run `gh auth login` in a terminal, then try again.",
 		}
 	}

@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"wtreef/internal/prune"
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/prune"
+	"treeglance/internal/pullrequest"
 )
 
 const (
@@ -146,7 +146,7 @@ func (preview *Preview) UnmarshalJSON(content []byte) error {
 	return nil
 }
 
-// Store is the file. Another wtreef may share it, so every call reads it
+// Store is the file. Another Tree Glance may share it, so every call reads it
 // again, and a change is written over whatever is there by then.
 type Store struct {
 	path  string

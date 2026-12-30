@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"time"
 
-	"wtreef/internal/service"
+	"treeglance/internal/service"
 )
 
 const (
@@ -17,11 +17,11 @@ const (
 )
 
 const serviceUsage = `Usage:
-  wtreef service install     keep wtreef running, now and whenever you sign in
-  wtreef service restart     run the wtreef that is installed now, after an update
-  wtreef service status      say whether it is running
-  wtreef service uninstall   stop it, and don't start it again
-  wtreef service run         what is kept running, for systems with their own
+  treeglance service install     keep Tree Glance running, now and whenever you sign in
+  treeglance service restart     run the version that is installed now, after an update
+  treeglance service status      say whether it is running
+  treeglance service uninstall   stop it, and don't start it again
+  treeglance service run         what is kept running, for systems with their own
                              way to start programs
 
 Each account on a computer has its own, at an address of its own.
@@ -41,7 +41,7 @@ func runService(arguments []string) int {
 	case "uninstall":
 		status, _ := runningServer()
 		if err = service.Uninstall(ctx, status.PID); err == nil {
-			fmt.Println("wtreef: it no longer starts when you sign in")
+			fmt.Println("treeglance: it no longer starts when you sign in")
 		}
 	case "restart":
 		err = restartService(ctx)
@@ -56,7 +56,7 @@ func runService(arguments []string) int {
 		return 2
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
+		fmt.Fprintln(os.Stderr, "treeglance:", err)
 		return 1
 	}
 	return 0
@@ -80,7 +80,7 @@ func installService(ctx context.Context) error {
 		return err
 	}
 	if _, err := exec.LookPath("git"); err != nil {
-		return errors.New("git is not on the PATH, and wtreef needs it")
+		return errors.New("git is not on the PATH, and Tree Glance needs it")
 	}
 	isInstalled, err := service.IsInstalled(ctx)
 	if err != nil {
@@ -88,7 +88,7 @@ func installService(ctx context.Context) error {
 	}
 	status, isRunning := runningServer()
 	if isRunning && !isInstalled {
-		return fmt.Errorf("a wtreef is running already (process %d). Stop it, then run this again", status.PID)
+		return fmt.Errorf("Tree Glance is running already (process %d). Stop it, then run this again", status.PID)
 	}
 	takenPort, isMoved := ownPort(), false
 	if !isRunning {
@@ -102,7 +102,7 @@ func installService(ctx context.Context) error {
 	if err := waitForService(); err != nil {
 		return err
 	}
-	fmt.Printf("wtreef: running, and it starts when you sign in\n  %s/\n", ownPage())
+	fmt.Printf("treeglance: running, and it starts when you sign in\n  %s/\n", ownPage())
 	if isMoved {
 		fmt.Printf("  Another account or program has port %d, so this one is yours from now on.\n", takenPort)
 	}
@@ -118,7 +118,7 @@ func restartService(ctx context.Context) error {
 		return err
 	}
 	if !isInstalled {
-		return errors.New("it is not installed: run `wtreef service install`")
+		return errors.New("it is not installed: run `treeglance service install`")
 	}
 	program, err := serviceProgram()
 	if err != nil {
@@ -131,7 +131,7 @@ func restartService(ctx context.Context) error {
 	if err := waitForService(); err != nil {
 		return err
 	}
-	fmt.Println("wtreef: running again")
+	fmt.Println("treeglance: running again")
 	return nil
 }
 
@@ -143,26 +143,26 @@ func waitForService() error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("it was started but does not answer at %s/. Run `wtreef home` to see why", ownPage())
+	return fmt.Errorf("it was started but does not answer at %s/. Run `treeglance home` to see why", ownPage())
 }
 
 func serviceStatus(ctx context.Context) int {
 	isInstalled, err := service.IsInstalled(ctx)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
+		fmt.Fprintln(os.Stderr, "treeglance:", err)
 		return 1
 	}
 	status, isRunning := runningServer()
 	switch {
 	case isRunning && isInstalled:
-		fmt.Printf("wtreef: running, and it starts when you sign in\n  %s/\n  %s\n", ownPage(), status.Version)
+		fmt.Printf("treeglance: running, and it starts when you sign in\n  %s/\n  %s\n", ownPage(), status.Version)
 	case isRunning:
-		fmt.Printf("wtreef: running, but it does not start when you sign in\n  %s/\n  %s\n", ownPage(), status.Version)
+		fmt.Printf("treeglance: running, but it does not start when you sign in\n  %s/\n  %s\n", ownPage(), status.Version)
 	case isInstalled:
-		fmt.Println("wtreef: installed, but not running")
+		fmt.Println("treeglance: installed, but not running")
 		return 1
 	default:
-		fmt.Println("wtreef: not installed. Run `wtreef service install` to keep it running")
+		fmt.Println("treeglance: not installed. Run `treeglance service install` to keep it running")
 		return 1
 	}
 	return 0

@@ -16,9 +16,9 @@ import { folderSteps, localPullRequestSteps, webSteps } from "./steps.ts";
 import { mountView } from "./view.ts";
 import { readPickerAddress } from "./way-back.ts";
 
-/** index.html carries `<meta name="wtreef-mode">`, filled in by the server. */
+/** index.html carries `<meta name="treeglance-mode">`, filled in by the server. */
 function readMode(): Mode {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="wtreef-mode"]');
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="treeglance-mode"]');
   return meta?.content === "local" ? "local" : "web";
 }
 
@@ -41,13 +41,13 @@ function main(): void {
   const page = parsePage(window.location.pathname, window.location.search, mode === "local");
   const opening = createOpening(root, mode, look);
   if (page.kind === "home") {
-    document.title = "wtreef";
+    document.title = "Tree Glance";
     opening.start();
   } else if (page.kind === "notFound") {
-    document.title = "Not found · wtreef";
+    document.title = "Not found · Tree Glance";
     opening.showProblem({ code: "not_found", message: "This page does not exist.", advice: "A map's address looks like `/owner/repo/pull/123`." }, null, null);
   } else {
-    document.title = `${changeName(page.key)} · wtreef`;
+    document.title = `${changeName(page.key)} · Tree Glance`;
     if (mode === "local") void showLocal(root, opening, page.key);
     else if (page.key.kind === "pullRequest") void showOnWebsite(root, opening, page.key.reference);
   }

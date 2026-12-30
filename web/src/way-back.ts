@@ -5,9 +5,9 @@
 
 import { HOME_PATH } from "./address.ts";
 
-const PLACE_ITEM = "wtreef.picker";
-const LIST_ITEM = "wtreef.list";
-const FROM_ITEM = "wtreef.compare-from";
+const PLACE_ITEM = "treeglance.picker";
+const LIST_ITEM = "treeglance.list";
+const FROM_ITEM = "treeglance.compare-from";
 /** More than any list has; a guard against whatever else may be in storage. */
 const LINKS_MAX = 1000;
 

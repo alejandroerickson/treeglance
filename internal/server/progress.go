@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"sync"
 
-	"wtreef/internal/github"
+	"treeglance/internal/github"
 )
 
 const (

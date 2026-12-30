@@ -28,7 +28,7 @@ const (
 	// that is still running after it is showing its window.
 	settleDelay    = 2 * time.Second
 	sessionTimeout = 2 * time.Second
-	folderTitle    = "Which folder should wtreef show?"
+	folderTitle    = "Which folder should Tree Glance show?"
 )
 
 var (
@@ -74,7 +74,7 @@ func New(editor string) *Desktop {
 }
 
 // screen is what a program needs in its environment to find the person's
-// screen, besides what wtreef has in its own. A wtreef that was started at
+// screen, besides what Tree Glance has in its own. A Tree Glance that was started at
 // sign-in on Linux came before the desktop and knows of none; the desktop
 // tells systemd afterwards.
 func (desktop *Desktop) screen() (variables []string, isThere bool) {
@@ -102,7 +102,7 @@ func isWSL() bool {
 	return err == nil && strings.Contains(strings.ToLower(string(release)), "microsoft")
 }
 
-// OpenPage shows a page of wtreef's own in the browser. It is best effort:
+// OpenPage shows a page of Tree Glance's own in the browser. It is best effort:
 // the address is printed either way.
 func (desktop *Desktop) OpenPage(address string) {
 	for _, command := range desktop.pageCommands(address) {

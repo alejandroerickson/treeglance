@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"wtreef/internal/contain"
-	"wtreef/internal/github"
-	"wtreef/internal/prune"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/recent"
+	"treeglance/internal/contain"
+	"treeglance/internal/github"
+	"treeglance/internal/prune"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/recent"
 )
 
 const (
@@ -145,7 +145,7 @@ func (server *LocalServer) forgetFetched(entries []recent.Entry) {
 	}
 }
 
-/* ---- the repositories wtreef knows ---- */
+/* ---- the repositories Tree Glance knows ---- */
 
 // folderOrigins remembers which repository on GitHub a folder is a checkout
 // of, so that the picker does not start git in every folder each time it is
@@ -514,7 +514,7 @@ func describeGitHubError(err error) *Problem {
 	rateLimit := &github.RateLimitError{}
 	switch {
 	case errors.As(err, &rateLimit):
-		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub asks wtreef to wait.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
+		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub asks Tree Glance to wait.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
 	case errors.Is(err, github.ErrUpstream):
 		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub did not answer as it should.", Advice: "Check your connection, then try again. (" + err.Error() + ")"}
 	}

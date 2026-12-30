@@ -1,7 +1,7 @@
 // The addresses the app's window shows and the ones it sends to the browser,
-// and what crosses from the page to wtreef's program. No Electron in here.
+// and what crosses from the page to Tree Glance's program. No Electron in here.
 
-export const PAGE_SCHEME = "wtreef";
+export const PAGE_SCHEME = "treeglance";
 export const PAGE_ORIGIN = `${PAGE_SCHEME}://app`;
 
 function parse(address: string): URL | null {
@@ -12,7 +12,7 @@ function parse(address: string): URL | null {
   }
 }
 
-/** One of wtreef's own pages, which is all a window ever shows. */
+/** One of Tree Glance's own pages, which is all a window ever shows. */
 export function isOwnPage(address: string): boolean {
   const parsed = parse(address);
   return parsed !== null && parsed.protocol === `${PAGE_SCHEME}:` && parsed.host === "app" && parsed.username === "" && parsed.password === "";
@@ -49,6 +49,6 @@ export function problemAnswer(isAPI: boolean, status: number, code: string, mess
   if (isAPI) {
     return new Response(JSON.stringify({ error: code, message, advice }), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   }
-  const page = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>wtreef</title><p><b>${escapeHTML(message)}</b> ${escapeHTML(advice)}</p>`;
+  const page = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>Tree Glance</title><p><b>${escapeHTML(message)}</b> ${escapeHTML(advice)}</p>`;
   return new Response(page, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }

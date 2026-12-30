@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { FileKind, LeafKind, type MapFile } from "./files.ts";
 
-export const TINY_FIXTURE = "wtreef-example-1.json";
+export const TINY_FIXTURE = "treeglance-example-1.json";
 export const REAL_FIXTURE = "l2beat-l2beat-13157.json";
 
 /** Returns a fresh parsed copy of a fixture, so tests can mutate it freely. */

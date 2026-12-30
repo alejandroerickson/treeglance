@@ -1,11 +1,11 @@
 {
   "version": 1,
   "pullRequest": {
-    "owner": "wtreef",
+    "owner": "treeglance",
     "repo": "example",
     "number": 1,
     "title": "Hand-written fixture: every node kind and file status",
-    "url": "https://github.com/wtreef/example/pull/1",
+    "url": "https://github.com/treeglance/example/pull/1",
     "author": "fixture",
     "state": "merged",
     "baseRef": "main",

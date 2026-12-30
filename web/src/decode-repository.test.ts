@@ -27,7 +27,7 @@ const repository = () => ({
 
 const folder = () => ({ folder: "/code/l2beat", place: "~/l2beat", headRef: "blobs-page", headSha: SHA, committedAt: AT, baseRef: "origin/main", ahead: 3, uncommitted: 30 });
 
-test("decodes the repositories wtreef knows", () => {
+test("decodes the repositories Tree Glance knows", () => {
   assert.deepEqual(decodeRepositories({ repositories: [{ owner: "l2beat", repo: "l2beat", folders: 2 }] }), [{ owner: "l2beat", repo: "l2beat", folders: 2 }]);
   assert.deepEqual(decodeRepositories({ repositories: [] }), []);
   assert.throws(() => decodeRepositories({ repositories: [{ owner: "-", repo: "l2beat", folders: 0 }] }), /must name a repository/);

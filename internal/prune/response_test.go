@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 func testPullRequest(t *testing.T, files []pullrequest.ChangedFile, changedFiles int64) pullrequest.PullRequest {

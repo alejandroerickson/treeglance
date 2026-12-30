@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: each test builds a real repository in a temp directory with

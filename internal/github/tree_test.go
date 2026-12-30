@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 func testRepositoryAndSHA(t *testing.T) (pullrequest.Repository, pullrequest.CommitSHA) {

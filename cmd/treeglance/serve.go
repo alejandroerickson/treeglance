@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"wtreef/internal/cache"
-	"wtreef/internal/github"
-	"wtreef/internal/server"
+	"treeglance/internal/cache"
+	"treeglance/internal/github"
+	"treeglance/internal/server"
 )
 
 const (
@@ -50,7 +50,7 @@ func runServe(arguments []string, token string) int {
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "wtreef:", err)
+		fmt.Fprintln(os.Stderr, "treeglance:", err)
 		return 2
 	}
 	if parsed.version {
@@ -67,7 +67,7 @@ func runServe(arguments []string, token string) int {
 }
 
 func parseOptions(arguments []string, token string) (options, error) {
-	flags := flag.NewFlagSet("wtreef serve", flag.ContinueOnError)
+	flags := flag.NewFlagSet("treeglance serve", flag.ContinueOnError)
 	parsed := options{token: token}
 	flags.StringVar(&parsed.listenAddress, "listen", defaultListenAddress, "address to listen on")
 	flags.StringVar(&parsed.cacheDirectory, "cache-dir", "", "directory for the on-disk tree cache (required)")
@@ -90,7 +90,7 @@ func parseOptions(arguments []string, token string) (options, error) {
 
 func validateOptions(parsed options) error {
 	if parsed.token == "" {
-		return errors.New("GITHUB_TOKEN is required, e.g. GITHUB_TOKEN=$(gh auth token) wtreef serve ...")
+		return errors.New("GITHUB_TOKEN is required, e.g. GITHUB_TOKEN=$(gh auth token) treeglance serve ...")
 	}
 	if strings.ContainsFunc(parsed.token, isInvalidTokenCharacter) {
 		return errors.New("GITHUB_TOKEN contains whitespace or control characters")

@@ -21,4 +21,4 @@ const bridge: AppBridge = {
   },
 };
 
-contextBridge.exposeInMainWorld("wtreefApp", bridge);
+contextBridge.exposeInMainWorld("treeGlanceApp", bridge);

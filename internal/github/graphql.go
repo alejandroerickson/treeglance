@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"wtreef/internal/contain"
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/contain"
+	"treeglance/internal/pullrequest"
 )
 
 const (

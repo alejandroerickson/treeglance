@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 func TestParsePullRequestArgument(t *testing.T) {

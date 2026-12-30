@@ -1,5 +1,5 @@
 ---
-name: wtreef
+name: Tree Glance
 description: A change drawn as one fixed map of its files, with gray chrome and two data colors the reader chooses.
 colors:
   # Dark theme, neutrals. Dark is the default theme.
@@ -205,17 +205,17 @@ components:
     rounded: "{rounded.control}"
 ---
 
-# Design System: wtreef
+# Design System: Tree Glance
 
 ## Overview
 
 **Creative North Star: "The Map That Stays Put"**
 
-wtreef draws a change as one map of its files. The map is laid out once and fills the window. Everything the reader does afterwards moves a camera over it. What floats over the map never moves it, so a file is where it was last seen. The design exists to keep that map readable at a glance: the data is the only thing with color, and everything around it is gray.
+Tree Glance draws a change as one map of its files. The map is laid out once and fills the window. Everything the reader does afterwards moves a camera over it. What floats over the map never moves it, so a file is where it was last seen. The design exists to keep that map readable at a glance: the data is the only thing with color, and everything around it is gray.
 
 The chrome is quiet on purpose. Buttons, chips, focus rings, selection and errors use only the ground color, the text color and the grays between them. The reader chooses which two colors mean "lines added" and "lines deleted", so the chrome cannot have a hue of its own without clashing with one of the pairs. What floats over the map (the panel, the controls, the where-you-are pill, the tooltip) is frosted glass, so the map still shows through it, blurred and darkened.
 
-There are two themes, dark and light, with the same rules and different values. Dark is the default. The type is each operating system's own sans, because wtreef is one binary with no dependencies that has to work offline on four operating systems, so it ships no font.
+There are two themes, dark and light, with the same rules and different values. Dark is the default. The type is each operating system's own sans, because Tree Glance is one binary with no dependencies that has to work offline on four operating systems, so it ships no font.
 
 **Key Characteristics:**
 - One fixed map, edge to edge. Moving is a camera flight, never a new layout.
@@ -270,7 +270,7 @@ Each name exists once per theme (`dark-…` and `light-…`).
 **Body Font:** the same system sans.
 **Label/Mono Font:** the system mono (`ui-monospace`, `SF Mono`, Menlo, Consolas), at 0.94em.
 
-**Character:** Plain and native. wtreef is one binary with no dependencies, runs offline and installs on four operating systems, so it ships no font file and looks like the system it runs on.
+**Character:** Plain and native. Tree Glance is one binary with no dependencies, runs offline and installs on four operating systems, so it ships no font file and looks like the system it runs on.
 
 ### Hierarchy
 
@@ -303,7 +303,7 @@ The map is laid out in the whole window, 12px inside its edges. The chrome float
 - **Inside the panel:** 14px side padding, 14px between sections, 6px between chips, 8px between the parts of a row. Sections of the list and the foot are divided by a 1px line.
 - **On the map:** tiles are separated by a gap of at most 1px, and areas by a gap of at most 2px, both in the ground color. A file label is drawn only when its tile is at least 40 by 20px, an area label only at 52 by 28px. A file name is written whole, or without the start its neighbors share, or without its ending; a stump of a few letters is left out. Outside the current area only files covering at least 1.2 percent of the window are named, without counts, so a small change can be read from where it opens.
 - **Pages without a map** use the bare ground, with no glass. The opening page of somebody new is a single column up to 720px wide.
-- **The picker** is the opening page once wtreef knows a repository. A rail 264px wide on the left: Recent, then each repository once, with the lists of the chosen one under it (Pull requests, Branches, Commits, Tags, Folders). A column up to 860px wide on the right: the box, a page title and one list. Where the reader is, is in the address. Under 900px the rail lies above the list.
+- **The picker** is the opening page once Tree Glance knows a repository. A rail 264px wide on the left: Recent, then each repository once, with the lists of the chosen one under it (Pull requests, Branches, Commits, Tags, Folders). A column up to 860px wide on the right: the box, a page title and one list. Where the reader is, is in the address. Under 900px the rail lies above the list.
 - **The picker and the map are two pages.** Nothing of the picker lies over a map. Back on the map returns to the picker as it was left, with the row that was opened marked.
 - **What a thing is compared with is chosen for that thing alone**, on its row (Compare with…, shown when the row is pointed at or has the focus) or on the map (Change). No control sets it for a whole list. While it is being chosen the page says for what, only branches, tags and commits can be picked, and the rows are plain: no small map, no counts.
 

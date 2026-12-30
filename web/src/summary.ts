@@ -116,7 +116,7 @@ function compareWithGitHub(pullRequest: PullRequest, onGitHub: ChangeSummary): s
 function missingFrom(data: PullRequestData): string[] {
   const notes: string[] = [];
   if (data.truncatedFiles) {
-    notes.push(`Not every file is here: GitHub lists only the first ${formatCount(GITHUB_FILES_MAX)}. wtreef on your own computer shows all of them.`);
+    notes.push(`Not every file is here: GitHub lists only the first ${formatCount(GITHUB_FILES_MAX)}. Tree Glance on your own computer shows all of them.`);
   }
   if (data.truncatedTree) notes.push("The repository is too large for GitHub to list, so some untouched files are missing.");
   return notes;

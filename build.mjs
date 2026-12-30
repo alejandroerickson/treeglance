@@ -1,4 +1,4 @@
-// Builds wtreef into bin/, the same way on every system and without make:
+// Builds Tree Glance into bin/, the same way on every system and without make:
 //
 //   node build.mjs                    everything
 //   node build.mjs web                the page only, into web/dist
@@ -13,6 +13,8 @@ import { join } from "node:path";
 /** The GitHub client speaks HTTP/1.1, so leave out net/http's HTTP/2 (~550 KB). */
 const GO_FLAGS = ["-trimpath", "-tags=nethttpomithttp2", "-ldflags=-s -w"];
 const DIST = "web/dist";
+/** Minifying drops comments, so the notice that goes with every copy of the page is put back on top. */
+const NOTICE = "/*! Tree Glance. MIT License. Copyright (c) 2026 Mateusz Radomski, Copyright (c) 2026 Alejandro Erickson. The whole license and the notices: /licenses.txt */";
 
 const [part = "all", output] = process.argv.slice(2);
 if (!["all", "web", "server"].includes(part)) {
@@ -34,13 +36,13 @@ async function buildWeb() {
   for (const name of readdirSync(DIST)) {
     if (name !== ".gitkeep") rmSync(join(DIST, name), { recursive: true });
   }
-  await esbuild.build({ entryPoints: ["web/src/main.ts"], bundle: true, minify: true, target: "es2022", outfile: `${DIST}/app.js`, logLevel: "info" });
+  await esbuild.build({ entryPoints: ["web/src/main.ts"], bundle: true, minify: true, target: "es2022", outfile: `${DIST}/app.js`, banner: { js: NOTICE }, logLevel: "info" });
   cpSync("web/static", DIST, { recursive: true });
 }
 
 function buildServer() {
   const isWindows = (process.env.GOOS ?? process.platform).startsWith("win");
-  const file = output ?? join("bin", isWindows ? "wtreef.exe" : "wtreef");
-  execFileSync("go", ["build", ...GO_FLAGS, "-o", file, "./cmd/wtreef"], { stdio: "inherit" });
+  const file = output ?? join("bin", isWindows ? "treeglance.exe" : "treeglance");
+  execFileSync("go", ["build", ...GO_FLAGS, "-o", file, "./cmd/treeglance"], { stdio: "inherit" });
   console.log(`built ${file}`);
 }

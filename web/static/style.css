@@ -1,4 +1,4 @@
-/* wtreef. The rules behind this are in DESIGN.md: gray chrome, two data
+/* Tree Glance. The rules behind this are in DESIGN.md: gray chrome, two data
    colors that the reader picks, glass only over the map, corners of 8, 4 and
    2 pixels. The colors are set on <html> by look.ts, so that the page and the
    canvas share them; the fallbacks here only cover the moment before that. */
@@ -1332,7 +1332,7 @@ a.panel-source:hover {
   grid-column: 2;
 }
 
-/* The way to GitHub's page where wtreef is let in to more repositories. */
+/* The way to GitHub's page where Tree Glance is let in to more repositories. */
 .notice-more {
   justify-self: start;
   color: var(--fg);
@@ -1640,7 +1640,7 @@ button.change {
   gap: 8px;
 }
 
-/* ---- the picker: the page without a map, once wtreef knows a repository ---- */
+/* ---- the picker: the page without a map, once Tree Glance knows a repository ---- */
 
 /* Until the server says whether this is the picker, neither page is shown. */
 .opening.is-waiting .opening-column {

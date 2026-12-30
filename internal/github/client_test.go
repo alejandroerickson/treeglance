@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/contain"
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/contain"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: a fake GitHub (httptest.Server) answers GraphQL and REST

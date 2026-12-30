@@ -12,9 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"wtreef/internal/cache"
-	"wtreef/internal/github"
-	"wtreef/internal/pullrequest"
+	notices "treeglance"
+	"treeglance/internal/cache"
+	"treeglance/internal/github"
+	"treeglance/internal/pullrequest"
 )
 
 const (
@@ -24,6 +25,7 @@ const (
 	apiPullRequestPrefix = "/api/pr/"
 	apiProgressPrefix    = "/api/progress/"
 	assetsPrefix         = "/assets/"
+	licensesPath         = "/licenses.txt"
 	healthPath           = "/healthz"
 
 	readHeaderTimeout = 5 * time.Second
@@ -137,6 +139,8 @@ func (server *Server) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 		server.assets.servePage(writer)
 	case path == healthPath:
 		serveHealth(writer)
+	case path == licensesPath:
+		serveLicenses(writer)
 	case strings.HasPrefix(path, assetsPrefix):
 		server.assets.serveAsset(writer, request, strings.TrimPrefix(path, assetsPrefix))
 	case isPullRequestPagePath(path):
@@ -167,6 +171,14 @@ func serveHealth(writer http.ResponseWriter) {
 	writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	writer.Header().Set("Cache-Control", "no-store")
 	writeBody(writer, http.StatusOK, []byte("ok"))
+}
+
+// serveLicenses sends the license and the notices, which go with every copy
+// of the program and of its page.
+func serveLicenses(writer http.ResponseWriter) {
+	writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	writer.Header().Set("Cache-Control", "no-cache")
+	writeBody(writer, http.StatusOK, []byte(notices.Licenses()))
 }
 
 func serveNotFound(writer http.ResponseWriter, isAPI bool) {

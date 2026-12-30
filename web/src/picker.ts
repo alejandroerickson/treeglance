@@ -1,4 +1,4 @@
-// The picker: the page where a change is chosen, once wtreef knows a
+// The picker: the page where a change is chosen, once Tree Glance knows a
 // repository. A rail lists what was opened before and each repository with
 // its lists; the column beside it has the box and one list. What a row is
 // compared with is chosen row by row: "Compare with…" asks about that one
@@ -75,7 +75,7 @@ const NOTHING_IN: Readonly<Record<ListKind, string>> = {
 const WORDS_FOR_RECENT = "Paste a link from GitHub, or a folder's path";
 const WORDS_FOR_LIST = "Paste a link from GitHub, or find in this list";
 /** Marks the history entry that "Compare with…" made, so that Cancel can go back over it. */
-const COMPARE_STATE = "wtreef-compare";
+const COMPARE_STATE = "treeglance-compare";
 
 /** What the picker has asked about one repository: `undefined` before it asks, `null` while the answer is on its way. */
 interface Loaded {
@@ -169,7 +169,7 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
 
   const knownAs = (name: RepositoryName): KnownRepository => known.find((one) => repositoryId(one) === repositoryId(name)) ?? { owner: name.owner, repo: name.repo, folders: 0 };
 
-  /** The repositories in the rail: the ones wtreef knows, and the one in the address when that is another. */
+  /** The repositories in the rail: the ones Tree Glance knows, and the one in the address when that is another. */
   const shownRepositories = (): KnownRepository[] => {
     const { repository } = place;
     if (repository === null || known.some((one) => repositoryId(one) === repositoryId(repository))) return [...known];
@@ -434,7 +434,7 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     }
     findingFor = null;
     if (!isStillAsked()) return;
-    const unknown: Problem = { code: "not_found", message: "wtreef knows no repository on GitHub for this folder.", advice: "What a folder can be compared with is listed from GitHub." };
+    const unknown: Problem = { code: "not_found", message: "Tree Glance knows no repository on GitHub for this folder.", advice: "What a folder can be compared with is listed from GitHub." };
     content.replaceChildren(chooseNotice(subject), ...problemNotice(unknown, null));
   };
 
@@ -560,7 +560,7 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     const words = isListing ? WORDS_FOR_LIST : WORDS_FOR_RECENT;
     input.placeholder = words;
     host.label.textContent = words;
-    document.title = repository === null ? "wtreef" : `${repository.owner}/${repository.repo} · wtreef`;
+    document.title = repository === null ? "Tree Glance" : `${repository.owner}/${repository.repo} · Tree Glance`;
     // The map's way back is to a list, not into the middle of a question.
     if (subject === null) rememberPickerAddress(pickerAddress(place));
     if (repository !== null) drawRepository(repository);

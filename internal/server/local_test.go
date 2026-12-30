@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/desktop"
-	"wtreef/internal/github"
-	"wtreef/internal/localgit"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/recent"
+	"treeglance/internal/desktop"
+	"treeglance/internal/github"
+	"treeglance/internal/localgit"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/recent"
 )
 
 // fakeFolder stands in for a checkout.
@@ -155,7 +155,7 @@ func newLocalWorld(t *testing.T, change func(config *LocalConfig)) *localWorld {
 	world := &localWorld{
 		folder: folder,
 		branch: &fakeFolder{snapshot: localgit.Snapshot{
-			Name: "wtreef", Root: folder, HeadRef: "local-mode", BaseRef: "origin/main",
+			Name: "treeglance", Root: folder, HeadRef: "local-mode", BaseRef: "origin/main",
 			BaseSHA: testHeadSHA, HeadSHA: testHeadSHA, Uncommitted: true, Additions: 4, Deletions: 1,
 			Files: []pullrequest.ChangedFile{file.WithLines(50)}, Tree: tree,
 		}},
@@ -329,7 +329,7 @@ func TestLocalSaysWhatIsWrongWithAFolder(t *testing.T) {
 	if problem := answer[problemBody](t, world.read(t, recent.Key{Folder: world.folder}), http.StatusConflict); problem.Error != "nothing_to_compare" {
 		t.Fatalf("no base: %+v", problem)
 	}
-	// The reader is the person who ran wtreef, so unlike on the website the message says what broke.
+	// The reader is the person who ran Tree Glance, so unlike on the website the message says what broke.
 	world.branch.panics = "assertion failed: a bug"
 	if problem := answer[problemBody](t, world.read(t, recent.Key{Folder: world.folder}), http.StatusInternalServerError); problem.Error != "internal_error" || !strings.Contains(problem.Advice, "a bug") {
 		t.Fatalf("a bug: %+v", problem)
@@ -384,8 +384,8 @@ func TestLocalReportsProgressAndStopsWhenAsked(t *testing.T) {
 
 func TestLocalFindsADroppedFolder(t *testing.T) {
 	world := newLocalWorld(t, nil)
-	dropped := map[string]any{"name": "wtreef", "entries": []string{"src"}}
-	if problem := answer[problemBody](t, world.ask("POST", "/api/folders/find", dropped), http.StatusNotFound); !strings.Contains(problem.Message, "wtreef") {
+	dropped := map[string]any{"name": "treeglance", "entries": []string{"src"}}
+	if problem := answer[problemBody](t, world.ask("POST", "/api/folders/find", dropped), http.StatusNotFound); !strings.Contains(problem.Message, "treeglance") {
 		t.Fatalf("nothing found: %+v", problem)
 	}
 	other := t.TempDir()
@@ -415,6 +415,7 @@ func TestLocalRoutes(t *testing.T) {
 	}{
 		{"http://localhost:3753/", http.StatusOK},
 		{"http://localhost:3753/healthz", http.StatusOK},
+		{"http://localhost:3753/licenses.txt", http.StatusOK},
 		{"http://localhost:3753/api/status", http.StatusOK},
 		{"http://localhost:3753/assets/app.js", http.StatusOK},
 		{"http://localhost:3753/folder?path=/code", http.StatusOK},
@@ -450,7 +451,7 @@ func TestLocalRoutes(t *testing.T) {
 
 func TestLocalPageCarriesMode(t *testing.T) {
 	assets := testAssets()
-	assets["index.html"].Data = []byte(`<meta name="wtreef-mode" content="{{MODE}}"><script src="/assets/app.js?v={{VERSION}}"></script>`)
+	assets["index.html"].Data = []byte(`<meta name="treeglance-mode" content="{{MODE}}"><script src="/assets/app.js?v={{VERSION}}"></script>`)
 	world := newLocalWorld(t, func(config *LocalConfig) { config.Assets = assets })
 	if body := world.ask("GET", "/", nil).Body.String(); !strings.Contains(body, `content="local"`) {
 		t.Fatalf("local page = %s", body)

@@ -1,4 +1,4 @@
-// The website's network calls (`wtreef serve`): a pull request, and how far
+// The website's network calls (`treeglance serve`): a pull request, and how far
 // building it has come. api-local.ts has the ones of the local server.
 // Every outcome becomes a tagged result, so the page can say something
 // specific for each and never sees a raw exception.
@@ -63,7 +63,7 @@ async function fetchProgress(path: string): Promise<LoadProgress | null> {
   try {
     return decodeLoadProgress(json);
   } catch (error) {
-    console.error("wtreef: progress violates docs/wire-format.md", error);
+    console.error("treeglance: progress violates docs/wire-format.md", error);
     return null;
   }
 }
@@ -87,7 +87,7 @@ async function fetchData(path: string): Promise<FetchResult> {
     return { kind: "apiError", error };
   } catch (error) {
     // A contract violation is a server bug: surface it for whoever is debugging, show a calm message to everyone else.
-    console.error("wtreef: response violates docs/wire-format.md", error);
+    console.error("treeglance: response violates docs/wire-format.md", error);
     return { kind: "invalidResponse", httpStatus: response.status };
   }
 }

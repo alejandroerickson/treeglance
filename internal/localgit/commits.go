@@ -15,15 +15,15 @@ import (
 	"syscall"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 const (
 	// tokenVariable hands the token to credentialHelper through the
 	// environment: arguments are visible to every user of the machine.
-	tokenVariable = "WTREEF_GIT_TOKEN"
-	// ownerName holds the process id of the wtreef that last wrote to a store.
-	ownerName = "wtreef.pid"
+	tokenVariable = "TREEGLANCE_GIT_TOKEN"
+	// ownerName holds the process id of the Tree Glance that last wrote to a store.
+	ownerName = "treeglance.pid"
 	// abandonedAge is longer than any fetch may take, so a lock this old is
 	// nobody's, even when its process id is another program's by now.
 	abandonedAge     = 2 * time.Hour
@@ -125,7 +125,7 @@ func isRunning(pid int) bool {
 func (store *CommitStore) Fetch(
 	ctx context.Context, url string, token string, name string, base pullrequest.CommitSHA, head pullrequest.CommitSHA, progress io.Writer,
 ) error {
-	baseRef, headRef := "refs/wtreef/"+name+"/base", "refs/wtreef/"+name+"/head"
+	baseRef, headRef := "refs/treeglance/"+name+"/base", "refs/treeglance/"+name+"/head"
 	if store.pointsAt(ctx, baseRef, base) && store.pointsAt(ctx, headRef, head) {
 		return nil
 	}
@@ -189,7 +189,7 @@ func (store *CommitStore) Forget(ctx context.Context, name string) error {
 	if err := store.claim(ctx); err != nil {
 		return err
 	}
-	for _, ref := range []string{"refs/wtreef/" + name + "/base", "refs/wtreef/" + name + "/head"} {
+	for _, ref := range []string{"refs/treeglance/" + name + "/base", "refs/treeglance/" + name + "/head"} {
 		if _, err := store.git(ctx, "update-ref", "-d", ref); err != nil {
 			return err
 		}

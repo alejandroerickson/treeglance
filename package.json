@@ -1,5 +1,5 @@
 {
-  "name": "wtreef-web",
+  "name": "treeglance-web",
   "private": true,
   "type": "module",
   "description": "Build-time tooling only. Nothing here ships at runtime.",

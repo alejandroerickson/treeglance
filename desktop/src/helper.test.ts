@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { helperEnvironment, parsePort } from "./helper.ts";
 
-const FILES = { program: "/app/helper/wtreef", git: "/app/git" };
+const FILES = { program: "/app/helper/treeglance", git: "/app/git" };
 
 test("the program gets the app's own git, and no login from wherever the app was started", () => {
   const environment = helperEnvironment({ PATH: "/usr/bin:/bin", GH_TOKEN: "from-a-terminal", GITHUB_TOKEN: "also", HOME: "/Users/someone" }, FILES, "darwin");
@@ -23,8 +23,8 @@ test("a folder that is on the path already is not added again", () => {
 });
 
 test("the port is read from the line where the program says its address", () => {
-  assert.equal(parsePort("wtreef: choose a pull request or a folder\n  http://localhost:51234/\n"), 51234);
-  assert.equal(parsePort("wtreef: choose a pull request or a folder\n  http://loc"), null);
+  assert.equal(parsePort("treeglance: choose a pull request or a folder\n  http://localhost:51234/\n"), 51234);
+  assert.equal(parsePort("treeglance: choose a pull request or a folder\n  http://loc"), null);
   assert.equal(parsePort("  http://localhost:99999/\n"), null);
   assert.equal(parsePort("  http://example.com:80/\n"), null);
 });

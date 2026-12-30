@@ -7,10 +7,10 @@ import (
 	"errors"
 	"net/http"
 
-	"wtreef/internal/github"
-	"wtreef/internal/localgit"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/server"
+	"treeglance/internal/github"
+	"treeglance/internal/localgit"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/server"
 )
 
 // storeNameBytes of a hash tell any two comparisons of a repository apart.

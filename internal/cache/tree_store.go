@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 const (

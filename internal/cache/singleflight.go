@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"wtreef/internal/contain"
+	"treeglance/internal/contain"
 )
 
 // Group coalesces concurrent calls with the same key into one execution of

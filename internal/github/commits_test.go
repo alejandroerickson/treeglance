@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 func TestFetchPullRequestMetadataPrivacy(t *testing.T) {

@@ -23,7 +23,7 @@ const ARCHIVES = {
 
 /**
  * Git Credential Manager comes in the same folder and is two thirds of it: a
- * .NET program with its own windows. wtreef gives git its token itself, so it
+ * .NET program with its own windows. Tree Glance gives git its token itself, so it
  * is left out. These match its files and nothing of git's.
  */
 const CREDENTIAL_MANAGER = [/\.dll$/, /^lib.*\.dylib$/, /^git-credential-manager/, /^createdump$/, /^uninstall\.sh$/, /^NOTICE$/, /^[a-z]{2}(-[A-Za-z]+)?$/];

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 const (

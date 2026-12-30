@@ -21,9 +21,9 @@ func printVersion() {
 // versionText names the release, if any, and the commit the go command
 // stamped into the binary. buildInfo may be nil.
 func versionText(release string, buildInfo *debug.BuildInfo) string {
-	text := "wtreef development build"
+	text := "Tree Glance development build"
 	if release != "" {
-		text = "wtreef " + release
+		text = "Tree Glance " + release
 	}
 	if buildInfo == nil {
 		return text

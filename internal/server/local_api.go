@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"wtreef/internal/contain"
-	"wtreef/internal/desktop"
-	"wtreef/internal/localgit"
-	"wtreef/internal/prune"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/recent"
+	"treeglance/internal/contain"
+	"treeglance/internal/desktop"
+	"treeglance/internal/localgit"
+	"treeglance/internal/prune"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/recent"
 )
 
 const (
@@ -61,7 +61,7 @@ func (server *LocalServer) serveAPI(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	if !isFromOwnPage(request) {
-		writeProblem(writer, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "Another page asked for this.", Advice: "wtreef answers only to its own pages."})
+		writeProblem(writer, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "Another page asked for this.", Advice: "Tree Glance answers only to its own pages."})
 		return
 	}
 	if id, isJob := strings.CutPrefix(path, changesPrefix); isJob {
@@ -73,7 +73,7 @@ func (server *LocalServer) serveAPI(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	if !isFromThisComputer(request) {
-		writeProblem(writer, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "This works only on the computer that wtreef runs on.", Advice: ""})
+		writeProblem(writer, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "This works only on the computer that Tree Glance runs on.", Advice: ""})
 		return
 	}
 	if named, isRepository := strings.CutPrefix(path, repositoriesPrefix); isRepository {
@@ -122,7 +122,7 @@ func (server *LocalServer) writeFailure(writer http.ResponseWriter, request *htt
 	if !errors.As(err, &problem) {
 		problem = &Problem{Code: "local_error", Status: http.StatusInternalServerError, Title: "Something went wrong.", Advice: err.Error()}
 		if errors.Is(err, contain.ErrPanicked) {
-			problem = &Problem{Code: "internal_error", Status: http.StatusInternalServerError, Title: "wtreef hit a bug.", Advice: err.Error()}
+			problem = &Problem{Code: "internal_error", Status: http.StatusInternalServerError, Title: "Tree Glance hit a bug.", Advice: err.Error()}
 		}
 	}
 	if problem.Status >= http.StatusInternalServerError && request.Context().Err() == nil {
@@ -215,7 +215,7 @@ func (server *LocalServer) forget(request *http.Request) (any, error) {
 /* ---- folders ---- */
 
 // openedFolders are the ones the person named: only these are read. A link on
-// another website can lead to a folder's page, but not make wtreef run git in
+// another website can lead to a folder's page, but not make Tree Glance run git in
 // a folder that somebody else chose.
 type openedFolders struct {
 	recent *recent.Store
@@ -288,17 +288,17 @@ func describeFolderFailure(path string, err error) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return problem("not_found", http.StatusNotFound, "There is no folder at that path.", "Check it, or drop the folder on this page.")
 	case errors.Is(err, fs.ErrPermission):
-		return problem("not_found", http.StatusNotFound, "wtreef is not allowed to read "+name+".", "Check who can open the folder.")
+		return problem("not_found", http.StatusNotFound, "Tree Glance is not allowed to read "+name+".", "Check who can open the folder.")
 	case errors.Is(err, localgit.ErrNotRepository):
 		return problem("not_a_repository", http.StatusNotFound, "There is no git repository in "+name+".",
-			"wtreef needs one to know what changed. Drop a folder that has one.")
+			"Tree Glance needs one to know what changed. Drop a folder that has one.")
 	case errors.Is(err, localgit.ErrNoCommits):
 		return problem("nothing_to_compare", http.StatusConflict, "There are no commits in "+name+" yet.", "Make the first one, then try again.")
 	case errors.Is(err, localgit.ErrNoBase):
-		return problem("nothing_to_compare", http.StatusConflict, "wtreef can't tell what to compare "+name+" with.",
-			"It has no main or master branch. Run `wtreef -base <branch>` in the folder to name another.")
+		return problem("nothing_to_compare", http.StatusConflict, "Tree Glance can't tell what to compare "+name+" with.",
+			"It has no main or master branch. Run `treeglance -base <branch>` in the folder to name another.")
 	case errors.Is(err, localgit.ErrGitMissing):
-		return problem("local_error", http.StatusInternalServerError, "wtreef can't find git.", "Install it, then try again.")
+		return problem("local_error", http.StatusInternalServerError, "Tree Glance can't find git.", "Install it, then try again.")
 	case errors.Is(err, context.Canceled):
 		return problem("cancelled", http.StatusConflict, "Cancelled.", "")
 	case errors.Is(err, contain.ErrPanicked):
@@ -348,7 +348,7 @@ func (server *LocalServer) findFolders(request *http.Request) (any, error) {
 		return nil, failure
 	}
 	if len(found) == 0 {
-		return nil, &Problem{Code: "not_found", Status: http.StatusNotFound, Title: "wtreef can't find where " + dropped.Name + " is.",
+		return nil, &Problem{Code: "not_found", Status: http.StatusNotFound, Title: "Tree Glance can't find where " + dropped.Name + " is.",
 			Advice: "A browser passes on a folder's name, not its path. Paste its path here."}
 	}
 	return struct {
@@ -386,8 +386,8 @@ func (server *LocalServer) openInEditor(request *http.Request) (any, error) {
 	}
 	err := server.config.Desktop.OpenInEditor(path)
 	if errors.Is(err, desktop.ErrNoEditor) {
-		return nil, &Problem{Code: "local_error", Status: http.StatusInternalServerError, Title: "wtreef found no editor to open it with.",
-			Advice: "Set `WTREEF_EDITOR` to its command, and start wtreef again."}
+		return nil, &Problem{Code: "local_error", Status: http.StatusInternalServerError, Title: "Tree Glance found no editor to open it with.",
+			Advice: "Set `TREEGLANCE_EDITOR` to its command, and start Tree Glance again."}
 	}
 	if err != nil {
 		return nil, &Problem{Code: "local_error", Status: http.StatusInternalServerError, Title: "The editor did not open.", Advice: err.Error()}
@@ -428,7 +428,7 @@ func (server *LocalServer) startChange(request *http.Request) (any, error) {
 		return nil, err
 	}
 	if !isFromThisComputer(request) && !server.isShown(key) {
-		return nil, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "This change is not shared.", Advice: "Ask whoever runs wtreef for the address of the one that is."}
+		return nil, &Problem{Code: "forbidden", Status: http.StatusForbidden, Title: "This change is not shared.", Advice: "Ask whoever runs Tree Glance for the address of the one that is."}
 	}
 	ticketID := ""
 	if key.PullRequest != nil {
@@ -455,7 +455,7 @@ func (server *LocalServer) startChange(request *http.Request) (any, error) {
 		})
 	}
 	if ticketID == "" {
-		return nil, &Problem{Code: "busy", Status: http.StatusServiceUnavailable, Title: "wtreef is busy with other changes.", Advice: "Try again when they are done."}
+		return nil, &Problem{Code: "busy", Status: http.StatusServiceUnavailable, Title: "Tree Glance is busy with other changes.", Advice: "Try again when they are done."}
 	}
 	return struct {
 		ID string `json:"id"`
@@ -479,7 +479,7 @@ func (server *LocalServer) isShown(key recent.Key) bool {
 func (server *LocalServer) serveJob(writer http.ResponseWriter, request *http.Request, id string) {
 	asked := server.jobs.get(id)
 	if asked == nil {
-		writeProblem(writer, &Problem{Code: "not_found", Status: http.StatusNotFound, Title: "wtreef no longer knows about this.", Advice: "Reload the page."})
+		writeProblem(writer, &Problem{Code: "not_found", Status: http.StatusNotFound, Title: "Tree Glance no longer knows about this.", Advice: "Reload the page."})
 		return
 	}
 	switch request.Method {

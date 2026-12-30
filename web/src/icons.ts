@@ -81,7 +81,7 @@ export function icon(name: IconName): SVGElement {
   return copy;
 }
 
-/** wtreef's mark: a map of three tiles, in the reader's colors (style.css fills them). */
+/** Tree Glance's mark: a map of three tiles, in the reader's colors (style.css fills them). */
 export function mark(size: number): SVGElement {
   const svg = svgElement("svg", { class: "mark", viewBox: "0 0 20 20", width: String(size), height: String(size), "aria-hidden": "true", focusable: "false" });
   svg.append(

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"wtreef/internal/server"
+	"treeglance/internal/server"
 )
 
 // newAccount gives the test a configuration folder of its own.
@@ -17,8 +17,8 @@ func newAccount(t *testing.T) {
 	}
 }
 
-// takePort takes a free port among those of wtreef, from the last one down: a
-// wtreef may be running on the first ones.
+// takePort takes a free port among those of Tree Glance, from the last one down: a
+// Tree Glance may be running on the first ones.
 func takePort(t *testing.T) (net.Listener, int) {
 	t.Helper()
 	for port := firstPort + portsMax - 1; port > firstPort+portsMax/2; port-- {
@@ -31,7 +31,7 @@ func takePort(t *testing.T) (net.Listener, int) {
 	return nil, 0
 }
 
-// answerAs answers on listener as the wtreef of an account.
+// answerAs answers on listener as the Tree Glance of an account.
 func answerAs(listener net.Listener, account string) {
 	go func() {
 		_ = http.Serve(listener, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
@@ -62,15 +62,15 @@ func TestListenLocalWhenThePortIsTaken(t *testing.T) {
 	other := currentUser() + "1"
 	testCases := []struct {
 		name string
-		// holder is whose wtreef has the port, "" for another program.
+		// holder is whose Tree Glance has the port, "" for another program.
 		holder  string
 		service bool
 		want    string
 	}{
-		{"another account's wtreef, service", other, true, moved},
-		{"another account's wtreef, terminal", other, false, moved},
-		{"this account's wtreef, service", currentUser(), true, refused},
-		{"this account's wtreef, terminal", currentUser(), false, forNow},
+		{"another account's Tree Glance, service", other, true, moved},
+		{"another account's Tree Glance, terminal", other, false, moved},
+		{"this account's Tree Glance, service", currentUser(), true, refused},
+		{"this account's Tree Glance, terminal", currentUser(), false, forNow},
 		{"another program, service", "", true, refused},
 		{"another program, terminal", "", false, forNow},
 	}
@@ -105,7 +105,7 @@ func TestListenLocalWhenThePortIsTaken(t *testing.T) {
 	}
 }
 
-// Methodology: what `wtreef service install` does first, on a port that is
+// Methodology: what `treeglance service install` does first, on a port that is
 // free, then on one that is not.
 func TestSettleOwnPort(t *testing.T) {
 	newAccount(t)

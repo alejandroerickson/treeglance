@@ -16,7 +16,7 @@ export interface Failure {
 /** `name` is what failed to load: "owner/repo#123". */
 export function describeFailure(failure: FetchFailure, name: string): Failure {
   if (failure.kind === "apiError") return describeApiError(failure.error, name);
-  if (failure.kind === "unreachable") return describe("unreachable", "wtreef can't be reached.", "Check your connection, then try again.");
+  if (failure.kind === "unreachable") return describe("unreachable", "Tree Glance can't be reached.", "Check your connection, then try again.");
   return describe("invalid_response", "The server gave an answer that this page can't read.", `Try again in a moment. (HTTP ${failure.httpStatus})`);
 }
 
@@ -28,7 +28,7 @@ function describeApiError(error: ApiError, name: string): Failure {
   const { code, retryAfterSeconds } = error;
   switch (code) {
     case "not_found":
-      return describe(code, `There is no public pull request ${name}.`, "Check the link. A private one looks the same from here: run wtreef on your own computer to see it.");
+      return describe(code, `There is no public pull request ${name}.`, "Check the link. A private one looks the same from here: run Tree Glance on your own computer to see it.");
     case "bad_request":
       return describe(code, "That is not a pull request.", "A pull request link ends in `/pull/` and a number.");
     case "too_many_requests":
@@ -40,7 +40,7 @@ function describeApiError(error: ApiError, name: string): Failure {
     case "upstream_error":
       return describe(code, "GitHub did not answer as it should.", "That usually passes. Try again.");
     case "internal_error":
-      return describe(code, "wtreef hit a bug.", `Its log has the details. (${error.message})`);
+      return describe(code, "Tree Glance hit a bug.", `Its log has the details. (${error.message})`);
     default:
       return unreachable(code, "unknown API error code");
   }

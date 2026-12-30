@@ -66,7 +66,7 @@ func isBatchFile(program string) bool {
 	return extension == ".cmd" || extension == ".bat"
 }
 
-// editorCommand prefers what the person chose for wtreef, then what they set
+// editorCommand prefers what the person chose for Tree Glance, then what they set
 // for every program, then the first editor that is installed.
 func (desktop *Desktop) editorCommand() []string {
 	if chosen := desktop.splitCommand(desktop.Editor); chosen != nil {

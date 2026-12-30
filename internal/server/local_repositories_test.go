@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/github"
-	"wtreef/internal/localgit"
-	"wtreef/internal/pullrequest"
-	"wtreef/internal/recent"
+	"treeglance/internal/github"
+	"treeglance/internal/localgit"
+	"treeglance/internal/pullrequest"
+	"treeglance/internal/recent"
 )
 
 const testBaseSHA = "9da73dfae06746bd429870df0e9ac7099ae248a0"
@@ -377,7 +377,7 @@ func TestLocalSaysWhatARepositoryHolds(t *testing.T) {
 		status int
 		code   string
 	}{
-		"no login":     {&Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "wtreef has no GitHub login to use.", Advice: "Run `gh auth login`."}, http.StatusUnauthorized, "no_login"},
+		"no login":     {&Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "Tree Glance has no GitHub login to use.", Advice: "Run `gh auth login`."}, http.StatusUnauthorized, "no_login"},
 		"no access":    {&Problem{Code: "not_found", Status: http.StatusNotFound, Title: "octocat can't read l2beat/l2beat.", Advice: "It is private."}, http.StatusNotFound, "not_found"},
 		"rate limited": {&github.RateLimitError{RetryAfterSeconds: 300}, http.StatusBadGateway, "github_error"},
 		"GitHub fails": {github.ErrUpstream, http.StatusBadGateway, "github_error"},

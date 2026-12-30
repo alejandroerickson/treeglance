@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-27T00:11:13.812Z",
-  "title": "Design System: wtreef",
+  "title": "Design System: Tree Glance",
   "extensions": {
     "colorMeta": {
       "dark-ground": {
@@ -1031,7 +1031,7 @@
   ],
   "narrative": {
     "northStar": "The Map That Stays Put",
-    "overview": "wtreef draws a change as one map of its files. The map is laid out once and fills the window. Everything the reader does afterwards moves a camera over it. What floats over the map never moves it, so a file is where it was last seen. The design exists to keep that map readable at a glance: the data is the only thing with color, and everything around it is gray.\n\nThe chrome is quiet on purpose. Buttons, chips, focus rings, selection and errors use only the ground color, the text color and the grays between them. The reader chooses which two colors mean \"lines added\" and \"lines deleted\", so the chrome cannot have a hue of its own without clashing with one of the pairs. What floats over the map (the panel, the controls, the where-you-are pill, the tooltip) is frosted glass, so the map still shows through it, blurred and darkened.\n\nThere are two themes, dark and light, with the same rules and different values. Dark is the default. The type is each operating system's own sans, because wtreef is one binary with no dependencies that has to work offline on four operating systems, so it ships no font.",
+    "overview": "Tree Glance draws a change as one map of its files. The map is laid out once and fills the window. Everything the reader does afterwards moves a camera over it. What floats over the map never moves it, so a file is where it was last seen. The design exists to keep that map readable at a glance: the data is the only thing with color, and everything around it is gray.\n\nThe chrome is quiet on purpose. Buttons, chips, focus rings, selection and errors use only the ground color, the text color and the grays between them. The reader chooses which two colors mean \"lines added\" and \"lines deleted\", so the chrome cannot have a hue of its own without clashing with one of the pairs. What floats over the map (the panel, the controls, the where-you-are pill, the tooltip) is frosted glass, so the map still shows through it, blurred and darkened.\n\nThere are two themes, dark and light, with the same rules and different values. Dark is the default. The type is each operating system's own sans, because Tree Glance is one binary with no dependencies that has to work offline on four operating systems, so it ships no font.",
     "keyCharacteristics": [
       "One fixed map, edge to edge. Moving is a camera flight, never a new layout.",
       "Two data colors and gray. Each color has one meaning.",

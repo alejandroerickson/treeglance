@@ -45,12 +45,12 @@ test("what a reader types", () => {
   assert.equal(kinds("https://github.com/a/b/issues/7"), "That link is to an issue.");
   assert.equal(kinds("https://example.com/a/b/pull/7"), "That link is not to a pull request.");
   assert.equal(kinds("  "), "There is nothing in the box yet.");
-  assert.equal(parseTypedChange("~/code", "wtreef.com", false).kind, "wrong");
+  assert.equal(parseTypedChange("~/code", "maps.example.com", false).kind, "wrong");
   const compared = parseTypedChange("https://github.com/a/b/compare/main...x", "localhost:3753", true);
   assert.deepEqual(compared, { kind: "pullRequest", key: { kind: "comparison", reference: { owner: "a", repo: "b", base: "main", head: "x" } } });
   const commit = parseTypedChange("https://github.com/a/b/commit/81f6d0e", "localhost:3753", true);
   assert.deepEqual(commit, { kind: "pullRequest", key: { kind: "comparison", reference: { owner: "a", repo: "b", base: "", head: "81f6d0e" } } });
-  assert.equal(parseTypedChange("https://github.com/a/b/compare/main...x", "wtreef.com", false).kind, "wrong", "the website reads pull requests only");
+  assert.equal(parseTypedChange("https://github.com/a/b/compare/main...x", "maps.example.com", false).kind, "wrong", "the website reads pull requests only");
 });
 
 test("words in the box find in the picker's list, and everything else goes where it went", () => {

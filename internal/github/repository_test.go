@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 // Methodology: the answers are GitHub's own JSON, cut down from what it sent

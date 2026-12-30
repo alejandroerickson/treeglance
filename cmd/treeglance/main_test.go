@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/server"
+	"treeglance/internal/server"
 )
 
 func TestParseOptionsDefaults(t *testing.T) {
@@ -98,11 +98,11 @@ func TestVersionText(t *testing.T) {
 		buildInfo *debug.BuildInfo
 		want      string
 	}{
-		{"0.1.2", stamped("false"), "wtreef 0.1.2 (2d1ad8dab432, 2026-12-25)"},
-		{"", stamped("false"), "wtreef development build (2d1ad8dab432, 2026-12-25)"},
-		{"", stamped("true"), "wtreef development build (2d1ad8dab432, 2026-12-25, with uncommitted changes)"},
-		{"", &debug.BuildInfo{}, "wtreef development build"},
-		{"0.1.2", nil, "wtreef 0.1.2"},
+		{"0.1.2", stamped("false"), "Tree Glance 0.1.2 (2d1ad8dab432, 2026-12-25)"},
+		{"", stamped("false"), "Tree Glance development build (2d1ad8dab432, 2026-12-25)"},
+		{"", stamped("true"), "Tree Glance development build (2d1ad8dab432, 2026-12-25, with uncommitted changes)"},
+		{"", &debug.BuildInfo{}, "Tree Glance development build"},
+		{"0.1.2", nil, "Tree Glance 0.1.2"},
 	}
 	for _, testCase := range testCases {
 		if got := versionText(testCase.release, testCase.buildInfo); got != testCase.want {

@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 const (

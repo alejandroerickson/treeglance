@@ -103,7 +103,7 @@ export function mountView(root: HTMLElement, data: TreemapData, key: ChangeKey, 
   const query = parseViewQuery(window.location.search, new Set(changed.map(extensionOf)), new Set(changed.map((file) => file.kind)));
   const facts = describeChange(data, { hasPicker: mode === "local", isOneCommit: key.kind === "comparison" && key.reference.base === "" });
   const way = wayBackOf(key, mode);
-  document.title = `${facts.pageTitle} · wtreef`;
+  document.title = `${facts.pageTitle} · Tree Glance`;
 
   const theme = readThemeChoice();
   const pair = readPair();

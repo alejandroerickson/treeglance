@@ -11,7 +11,7 @@ import (
 	"runtime/debug"
 )
 
-// ErrPanicked marks work that panicked: the fault is wtreef's own, not
+// ErrPanicked marks work that panicked: the fault is Tree Glance's own, not
 // GitHub's or git's.
 var ErrPanicked = errors.New("internal error")
 

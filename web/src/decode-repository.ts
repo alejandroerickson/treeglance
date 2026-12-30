@@ -1,4 +1,4 @@
-// What the picker lists: the repositories wtreef knows, what one of them
+// What the picker lists: the repositories Tree Glance knows, what one of them
 // holds on GitHub, and its folders on this computer. See "Repositories" in
 // docs/wire-format.md.
 

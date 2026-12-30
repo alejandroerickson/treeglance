@@ -19,7 +19,7 @@ function tinyWithTree(mutate: (tree: TreeJson) => void): Record<string, unknown>
 
 test("decodes the tiny fixture into typed columns", () => {
   const data = decodePullRequestData(loadFixtureJson(TINY_FIXTURE));
-  assert.equal(data.pullRequest.owner, "wtreef");
+  assert.equal(data.pullRequest.owner, "treeglance");
   assert.equal(data.pullRequest.state, "merged");
   assert.equal(data.tree.nodeCount, 15);
   assert.ok(data.tree.parents instanceof Int32Array);
@@ -51,9 +51,9 @@ function tinyBranchJson(): Record<string, unknown> {
   const pullRequest = json["pullRequest"] as Record<string, unknown>;
   delete json["pullRequest"];
   json["branch"] = {
-    repo: "wtreef",
-    folder: "/code/wtreef",
-    place: "~/wtreef",
+    repo: "treeglance",
+    folder: "/code/treeglance",
+    place: "~/treeglance",
     headRef: "local-mode",
     baseRef: "origin/main",
     baseSha: pullRequest["baseSha"],
@@ -71,7 +71,7 @@ test("decodes a local branch", () => {
   assert.equal(data.kind, "branch");
   assert.equal(data.branch.headRef, "local-mode");
   assert.equal(data.branch.uncommitted, true);
-  assert.deepEqual([data.branch.folder, data.branch.place], ["/code/wtreef", "~/wtreef"]);
+  assert.deepEqual([data.branch.folder, data.branch.place], ["/code/treeglance", "~/treeglance"]);
   assert.equal(data.tree.nodeCount, 15);
 });
 

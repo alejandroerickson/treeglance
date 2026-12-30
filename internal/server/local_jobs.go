@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"wtreef/internal/contain"
-	"wtreef/internal/recent"
+	"treeglance/internal/contain"
+	"treeglance/internal/recent"
 )
 
 const (

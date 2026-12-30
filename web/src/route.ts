@@ -128,11 +128,11 @@ export function parseRoute(pathname: string): Route {
 
 const SHORT_FORM_PATTERN = /^([^/#?\s]+)\/([^/#?\s]+)#([0-9]+)$/;
 const SCHEME_PREFIX_PATTERN = /^(?:https?:\/\/)?(?:www\.)?/i;
-const KNOWN_HOSTS = ["github.com", "wtreef.com"];
+const GITHUB_HOST = "github.com";
 
 /**
  * Accepts what people paste: `https://github.com/o/r/pull/n[/...]`, the same
- * on wtreef.com or `ownHost` (where this page is served), `o/r/pull/n`, and
+ * on `ownHost` (where this page is served), `o/r/pull/n`, and
  * `o/r#n`. Returns null for anything else.
  */
 export function parsePullRequestInput(input: string, ownHost = ""): PullRequestReference | null {
@@ -150,7 +150,7 @@ export function parsePullRequestInput(input: string, ownHost = ""): PullRequestR
 function pastedSegments(text: string, ownHost: string): string[] {
   const withoutScheme = text.replace(SCHEME_PREFIX_PATTERN, "");
   const lowered = withoutScheme.toLowerCase();
-  const host = [...KNOWN_HOSTS, ownHost.toLowerCase()].find((name) => name !== "" && lowered.startsWith(`${name}/`));
+  const host = [GITHUB_HOST, ownHost.toLowerCase()].find((name) => name !== "" && lowered.startsWith(`${name}/`));
   const withoutHost = host === undefined ? text : withoutScheme.slice(host.length + 1);
   const pathOnly = withoutHost.split(/[?#]/, 1)[0] ?? "";
   return pathOnly.split("/");

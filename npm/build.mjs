@@ -1,6 +1,6 @@
 // Stages the npm packages in bin/npm: one per platform holding its binary,
-// and wtreef itself, which lists all of them as optional dependencies so npm
-// installs only the one whose os and cpu match (esbuild's layout). wtreef also
+// and Tree Glance itself, which lists all of them as optional dependencies so npm
+// installs only the one whose os and cpu match (esbuild's layout). Tree Glance also
 // carries checksums.json, each binary's SHA-256, so its launcher can download
 // a platform package npm skipped and trust it. Run it through
 // `make npm VERSION=x.y.z`, which builds the frontend first so the binaries
@@ -19,7 +19,7 @@ const TARGETS = [
   { os: "win32", cpu: "x64", goos: "windows", goarch: "amd64" },
   { os: "win32", cpu: "arm64", goos: "windows", goarch: "arm64" },
 ];
-const SCOPE = "@wtreef";
+const SCOPE = "@treeglance";
 const OUTPUT = "bin/npm";
 const LICENSE = "MIT";
 const DESCRIPTION = "See where your branch changes a codebase: a treemap of the repository with the changed files lit up.";
@@ -36,18 +36,19 @@ const checksums = {};
 for (const target of TARGETS) {
   const name = `${SCOPE}/${target.os}-${target.cpu}`;
   const directory = join(OUTPUT, `${target.os}-${target.cpu}`);
-  const binary = join(directory, "bin", target.os === "win32" ? "wtreef.exe" : "wtreef");
+  const binary = join(directory, "bin", target.os === "win32" ? "treeglance.exe" : "treeglance");
   mkdirSync(join(directory, "bin"), { recursive: true });
-  execFileSync("go", ["build", "-trimpath", "-tags=nethttpomithttp2", `-ldflags=-s -w -X main.version=${version}`, "-o", binary, "./cmd/wtreef"], {
+  execFileSync("go", ["build", "-trimpath", "-tags=nethttpomithttp2", `-ldflags=-s -w -X main.version=${version}`, "-o", binary, "./cmd/treeglance"], {
     stdio: "inherit",
     env: { ...process.env, GOOS: target.goos, GOARCH: target.goarch, CGO_ENABLED: "0" },
   });
   checksums[`${target.os}-${target.cpu}`] = createHash("sha256").update(readFileSync(binary)).digest("hex");
   copyFileSync("LICENSE", join(directory, "LICENSE"));
+  copyFileSync("NOTICE.md", join(directory, "NOTICE.md"));
   writeJson(join(directory, "package.json"), {
     name,
     version,
-    description: `The ${target.os} ${target.cpu} binary of wtreef.`,
+    description: `The ${target.os} ${target.cpu} binary of Tree Glance.`,
     license: LICENSE,
     os: [target.os],
     cpu: [target.cpu],
@@ -56,22 +57,23 @@ for (const target of TARGETS) {
   console.log(`staged ${name}`);
 }
 
-const main = join(OUTPUT, "wtreef");
+const main = join(OUTPUT, "treeglance");
 mkdirSync(join(main, "bin"), { recursive: true });
-copyFileSync("npm/wtreef/bin/wtreef.cjs", join(main, "bin", "wtreef.cjs"));
+copyFileSync("npm/treeglance/bin/treeglance.cjs", join(main, "bin", "treeglance.cjs"));
 writeJson(join(main, "checksums.json"), checksums);
 copyFileSync("README.md", join(main, "README.md"));
 copyFileSync("LICENSE", join(main, "LICENSE"));
+copyFileSync("NOTICE.md", join(main, "NOTICE.md"));
 writeJson(join(main, "package.json"), {
-  name: "wtreef",
+  name: "treeglance",
   version,
   description: DESCRIPTION,
   license: LICENSE,
-  bin: { wtreef: "bin/wtreef.cjs" },
+  bin: { treeglance: "bin/treeglance.cjs" },
   engines: { node: ">=18" },
   optionalDependencies: Object.fromEntries(TARGETS.map((target) => [`${SCOPE}/${target.os}-${target.cpu}`, version])),
 });
-console.log("staged wtreef");
+console.log("staged Tree Glance");
 
 function writeJson(path, value) {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);

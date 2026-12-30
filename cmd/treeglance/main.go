@@ -1,8 +1,8 @@
-// Command wtreef draws a treemap of a repository with the changes lit up.
+// Command Tree Glance draws a treemap of a repository with the changes lit up.
 // With no subcommand it shows the current branch of a local checkout, or one
-// pull request, private ones included, fetched with git. `wtreef home` opens
-// the page where either is chosen, `wtreef service` keeps that running, and
-// `wtreef serve` runs the website, which shows GitHub pull requests.
+// pull request, private ones included, fetched with git. `treeglance home` opens
+// the page where either is chosen, `treeglance service` keeps that running, and
+// `treeglance serve` runs the website, which shows GitHub pull requests.
 package main
 
 import (
@@ -17,21 +17,23 @@ import (
 	"syscall"
 	"time"
 
-	"wtreef/internal/server"
-	"wtreef/web"
+	notices "treeglance"
+	"treeglance/internal/server"
+	"treeglance/web"
 )
 
 // serveDrainTimeout lets the website finish requests that are waiting on GitHub.
 const serveDrainTimeout = 20 * time.Second
 
 const usage = `Usage:
-  wtreef [flags] [directory]      show the checkout's current branch against its base (default: .)
-  wtreef [flags] <pull request>   show a GitHub pull request, given as its URL or as owner/repo#123
-  wtreef home [flags]             open the page where you choose a pull request or a folder
-  wtreef service install          keep that page running, now and whenever you sign in
-  wtreef serve [flags]            run a website that shows public GitHub pull requests
+  treeglance [flags] [directory]      show the checkout's current branch against its base (default: .)
+  treeglance [flags] <pull request>   show a GitHub pull request, given as its URL or as owner/repo#123
+  treeglance home [flags]             open the page where you choose a pull request or a folder
+  treeglance service install          keep that page running, now and whenever you sign in
+  treeglance serve [flags]            run a website that shows public GitHub pull requests
+  treeglance license                  print the license, and what Tree Glance came from and is built with
 
-Run 'wtreef -h', 'wtreef service -h' or 'wtreef serve -h' for more about each.
+Run 'treeglance -h', 'treeglance service -h' or 'treeglance serve -h' for more about each.
 `
 
 func main() {
@@ -47,6 +49,9 @@ func main() {
 		os.Exit(runLocal(arguments[1:], true))
 	case "service":
 		os.Exit(runService(arguments[1:]))
+	case "license":
+		fmt.Print(notices.Licenses())
+		return
 	}
 	os.Exit(runLocal(arguments, false))
 }

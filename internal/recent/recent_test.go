@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"wtreef/internal/pullrequest"
+	"treeglance/internal/pullrequest"
 )
 
 func folderEntry(folder string) Entry {
@@ -23,7 +23,7 @@ func check(t *testing.T, err error) {
 }
 
 func TestStoreKeepsNewestFirstAndSaysWhatNoLongerFits(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "wtreef", "recent.json")
+	path := filepath.Join(t.TempDir(), "treeglance", "recent.json")
 	store := NewStore(path)
 	if entries, err := store.List(); err != nil || len(entries) != 0 {
 		t.Fatalf("a new store has %v, error %v", entries, err)
@@ -186,7 +186,7 @@ func TestComparisonIsValid(t *testing.T) {
 	}
 }
 
-// Methodology: the first file is one that a wtreef from before comparisons
+// Methodology: the first file is one that a Tree Glance from before comparisons
 // wrote, byte for byte in its form; the list must read it and keep its
 // entries when a comparison is added.
 func TestStoreKeepsComparisonsBesideWhatItHadBefore(t *testing.T) {

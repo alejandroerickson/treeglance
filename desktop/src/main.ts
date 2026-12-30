@@ -1,9 +1,9 @@
-// wtreef as an app. It shows wtreef's page in a window of its own, starts
-// wtreef's program as a part of itself (helper.ts), and holds the GitHub
+// Tree Glance as an app. It shows Tree Glance's page in a window of its own, starts
+// Tree Glance's program as a part of itself (helper.ts), and holds the GitHub
 // login (account.ts). Nothing has to be installed first, and nothing is left
 // running once the last window is closed.
 //
-// The page has the address wtreef://app/… whatever port the program got, so
+// The page has the address treeglance://app/… whatever port the program got, so
 // that what a reader chose for every map is still there the next time.
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, shell } from "electron";
@@ -18,27 +18,31 @@ import { forwardedHeaders, isOwnPage, isWebPage, PAGE_ORIGIN, PAGE_SCHEME, probl
 import { isGround, isThemeChoice, Settings } from "./settings.ts";
 
 /**
- * wtreef's registration as a GitHub App, set when the app is built: see
+ * Tree Glance's registration as a GitHub App, set when the app is built: see
  * desktop/app.config.json. Without a client ID the build can only take a
  * token. The slug is the app's name in GitHub's addresses.
  */
 declare const GITHUB_CLIENT_ID: string;
 declare const GITHUB_APP_SLUG: string;
 const HOMEPAGE = "https://github.com/alejandroerickson/wtreef";
-const USER_AGENT = "wtreef";
+const USER_AGENT = "treeglance";
+/** Where the program serves the license and the notices (NOTICE.md). */
+const LICENSES_PATH = "/licenses.txt";
+const COPYRIGHT = "Copyright © 2026 Alejandro Erickson. Parts copyright © 2026 Mateusz Radomski.";
+const CREDITS = "A change drawn as one map of its files. Tree Glance started from wtreef by Mateusz Radomski. Help > Licenses has the rest.";
 /** What the program answers when GitHub does not take the login, or there is none. */
 const HTTP_UNAUTHORIZED = 401;
 const RECHECK_APART_MS = 60_000;
 
 protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-// Everything of wtreef's is in one folder of the person's own. The program
+// Everything of Tree Glance's is in one folder of the person's own. The program
 // keeps its list there, so the app's files go one level down.
-if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", join(app.getPath("appData"), "wtreef", "app"));
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", join(app.getPath("appData"), "treeglance", "app"));
 
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, "..", "vendor", `${process.platform}-${process.arch}`);
 const helper = new Helper(
-  { program: join(resources, "helper", process.platform === "win32" ? "wtreef.exe" : "wtreef"), git: join(resources, "git") },
+  { program: join(resources, "helper", process.platform === "win32" ? "treeglance.exe" : "treeglance"), git: join(resources, "git") },
   (line) => console.error(line),
 );
 const account = new Account(join(app.getPath("userData"), "github-login"));
@@ -62,18 +66,20 @@ const sleep = (milliseconds: number, signal: AbortSignal): Promise<void> =>
 
 function openWindow(path = "/"): BrowserWindow {
   const saved = settings.read();
+  // Plain text has no ground of its own and is drawn black, so its window is light whatever the theme.
+  const isText = path === LICENSES_PATH;
   const window = new BrowserWindow({
     ...settings.placeNewWindow((BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.getNormalBounds() ?? null),
     minWidth: 640,
     minHeight: 420,
     show: false,
-    backgroundColor: saved.ground,
+    backgroundColor: isText ? "#ffffff" : saved.ground,
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   window.once("ready-to-show", () => window.show());
-  window.on("close", () => settings.saveBounds(window.getNormalBounds()));
+  if (!isText) window.on("close", () => settings.saveBounds(window.getNormalBounds()));
   const contents = window.webContents;
-  // The window only ever shows wtreef's own pages. A link to GitHub opens in the person's browser.
+  // The window only ever shows Tree Glance's own pages. A link to GitHub opens in the person's browser.
   contents.on("will-navigate", (event, address) => {
     if (isOwnPage(address)) return;
     event.preventDefault();
@@ -129,7 +135,7 @@ function servePages(): void {
     } catch (error) {
       if (request.signal.aborted) throw error;
       console.error(error);
-      return problemAnswer(isAPI, 502, "unreachable", "wtreef could not start its own program.", "Quit wtreef and open it again.");
+      return problemAnswer(isAPI, 502, "unreachable", "Tree Glance could not start its own program.", "Quit Tree Glance and open it again.");
     }
   });
 }
@@ -160,7 +166,7 @@ function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "can
   if (cancel.aborted) return { kind: "cancelled" };
   if (error instanceof LoginProblem) return { kind: "problem", message: error.message };
   console.error(error);
-  return { kind: "problem", message: "wtreef could not sign in. Try again." };
+  return { kind: "problem", message: "Tree Glance could not sign in. Try again." };
 }
 
 /** Keeps the login, gives it to the program, and shows every window again as that person sees it. */
@@ -175,7 +181,7 @@ async function signInAs(login: Login): Promise<SignInEnd> {
 async function startSignIn(): Promise<SignInStart> {
   signIn?.cancel.abort();
   signIn = null;
-  if (GITHUB_CLIENT_ID === "") return { kind: "problem", message: "This build of wtreef cannot sign in through the browser. Use a token instead." };
+  if (GITHUB_CLIENT_ID === "") return { kind: "problem", message: "This build of Tree Glance cannot sign in through the browser. Use a token instead." };
   const cancel = new AbortController();
   try {
     const code = await requestDeviceCode(githubFetch, GITHUB_CLIENT_ID, cancel.signal);
@@ -289,7 +295,7 @@ async function checkLogin(): Promise<void> {
 
 /* ---- what the page may ask ---- */
 
-/** Only wtreef's own page, in the window's own frame, is answered. */
+/** Only Tree Glance's own page, in the window's own frame, is answered. */
 function isFromPage(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const frame = event.senderFrame;
   return frame !== null && frame === event.sender.mainFrame && isOwnPage(frame.url);
@@ -298,7 +304,7 @@ function isFromPage(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
 function answerPage(): void {
   const handle = <T>(channel: string, answer: (...values: unknown[]) => T | Promise<T>): void => {
     ipcMain.handle(channel, (event, ...values: unknown[]) => {
-      if (!isFromPage(event)) throw new Error("not wtreef's page");
+      if (!isFromPage(event)) throw new Error("not Tree Glance's page");
       return answer(...values);
     });
   };
@@ -343,7 +349,7 @@ function buildMenu(): void {
   const githubItems: MenuItemConstructorOptions[] = signedIn
     ? [
         { label: `Signed In to GitHub as ${login}`, enabled: false },
-        ...(installAddress === "" ? [] : [{ label: "Choose What wtreef May Read…", click: () => openOutside(installAddress) }]),
+        ...(installAddress === "" ? [] : [{ label: "Choose What Tree Glance May Read…", click: () => openOutside(installAddress) }]),
         { label: "Sign Out of GitHub", click: () => void signOut() },
       ]
     : [{ label: "Sign In to GitHub…", click: () => void focusedWindow().loadURL(`${PAGE_ORIGIN}/`) }];
@@ -388,7 +394,14 @@ function buildMenu(): void {
       { role: "toggleDevTools" },
     ],
   };
-  const helpMenu: MenuItemConstructorOptions = { role: "help", submenu: [{ label: "wtreef on GitHub", click: () => openOutside(HOMEPAGE) }] };
+  const helpMenu: MenuItemConstructorOptions = {
+    role: "help",
+    submenu: [
+      { label: "Tree Glance on GitHub", click: () => openOutside(HOMEPAGE) },
+      // The license, where Tree Glance came from and what the app carries: NOTICE.md, as the program serves it.
+      { label: "Licenses", click: () => void openWindow(LICENSES_PATH) },
+    ],
+  };
   Menu.setApplicationMenu(Menu.buildFromTemplate([...(isMac ? [appMenu] : []), fileMenu, { role: "editMenu" }, viewMenu, { role: "windowMenu" }, helpMenu]));
 }
 
@@ -403,7 +416,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     const saved = settings.read();
     nativeTheme.themeSource = saved.theme === "auto" ? "system" : saved.theme;
-    app.setAboutPanelOptions({ applicationName: "wtreef", applicationVersion: app.getVersion(), copyright: "A change drawn as one map of its files.", website: HOMEPAGE });
+    app.setAboutPanelOptions({ applicationName: "Tree Glance", applicationVersion: app.getVersion(), copyright: COPYRIGHT, credits: CREDITS, website: HOMEPAGE });
     servePages();
     answerPage();
     await account.load();

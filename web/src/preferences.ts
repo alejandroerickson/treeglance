@@ -4,8 +4,8 @@
 import { appBridge } from "./app-bridge.ts";
 import { isPairKey, isThemeChoice, type Look, type PairKey, type Theme, type ThemeChoice } from "./look.ts";
 
-const THEME_ITEM = "wtreef.theme";
-const PAIR_ITEM = "wtreef.colors";
+const THEME_ITEM = "treeglance.theme";
+const PAIR_ITEM = "treeglance.colors";
 
 export const DEFAULT_THEME: ThemeChoice = "dark";
 export const DEFAULT_PAIR: PairKey = "green-red";

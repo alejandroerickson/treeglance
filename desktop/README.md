@@ -1,6 +1,6 @@
-# wtreef as an app
+# Tree Glance as an app
 
-One download that needs nothing else: a window of its own, with wtreef's
+One download that needs nothing else: a window of its own, with Tree Glance's
 program, git and Chrome's engine inside it. Nothing is installed first, no
 terminal is opened, and nothing keeps running after the last window closes.
 
@@ -10,7 +10,7 @@ It is built for the Mac so far. Windows and Linux are next.
 
 - **The window** is [Electron](https://www.electronjs.org), which ships
   Chrome's engine, so the map is drawn the same on every computer.
-- **wtreef's program** (`cmd/wtreef`, started as `wtreef home -app`) reads
+- **Tree Glance's program** (`cmd/treeglance`, started as `treeglance home -app`) reads
   repositories and compares them, as it does from a terminal. The app starts
   it on a port that only this computer reaches, and it stops when the app
   does, however the app goes.
@@ -21,7 +21,7 @@ It is built for the Mac so far. Windows and Linux are next.
   system's keeper of secrets can open (the Keychain on a Mac), and never read
   from `gh`. See below.
 
-The page is the same one a browser shows. It has the address `wtreef://app/…`
+The page is the same one a browser shows. It has the address `treeglance://app/…`
 whatever port the program got, so that the look a reader chose is still there
 the next time. What the app adds to the page is in `web/src/app-bridge.ts`.
 
@@ -31,8 +31,8 @@ the next time. What the app adds to the page is in `web/src/app-bridge.ts`.
 npm ci                  # at the top of the repository
 cd desktop && npm ci    # brings Electron, about 250 MB
 cd ..
-make app                # desktop/out/mac-arm64/wtreef.app, to try it
-make app-package        # desktop/out/wtreef-<version>-arm64.dmg and .zip
+make app                # desktop/out/mac-arm64/Tree Glance.app, to try it
+make app-package        # desktop/out/TreeGlance-<version>-arm64.dmg and .zip
 ```
 
 `GOARCH=amd64 make app` builds for an Intel Mac. `make test` runs the app's
@@ -43,7 +43,7 @@ tests with the others; `make check` checks its types once `desktop/` has its
 
 The app signs in the way a program without a web server does: GitHub gives a
 short code, and the reader types it on github.com in their own browser, where
-GitHub shows what wtreef asks for. wtreef is a **GitHub App** there, not an
+GitHub shows what Tree Glance asks for. Tree Glance is a **GitHub App** there, not an
 OAuth App, because only a GitHub App can ask to read and nothing more:
 
 - It may read code and pull requests. It cannot write anywhere.
@@ -83,5 +83,6 @@ build as "Use a token instead", for organizations that let no app in.
 
 ## What comes with it
 
-`THIRD-PARTY.md` goes inside the app and names the licenses of git, Git LFS
-and Electron.
+`LICENSE` and `NOTICE.md` go inside the app, beside the license texts of what
+it carries: git and Git LFS in `licenses/`, Electron and Chromium in the files
+that Electron ships. **Help > Licenses** shows the first two.
