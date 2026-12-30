@@ -204,8 +204,9 @@ func TestOpenSaysWhyItFailed(t *testing.T) {
 	t.Run("a worktree whose repository is gone", func(t *testing.T) {
 		writeFile(t, root, "orphan/.git", "gitdir: /nonexistent/repository\n")
 		_, err := Open(context.Background(), filepath.Join(root, "orphan"), "")
-		if err == nil || !strings.Contains(err.Error(), "/nonexistent/repository") {
-			t.Fatalf("error = %v, want it to name the missing repository", err)
+		// Git says which repository is missing, and newer git says which file points at none.
+		if err == nil || !(strings.Contains(err.Error(), "/nonexistent/repository") || strings.Contains(err.Error(), "gitfile does not point to a valid repository")) {
+			t.Fatalf("error = %v, want git's own reason", err)
 		}
 	})
 	t.Run("another user's repository", func(t *testing.T) {
