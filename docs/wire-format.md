@@ -26,8 +26,8 @@ One binary serves the page in two modes. `index.html` carries
 | `GET /licenses.txt`                     | the license and the notices, as text       |
 | anything else                           | `404`                                      |
 
-`index.html` references assets as `/assets/app.js?v={{VERSION}}` and
-`/assets/style.css?v={{VERSION}}`. The server replaces every `{{VERSION}}` at
+`index.html` references assets as `/assets/app.js?v={{VERSION}}`,
+`/assets/style.css?v={{VERSION}}` and `/assets/favicon.svg?v={{VERSION}}`. The server replaces every `{{VERSION}}` at
 startup with a short content hash of the assets, so assets are served with
 `Cache-Control: public, max-age=31536000, immutable` and `index.html` with
 `Cache-Control: no-cache`.
