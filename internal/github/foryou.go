@@ -32,6 +32,10 @@ fragment pull on PullRequest{
 // there, each with the one updated most recently first.
 type ForYou struct {
 	Login string
+	// Searched is false when GitHub said whose login this is and failed at
+	// the searches, as it may for a login that is not let to search. Then both
+	// lists are empty, and that says nothing about what waits.
+	Searched bool
 	// Review are the open pull requests that wait for the login's review.
 	Review []ForYouPull
 	// Own are the open pull requests that the login wrote.
@@ -94,17 +98,29 @@ func (client *Client) FetchForYou(ctx context.Context) (ForYou, error) {
 	if err != nil {
 		return ForYou{}, err
 	}
-	if err := client.classifyGraphQL(decoded.Errors, header); err != nil {
-		for _, graphqlErr := range decoded.Errors[:min(len(decoded.Errors), graphqlErrorsLoggedMax)] {
-			client.logger.Warn("github GraphQL error", "query", "for you", "type", graphqlErr.Type, "message", graphqlErr.Message)
+	for _, graphqlErr := range decoded.Errors[:min(len(decoded.Errors), graphqlErrorsLoggedMax)] {
+		client.logger.Warn("github GraphQL error", "query", "for you", "type", graphqlErr.Type, "message", graphqlErr.Message)
+	}
+	// What GitHub says about a search alone, other than to wait, costs the
+	// lists and not the answer: whose login this is stands.
+	aboutLogin := decoded.Errors[:0:0]
+	for _, graphqlErr := range decoded.Errors {
+		isAboutSearch := len(graphqlErr.Path) > 0 && (graphqlErr.Path[0] == "review" || graphqlErr.Path[0] == "own")
+		if !isAboutSearch || graphqlErr.Type == graphqlErrorRateLimited {
+			aboutLogin = append(aboutLogin, graphqlErr)
 		}
+	}
+	if err := client.classifyGraphQL(aboutLogin, header); err != nil {
 		return ForYou{}, err
 	}
 	if decoded.Data == nil || decoded.Data.Viewer == nil || decoded.Data.Viewer.Login == "" {
 		return ForYou{}, upstreamError(graphqlOperationName, "response names no account")
 	}
 	if decoded.Data.Review == nil || decoded.Data.Own == nil {
-		return ForYou{}, upstreamError(graphqlOperationName, "response lacks a search")
+		if len(decoded.Errors) == 0 {
+			return ForYou{}, upstreamError(graphqlOperationName, "response lacks a search")
+		}
+		return ForYou{Login: decoded.Data.Viewer.Login, Review: []ForYouPull{}, Own: []ForYouPull{}}, nil
 	}
 	review, err := client.parseForYouSearch(decoded.Data.Review)
 	if err != nil {
@@ -115,7 +131,7 @@ func (client *Client) FetchForYou(ctx context.Context) (ForYou, error) {
 		return ForYou{}, err
 	}
 	return ForYou{
-		Login: decoded.Data.Viewer.Login, Review: review, Own: own,
+		Login: decoded.Data.Viewer.Login, Searched: true, Review: review, Own: own,
 		ReviewTotal: decoded.Data.Review.IssueCount, OwnTotal: decoded.Data.Own.IssueCount,
 	}, nil
 }

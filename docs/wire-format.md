@@ -271,6 +271,13 @@ A change is `{ "pullRequest": { "owner", "repo", "number" } }`,
 left out, or `""`, for the default: origin/HEAD, then origin/main,
 origin/master, main, master.
 
+A folder can also carry a `head`: a branch, a tag or a commit of its own git,
+named under the same rules as a comparison's. Then the two are compared from
+where they split, as GitHub compares two branches, and the files on the disk
+play no part; an empty `base` is then the commit before `head`. Its page is
+`/folder?path=…&base=…&head=…`. This is how a folder that is on no repository
+on GitHub has its branches, tags and commits compared.
+
 A comparison's `base` and `head` each name a branch, a tag or a commit of the
 repository on GitHub, as GitHub's own compare page takes them. They are at most
 255 bytes, hold no control character, no space, and no `..`, and do not start
@@ -412,26 +419,63 @@ the pull request's head and merge base and fetches them if they are new.
 The picker lists what a repository holds, so that the reader can choose what
 to compare. A repository here is one on GitHub.com, named `owner/repo`.
 
-`GET /api/repositories` answers with the repositories that a change was
-opened of, and the ones that somebody looked at, the one used last first, each
-once whatever the casing:
+`GET /api/repositories` answers with what the rail lists: the repositories
+that a change was opened of and the ones whose lists were read, the one used
+most recently first, each once whatever the casing, and the folders that are
+on this computer only:
 
 ```jsonc
-{ "repositories": [ { "owner": "l2beat", "repo": "l2beat", "folders": 2 } ] }
+{
+  "repositories": [ { "owner": "l2beat", "repo": "l2beat", "folders": 2 } ],
+  "folders": [ { "folder": "/Users/me/notes", "place": "~/notes" } ],   // the one opened most recently first
+  "hasLogin": true       // there is a GitHub login to use; GitHub was not asked whether it still takes it
+}
 ```
 
 A pull request and a comparison name their repository. A folder belongs to the
 repository that its `origin` remote points at, when that is on github.com
 (`https://github.com/o/r(.git)`, `git@github.com:o/r(.git)`,
 `ssh://git@github.com/o/r(.git)`). `folders` counts the folders on the list
-that belong to it. A folder whose `origin` is elsewhere, or that has none, is in
-no repository and stays on the list of what was opened.
+that belong to it. A folder whose `origin` is elsewhere, or that has none, is
+in `folders`: it is on this computer only. One that git cannot read now is in
+neither.
 
-A repository is looked at when `GET /api/repositories/{owner}/{repo}` answers
-with what it holds. From then on it is on this list, with the time of that
-first answer, so one that somebody went to by its link is there the next time
-though no change of it was opened. Fifty are kept, and the oldest make room.
-One that GitHub does not answer for is not kept.
+A repository is used when a change of it is opened, and when
+`GET /api/repositories/{owner}/{repo}` answers with what it holds. The time of
+that answer is kept, so one that somebody went to by its link is there the
+next time though no change of it was opened. Fifty are kept, and the oldest
+make room. One that GitHub does not answer for is not kept.
+
+`POST /api/known/remove` takes `{ "owner", "repo" }` or `{ "folder" }` and
+takes that repository, or that folder, off the rail; it answers `204`. The
+changes that were opened of it stay on the list of recent changes. What was
+used before then no longer counts: it is back once a change of it is opened
+again, or its lists are read. What was fetched of a repository is freed, and
+is fetched again when it is next needed. About once a day, when this list is
+asked for, what was fetched of repositories that no recent change is of is
+freed as well, unless something was fetched of it in the last day.
+
+`GET /api/for-you` asks GitHub, with one request, whose login this is, which
+open pull requests wait for that login's review (asked of the login or of a
+team it is in), and which open ones the login wrote, in every repository it
+reads. The answer is kept for a minute, so every page of the picker can ask:
+
+```jsonc
+{
+  "login": "octocat",
+  "source": "gh",        // "app" in the desktop app, "gh" for GitHub's command, or the variable that holds a token
+  "searched": true,      // false when GitHub named the login and failed at the searches: then the lists are empty
+  "review": [            // the one updated most recently first, at most 30
+    { "owner": "l2beat", "repo": "l2beat", "number": 13157, "title": "Blobs page: …", "isDraft": false,
+      "baseRef": "main", "headRef": "blobs-page", "additions": 10859, "deletions": 109, "changedFiles": 95,
+      "updatedAt": "2026-10-12T13:00:00Z",
+      "author": "ines-b" }                 // "" for an account that is gone
+  ],
+  "own": [],             // the same shape
+  "reviewTotal": 41,     // all of each kind, listed or not
+  "ownTotal": 0
+}
+```
 
 `GET /api/account/repositories` asks GitHub, with one request, for the
 repositories of the account that the login belongs to: its own, the ones it
@@ -442,10 +486,11 @@ somebody who chooses one to look at:
 {
   "login": "octocat",
   "total": 342,          // every one that GitHub has for the account
-  "repositories": [      // the hundred pushed to last, newest first
+  "repositories": [      // the hundred that were pushed to most recently, newest first
     { "owner": "octocat", "repo": "Hello-World", "isPrivate": false, "isFork": false, "isArchived": false,
       "pushedAt": "2026-12-30T06:11:01Z",   // "" when nothing was pushed to it
-      "description": "" }
+      "description": "",
+      "openPulls": 12 }                     // its open pull requests
   ]
 }
 ```
@@ -462,23 +507,42 @@ answers:
 {
   "owner": "l2beat", "repo": "l2beat",   // GitHub's casing
   "defaultBranch": "main",               // "" for an empty repository
-  "pulls": [                             // updated last first, at most 50
+  "login": "octocat",                    // whose login asked, "" when GitHub did not say
+  "pulls": [                             // the one updated most recently first
     { "number": 13157, "title": "Blobs page: …", "state": "open",   // "open" | "closed" | "merged"
       "isDraft": false, "baseRef": "main", "headRef": "blobs-page",
+      "hasCounts": true,                 // false for a merged or closed one: then the three below are 0
       "additions": 10859, "deletions": 109, "changedFiles": 95,
-      "updatedAt": "2026-10-12T13:00:00Z" }
+      "updatedAt": "2026-10-12T13:00:00Z",
+      "author": "ines-b",                // "" for an account that is gone
+      "isOwn": false,                    // the login wrote it
+      "asksReview": true }               // it waits for a review by the login, or by a team it is in
   ],
   "branches": [                          // newest commit first
-    { "name": "blobs-page", "sha": "…", "committedAt": "…", "subject": "first line of its last commit",
+    { "name": "blobs-page", "sha": "…", "committedAt": "…", "subject": "first line of its newest commit",
       "pull": { "number": 13157, "state": "open", "baseRef": "main" } }   // its newest pull request, or null
   ],
   "branchesMerged": 12,                  // left out of branches: their pull request was merged
+  "branchesRead": 100,                   // the branches that GitHub gave, of which branches lists some
   "tags": [ { "name": "v1.2.0", "sha": "…", "committedAt": "…" } ],       // newest commit first, at most 50
   "commits": [                           // of the default branch, newest first, at most 50
     { "sha": "…", "subject": "…", "committedAt": "…", "pull": 13157 }     // the pull request it came in with, 0 for none
-  ]
+  ],
+  "totals": {                            // everything of a kind that the repository has on GitHub
+    "pullsOpen": 204, "pullsDone": 11654,   // the merged and the closed ones are counted together
+    "branches": 409, "tags": 3689,
+    "commits": 15677 }                   // of the default branch
 }
 ```
+
+`pulls` holds the 50 open pull requests that were updated most recently and
+the 50 merged or closed ones that were, as one list. They are asked for apart,
+so that a repository that merges a lot still lists what is open. Only the open
+ones come with the counts of their files and lines: GitHub works those out as
+it is asked, and for a hundred pull requests of a large repository that takes
+longer than it gives one request. `asksReview` comes from a search in the same
+request; when GitHub fails at the search alone, the lists are answered without
+it. The page uses `totals` to say where a list stops.
 
 GitHub gives branches by name, not by their commits, so only 100 of them are
 read, from the end of the alphabet, and listed with the newest commit first. The default branch is
@@ -506,6 +570,26 @@ worktree that git lists for them (`git worktree list`), each once. Those with
 worktree that is gone from the disk is left out, and so is a folder without a
 commit. Listing them opens them: they
 are checkouts of a repository that somebody opened by hand.
+
+`GET /api/folders/contents?path=/full/path` reads the git of a folder that was
+opened, for a folder that is on no repository on GitHub, and answers with the
+same lists:
+
+```jsonc
+{
+  "folder": "/Users/me/notes", "place": "~/notes",
+  "defaultBranch": "main",      // what the other branches are compared with: the folder's base, else the branch that is checked out, else ""
+  "branches": [ { "name": "chapter-4-draft", "sha": "…", "committedAt": "…", "subject": "…" } ],   // without the default one, newest commit first, at most 100
+  "tags": [ { "name": "v2", "sha": "…", "committedAt": "…" } ],                                    // those of commits, newest commit first, at most 50
+  "commits": [ { "sha": "…", "committedAt": "…", "subject": "…" } ],                               // of the default branch, newest first, at most 50
+  "totals": { "branches": 1, "tags": 2, "commits": 120 }
+}
+```
+
+`GET /api/folders/worktrees?path=/full/path` answers with that folder and the
+other worktrees of its repository, in the shape of a repository's folders
+above. Both answer `403` with `folder_not_opened` for a folder that nobody
+opened: git runs in it.
 
 ### A comparison
 

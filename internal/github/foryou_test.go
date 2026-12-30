@@ -33,7 +33,7 @@ func TestFetchForYou(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An issue and a node GitHub could not read are skipped; the totals are GitHub's.
-	if forYou.Login != "monalisa" || len(forYou.Review) != 1 || len(forYou.Own) != 1 || forYou.ReviewTotal != 41 || forYou.OwnTotal != 2 {
+	if forYou.Login != "monalisa" || !forYou.Searched || len(forYou.Review) != 1 || len(forYou.Own) != 1 || forYou.ReviewTotal != 41 || forYou.OwnTotal != 2 {
 		t.Fatalf("for you = %+v", forYou)
 	}
 	review, own := forYou.Review[0], forYou.Own[0]
@@ -58,17 +58,34 @@ func TestFetchForYou(t *testing.T) {
 	}
 }
 
+// A login that GitHub does not let search still learns whose it is: the page
+// names the login, and shows no list of what waits.
+func TestFetchForYouWithoutTheSearches(t *testing.T) {
+	fake := newFakeGitHub(t)
+	fake.graphql = func(writer http.ResponseWriter, index int, request graphqlRequest) {
+		fmt.Fprint(writer, `{"data":{"viewer":{"login":"monalisa"},"review":null,"own":null},`+
+			`"errors":[{"type":"FORBIDDEN","path":["review"],"message":"Resource not accessible by integration"},{"type":"FORBIDDEN","path":["own"],"message":"Resource not accessible by integration"}]}`)
+	}
+	client, _ := newTestClient(t, fake, 4)
+	forYou, err := client.FetchForYou(context.Background())
+	if err != nil || forYou.Login != "monalisa" || forYou.Searched || forYou.Review == nil || len(forYou.Review)+len(forYou.Own) != 0 {
+		t.Fatalf("for you = %+v, error %v", forYou, err)
+	}
+}
+
 func TestFetchForYouFailures(t *testing.T) {
 	var rateLimit *RateLimitError
 	testCases := map[string]struct {
 		body string
 		is   func(err error) bool
 	}{
-		"rate limited":    {`{"data":null,"errors":[{"type":"RATE_LIMITED","message":"wait"}]}`, func(err error) bool { return errors.As(err, &rateLimit) }},
-		"no account":      {`{"data":{"viewer":null}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"no search":       {`{"data":{"viewer":{"login":"monalisa"},"review":{"issueCount":0,"nodes":[]}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"privacy unknown": {`{"data":{"viewer":{"login":"monalisa"},"review":{"issueCount":1,"nodes":[{"number":1,"repository":{"nameWithOwner":"a/b"}}]},"own":{"issueCount":0,"nodes":[]}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"no time":         {`{"data":{"viewer":{"login":"monalisa"},"review":{"issueCount":0,"nodes":[]},"own":{"issueCount":1,"nodes":[{"number":1,"updatedAt":"today","repository":{"nameWithOwner":"a/b","isPrivate":false}}]}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"rate limited":             {`{"data":null,"errors":[{"type":"RATE_LIMITED","message":"wait"}]}`, func(err error) bool { return errors.As(err, &rateLimit) }},
+		"a search told to wait":    {`{"data":{"viewer":{"login":"monalisa"},"review":null,"own":null},"errors":[{"type":"RATE_LIMITED","path":["review"],"message":"wait"}]}`, func(err error) bool { return errors.As(err, &rateLimit) }},
+		"an error about the login": {`{"data":{"viewer":null,"review":null,"own":null},"errors":[{"type":"OTHER","path":["viewer"],"message":"no"}]}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"no account":               {`{"data":{"viewer":null}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"no search":                {`{"data":{"viewer":{"login":"monalisa"},"review":{"issueCount":0,"nodes":[]}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"privacy unknown":          {`{"data":{"viewer":{"login":"monalisa"},"review":{"issueCount":1,"nodes":[{"number":1,"repository":{"nameWithOwner":"a/b"}}]},"own":{"issueCount":0,"nodes":[]}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"no time":                  {`{"data":{"viewer":{"login":"monalisa"},"review":{"issueCount":0,"nodes":[]},"own":{"issueCount":1,"nodes":[{"number":1,"updatedAt":"today","repository":{"nameWithOwner":"a/b","isPrivate":false}}]}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
 	}
 	for name, testCase := range testCases {
 		fake := newFakeGitHub(t)

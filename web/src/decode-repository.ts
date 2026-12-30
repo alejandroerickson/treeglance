@@ -173,6 +173,8 @@ export interface ForYou {
   readonly login: string;
   /** "app" for the desktop app's own login, "gh" for the login of GitHub's command, otherwise the variable that holds a token. */
   readonly source: string;
+  /** False when GitHub named the login and failed at looking for its pull requests: then both lists are empty, and that says nothing. */
+  readonly searched: boolean;
   /** The open pull requests that wait for the login's review, the one updated most recently first. */
   readonly review: readonly ForYouPull[];
   /** The open pull requests that the login wrote, the one updated most recently first. */
@@ -236,6 +238,7 @@ export function decodeForYou(json: unknown): ForYou {
   return {
     login,
     source: expectString(object["source"], "source"),
+    searched: expectBoolean(object["searched"], "searched"),
     review: pulls("review"),
     own: pulls("own"),
     reviewTotal: expectCount(object["reviewTotal"], "reviewTotal"),

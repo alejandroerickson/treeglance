@@ -446,8 +446,8 @@ export function createPicker(host: PickerHost, opened: Known): Picker {
     const isChoosing = subject !== null;
     const focused = document.activeElement instanceof HTMLAnchorElement && railItems.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
     const items: HTMLElement[] = [railItem("", "clock", "Recent", "", "", RECENT, isPage(place, "recent"), isChoosing)];
-    // Without a login there is nobody whom anything could wait for.
-    if (forYou === null || forYou.kind === "done" || forYou.problem.code !== NO_LOGIN) {
+    // Without a login there is nobody whom anything could wait for, and a login that GitHub does not let search has no list.
+    if (forYou === null || (forYou.kind === "done" ? forYou.value.searched : forYou.problem.code !== NO_LOGIN)) {
       const waiting = forYou?.kind === "done" ? forYou.value.reviewTotal + forYou.value.ownTotal : 0;
       items.push(railItem("", "account", FOR_YOU_NAME, "", waiting > 0 ? formatCount(waiting) : "", FOR_YOU, isPage(place, "for-you"), isChoosing));
     }
@@ -833,6 +833,8 @@ export function createPicker(host: PickerHost, opened: Known): Picker {
           draw();
         }),
       );
+    } else if (!forYou.value.searched) {
+      parts.push(note(`GitHub did not say which pull requests wait for ${forYou.value.login}.`));
     } else {
       const { review, own, reviewTotal, ownTotal } = forYou.value;
       const groups = [

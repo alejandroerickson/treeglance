@@ -119,6 +119,7 @@ test("rejects an account that breaks the contract", () => {
 const forYou = () => ({
   login: "monalisa",
   source: "gh",
+  searched: true,
   reviewTotal: 41,
   ownTotal: 0,
   own: [],

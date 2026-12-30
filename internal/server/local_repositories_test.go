@@ -611,7 +611,7 @@ func TestLocalSaysWhatWaitsForTheLogin(t *testing.T) {
 	world.repositories.forYou = LocalForYou{
 		Source: "gh",
 		ForYou: github.ForYou{
-			Login: "monalisa", ReviewTotal: 41, OwnTotal: 0, Own: []github.ForYouPull{},
+			Login: "monalisa", Searched: true, ReviewTotal: 41, OwnTotal: 0, Own: []github.ForYouPull{},
 			Review: []github.ForYouPull{{
 				Repository: atlas, Number: 468, Title: "Remove the old importer", BaseRef: "main", HeadRef: "drop-importer", Additions: 12, Deletions: 6940,
 				ChangedFiles: 57, UpdatedAt: time.Date(2026, 12, 29, 21, 28, 11, 0, time.FixedZone("CET", 3600)), Author: "ines-b",
@@ -620,7 +620,7 @@ func TestLocalSaysWhatWaitsForTheLogin(t *testing.T) {
 	}
 	got := answer[map[string]any](t, world.ask("GET", "/api/for-you", nil), http.StatusOK)
 	want := map[string]any{
-		"login": "monalisa", "source": "gh", "reviewTotal": 41.0, "ownTotal": 0.0, "own": []any{},
+		"login": "monalisa", "source": "gh", "searched": true, "reviewTotal": 41.0, "ownTotal": 0.0, "own": []any{},
 		"review": []any{map[string]any{
 			"owner": "Northwind", "repo": "atlas", "number": 468.0, "title": "Remove the old importer", "isDraft": false, "baseRef": "main",
 			"headRef": "drop-importer", "additions": 12.0, "deletions": 6940.0, "changedFiles": 57.0, "updatedAt": "2026-12-29T20:28:11Z", "author": "ines-b",

@@ -149,8 +149,15 @@ Give it a change:
 A repository's open pull requests come first, with their authors, and there
 are buttons for your own and for the ones that ask for your review. Its
 folders are its checkouts on this computer, with their worktrees. Folders
-that are on no GitHub repository are under **On this computer**. A repository
-can be taken off the list on the left.
+that are on no GitHub repository are under **On this computer**, with the
+branches, commits and tags that git has for them. A list that holds less than
+GitHub has says where it stops.
+
+The list on the left holds the seven repositories you used most recently, and
+the rest are one click away. Point at one and take it off with the `×`: what
+Tree Glance fetched of it is freed, its changes stay in Recent, and it is back
+when you use it again. At the foot is your GitHub login, with a menu that
+holds the theme.
 
 A folder shows everything its branch changed since it left the default
 branch: commits, staged and unstaged edits, and untracked files. Reload the
@@ -259,7 +266,8 @@ Tree Glance asks GitHub when you do something, and not otherwise:
 
 | What you do                                   | Requests                         |
 | --------------------------------------------- | -------------------------------- |
-| open a repository's lists                     | 1, for all four lists            |
+| open the page where you choose a change       | 1, for **For you** and whose login it is; the answer is kept for a minute |
+| open a repository's lists                     | 1, for all of its lists          |
 | open **Add a repository**                     | 1                                |
 | open a pull request, a comparison or a commit | 2, and git fetches what is new   |
 | leave a page open, or the program running     | none                             |
@@ -287,7 +295,9 @@ put theirs. Nothing is written beside the program or into your repositories.
 | what keeps it running (`treeglance service install`)    | `~/Library/LaunchAgents/treeglance.plist`   | `~/.config/systemd/user`         | your startup programs       |
 
 The cache holds the pull requests and comparisons on the list. Taking one off
-the list frees its room, and the whole folder is safe to delete. The desktop
+the list frees its room, and so does taking a repository off the list on the
+left. About once a day Tree Glance frees what no change on the list uses any
+more. The whole folder is safe to delete. The desktop
 app's folder has its window's place, its log, and its GitHub login, which is
 encrypted with a key that the system's keeper of secrets holds (the Keychain
 on a Mac). On a Mac the service also writes `~/Library/Logs/treeglance.log`.

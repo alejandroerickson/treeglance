@@ -442,7 +442,7 @@ function whichFolder(name: string, found: readonly FoundFolder[], pick: (folder:
   for (const folder of found) {
     const branch = folder.headRef === "" ? "no branch checked out" : folder.headRef;
     const choice = button("choice", "");
-    append(choice, element("span", "choice-place mono", folder.place), element("span", "choice-detail", `${branch}, last used ${formatAgo(folder.usedAtMs, Date.now())}`));
+    append(choice, element("span", "choice-place mono", folder.place), element("span", "choice-detail", `${branch}, used ${formatAgo(folder.usedAtMs, Date.now())}`));
     choice.addEventListener("click", () => pick(folder.folder));
     choices.append(append(element("li", ""), choice));
   }

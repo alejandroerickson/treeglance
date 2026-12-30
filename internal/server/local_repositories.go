@@ -582,6 +582,9 @@ type LocalForYou struct {
 type forYouResponse struct {
 	Login  string `json:"login"`
 	Source string `json:"source"`
+	// Searched is false when GitHub named the login and failed at the
+	// searches: then the lists are empty and say nothing about what waits.
+	Searched bool `json:"searched"`
 	// Review are the open pull requests that wait for the login's review, and
 	// Own the open ones that the login wrote: the one updated most recently first.
 	Review []forYouPull `json:"review"`
@@ -628,7 +631,7 @@ func (server *LocalServer) forYou(request *http.Request) (any, error) {
 		return listed
 	}
 	return forYouResponse{
-		Login: found.Login, Source: found.Source, Review: list(found.Review), Own: list(found.Own),
+		Login: found.Login, Source: found.Source, Searched: found.Searched, Review: list(found.Review), Own: list(found.Own),
 		ReviewTotal: found.ReviewTotal, OwnTotal: found.OwnTotal,
 	}, nil
 }
@@ -842,7 +845,7 @@ func describeGitHubError(err error) *Problem {
 	rateLimit := &github.RateLimitError{}
 	switch {
 	case errors.As(err, &rateLimit) && rateLimit.HeldBack:
-		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "Tree Glance asked GitHub a lot in the last minute, and holds back.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
+		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "Tree Glance asked GitHub a lot in the past minute, and holds back.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
 	case errors.As(err, &rateLimit):
 		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub asks Tree Glance to wait.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
 	case errors.Is(err, github.ErrUpstream):
