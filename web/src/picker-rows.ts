@@ -6,10 +6,10 @@
 
 import type { ChangeKey } from "./decode-local.ts";
 import type { ChangeSummary } from "./decode.ts";
-import type { Account, AccountRepository, Repository, RepositoryFolder, RepositoryPull } from "./decode-repository.ts";
-import { plural } from "./format.ts";
+import type { Account, AccountRepository, ForYouPull, Listed, Repository, RepositoryFolder, RepositoryPull } from "./decode-repository.ts";
+import { formatCount, plural } from "./format.ts";
 import type { IconName } from "./icons.ts";
-import { type PointList, type PullShow, shortSha, type Subject } from "./picker-place.ts";
+import { type ListKind, type PointList, type PullShow, type PullWho, shortSha, type Subject } from "./picker-place.ts";
 import { isRefName } from "./route.ts";
 
 export interface PickerRow {
@@ -44,51 +44,136 @@ export interface AccountRow {
   readonly name: string;
   /** What sets it apart from an ordinary public one, then what GitHub says it is. */
   readonly detail: string;
-  /** When it was last pushed to. */
+  /** Its open pull requests, and how many of them wait for the reader: "10 open · 2 ask for your review". "" for none. */
+  readonly pulls: string;
+  /** When it was pushed to most recently. */
   readonly whenMs: number | null;
+  /** In the rail already. */
+  readonly isKept: boolean;
 }
 
-export function accountRows(account: Account): AccountRow[] {
-  return account.repositories.map((repository) => {
-    const marks = [repository.isPrivate ? "Private" : "", repository.isFork ? "Fork" : "", repository.isArchived ? "Archived" : ""];
-    const detail = [...marks, repository.description].filter((part) => part !== "").join(SEPARATOR);
-    return { repository, name: `${repository.owner}/${repository.repo}`, detail, whenMs: repository.pushedAtMs };
+/** How a repository is named wherever two spellings of it must count as one. */
+export function repositoryId(name: { readonly owner: string; readonly repo: string }): string {
+  return `${name.owner}/${name.repo}`.toLowerCase();
+}
+
+/**
+ * The account's repositories, or those of one `owner` ("" for all). `kept` are the ones in the rail, and `asking` says, by
+ * repositoryId, how many pull requests of a repository wait for the reader's review.
+ */
+export function accountRows(account: Account, owner: string, kept: ReadonlySet<string>, asking: ReadonlyMap<string, number>): AccountRow[] {
+  return account.repositories
+    .filter((repository) => owner === "" || repository.owner.toLowerCase() === owner.toLowerCase())
+    .map((repository) => {
+      const marks = [repository.isPrivate ? "Private" : "", repository.isFork ? "Fork" : "", repository.isArchived ? "Archived" : ""];
+      const detail = [...marks, repository.description].filter((part) => part !== "").join(SEPARATOR);
+      const asks = asking.get(repositoryId(repository)) ?? 0;
+      const pulls = [repository.openPulls > 0 ? `${formatCount(repository.openPulls)} open` : "", asks > 0 ? `${formatCount(asks)} ${asks === 1 ? "asks" : "ask"} for your review` : ""];
+      return {
+        repository,
+        name: `${repository.owner}/${repository.repo}`,
+        detail,
+        pulls: pulls.filter((part) => part !== "").join(SEPARATOR),
+        whenMs: repository.pushedAtMs,
+        isKept: kept.has(repositoryId(repository)),
+      };
+    });
+}
+
+/** Whose repositories the account's list holds, and how many of each: the owner with the most first. */
+export function accountOwners(account: Account): { readonly owner: string; readonly count: number }[] {
+  const counts = new Map<string, { owner: string; count: number }>();
+  for (const repository of account.repositories) {
+    const id = repository.owner.toLowerCase();
+    const counted = counts.get(id);
+    if (counted === undefined) counts.set(id, { owner: repository.owner, count: 1 });
+    else counted.count += 1;
+  }
+  return [...counts.values()].sort((left, right) => right.count - left.count || left.owner.localeCompare(right.owner));
+}
+
+/** How many of the pull requests that wait for the reader are in each repository, by repositoryId. */
+export function countAsking(pulls: readonly ForYouPull[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const pull of pulls) counts.set(repositoryId(pull), (counts.get(repositoryId(pull)) ?? 0) + 1);
+  return counts;
+}
+
+/** Open pull requests from anywhere on GitHub: each row names its repository, since the list is of none. */
+export function forYouRows(pulls: readonly ForYouPull[]): PickerRow[] {
+  return pulls.map((pull) => {
+    const parts = [`${pull.owner}/${pull.repo}`, pull.author, `${pull.headRef} into ${pull.baseRef}`];
+    if (pull.isDraft) parts.push("draft");
+    return {
+      icon: "pull",
+      name: `#${pull.number} ${pull.title}`,
+      detail: parts.filter((part) => part !== "").join(SEPARATOR),
+      counts: { changedFiles: pull.changedFiles, additions: pull.additions, deletions: pull.deletions },
+      whenMs: pull.updatedAtMs,
+      key: { kind: "pullRequest", reference: { owner: pull.owner, repo: pull.repo, number: pull.number } },
+      subject: { kind: "pull", number: pull.number, head: pull.headRef },
+    };
   });
 }
 
-export function countOpenPulls(repository: Repository): number {
-  return repository.pulls.filter((pull) => pull.state === "open").length;
+function isShown(pull: RepositoryPull, show: PullShow, who: PullWho): boolean {
+  if (show !== "all" && pull.state !== show) return false;
+  return who === "any" || (who === "mine" ? pull.isOwn : pull.asksReview);
 }
 
-/** `base` "" is the commit before `head`. null when a name cannot be in an address. */
-function comparisonKey(repository: Repository, base: string, head: string): ChangeKey | null {
-  if ((base !== "" && !isRefName(base)) || !isRefName(head)) return null;
-  return { kind: "comparison", reference: { owner: repository.owner, repo: repository.repo, base, head } };
+/** Of the pull requests in one state, how many are the reader's own and how many wait for the reader's review. */
+export function countPulls(repository: Repository, show: PullShow): { readonly mine: number; readonly review: number } {
+  return {
+    mine: repository.pulls.filter((pull) => isShown(pull, show, "mine")).length,
+    review: repository.pulls.filter((pull) => isShown(pull, show, "review")).length,
+  };
+}
+
+/** The change that is `head` compared with `base`, where `base` "" is the commit before `head`. null when a name cannot be in an address. */
+export type Compare = (base: string, head: string) => ChangeKey | null;
+
+/** Two points of a repository on GitHub, which Tree Glance fetches from there. */
+export function githubCompare(repository: { readonly owner: string; readonly repo: string }): Compare {
+  return (base, head) => {
+    if ((base !== "" && !isRefName(base)) || !isRefName(head)) return null;
+    return { kind: "comparison", reference: { owner: repository.owner, repo: repository.repo, base, head } };
+  };
+}
+
+/** Two points of a folder's own git, which is read where it is. */
+export function localCompare(folder: string): Compare {
+  return (base, head) => ((base !== "" && !isRefName(base)) || !isRefName(head) ? null : { kind: "folder", folder, base, head });
+}
+
+/** Who wrote it, and that it waits for the reader when it does. "" for an account that is gone and asks nothing. */
+export function pullAuthor(pull: { readonly author: string; readonly asksReview: boolean }): string {
+  if (!pull.asksReview) return pull.author;
+  return pull.author === "" ? "Asks for your review" : `${pull.author} asks for your review`;
 }
 
 /** With every state listed, a row says its own. */
 function pullDetail(pull: RepositoryPull, show: PullShow): string {
-  const parts = [`${pull.headRef} into ${pull.baseRef}`];
+  const parts = [pullAuthor(pull), `${pull.headRef} into ${pull.baseRef}`];
   if (show === "all") parts.push(pull.state);
   if (pull.isDraft) parts.push("draft");
-  return parts.join(SEPARATOR);
+  return parts.filter((part) => part !== "").join(SEPARATOR);
 }
 
-export function pullRows(repository: Repository, show: PullShow): PickerRow[] {
+export function pullRows(repository: Repository, show: PullShow, who: PullWho = "any"): PickerRow[] {
   return repository.pulls
-    .filter((pull) => show === "all" || pull.state === show)
+    .filter((pull) => isShown(pull, show, who))
     .map((pull) => ({
       icon: "pull",
       name: `#${pull.number} ${pull.title}`,
       detail: pullDetail(pull, show),
-      counts: { changedFiles: pull.changedFiles, additions: pull.additions, deletions: pull.deletions },
+      counts: pull.hasCounts ? { changedFiles: pull.changedFiles, additions: pull.additions, deletions: pull.deletions } : null,
       whenMs: pull.updatedAtMs,
       key: { kind: "pullRequest", reference: { owner: repository.owner, repo: repository.repo, number: pull.number } },
       subject: { kind: "pull", number: pull.number, head: pull.headRef },
     }));
 }
 
-export function branchRows(repository: Repository): PickerRow[] {
+export function branchRows(repository: Listed, compare: Compare): PickerRow[] {
   return repository.branches.map((branch) => {
     const base = branch.pull?.baseRef ?? repository.defaultBranch;
     const parts = [base === "" ? "Nothing to compare with yet" : `Compared with ${base}`];
@@ -99,26 +184,26 @@ export function branchRows(repository: Repository): PickerRow[] {
       detail: parts.join(SEPARATOR),
       counts: null,
       whenMs: branch.committedAtMs,
-      key: base === "" ? null : comparisonKey(repository, base, branch.name),
+      key: base === "" ? null : compare(base, branch.name),
       subject: { kind: "branch", name: branch.name },
     };
   });
 }
 
-export function commitRows(repository: Repository): PickerRow[] {
+export function commitRows(repository: Listed, compare: Compare): PickerRow[] {
   return repository.commits.map((commit) => ({
     icon: "commit",
     name: commit.subject,
     detail: commit.pull === 0 ? shortSha(commit.sha) : `${shortSha(commit.sha)}${SEPARATOR}#${commit.pull}`,
     counts: null,
     whenMs: commit.committedAtMs,
-    key: comparisonKey(repository, "", commit.sha),
+    key: compare("", commit.sha),
     subject: { kind: "commit", sha: commit.sha },
   }));
 }
 
 /** What is not in a tag yet comes first: the default branch, compared with the newest tag. */
-export function tagRows(repository: Repository): PickerRow[] {
+export function tagRows(repository: Listed, compare: Compare): PickerRow[] {
   const { tags, defaultBranch } = repository;
   const rows: PickerRow[] = [];
   const [newest] = tags;
@@ -129,7 +214,7 @@ export function tagRows(repository: Repository): PickerRow[] {
       detail: `Compared with ${newest.name}`,
       counts: null,
       whenMs: repository.commits[0]?.committedAtMs ?? null,
-      key: comparisonKey(repository, newest.name, defaultBranch),
+      key: compare(newest.name, defaultBranch),
       subject: { kind: "branch", name: defaultBranch },
     });
   }
@@ -142,7 +227,7 @@ export function tagRows(repository: Repository): PickerRow[] {
       detail: older === undefined ? "No earlier tag is listed" : `Compared with ${older.name}`,
       counts: null,
       whenMs: tag.committedAtMs,
-      key: older === undefined ? null : comparisonKey(repository, older.name, tag.name),
+      key: older === undefined ? null : compare(older.name, tag.name),
       subject: { kind: "tag", name: tag.name },
     });
   });
@@ -160,7 +245,7 @@ function folderRow(folder: RepositoryFolder): PickerRow {
     detail: parts.join(SEPARATOR),
     counts: null,
     whenMs: folder.committedAtMs,
-    key: { kind: "folder", folder: folder.folder, base: "" },
+    key: { kind: "folder", folder: folder.folder, base: "", head: "" },
     subject: { kind: "folder", folder: folder.folder },
   };
 }
@@ -200,6 +285,50 @@ export function targetRows(repository: Repository, list: PointList, subject: Sub
     rows.push({ icon: "branch", name: branch.name, detail, whenMs: branch.committedAtMs, ref: branch.name });
   }
   return rows;
+}
+
+/* ---- where a list stops ---- */
+
+/**
+ * What a list was taken from, when GitHub has more of the kind than it was asked for: "the 50 most recently updated of 204
+ * open pull requests". "" for a list that holds everything, and for folders, which are all on this computer.
+ */
+export function listedFrom(repository: Listed, list: ListKind, show: PullShow): string {
+  const { totals } = repository;
+  if (list === "pulls") {
+    const openListed = repository.pulls.filter((pull) => pull.state === "open").length;
+    const doneListed = repository.pulls.length - openListed;
+    const open = totals.pullsOpen > openListed ? `the ${formatCount(openListed)} most recently updated of ${formatCount(totals.pullsOpen)} open pull requests` : "";
+    const done = totals.pullsDone > doneListed ? `the ${formatCount(doneListed)} most recently updated of ${formatCount(totals.pullsDone)} merged and closed` : "";
+    if (show === "open") return open;
+    if (show !== "all" || open === "") return done === "" ? "" : `${done} pull requests`;
+    return done === "" ? open : `${open} and ${done} ones`;
+  }
+  if (list === "commits") {
+    const listed = repository.commits.length;
+    return totals.commits > listed ? `the ${formatCount(listed)} most recent of ${formatCount(totals.commits)} commits on ${repository.defaultBranch}` : "";
+  }
+  if (list === "tags") {
+    const listed = repository.tags.length;
+    return totals.tags > listed ? `the ${formatCount(listed)} most recent of ${formatCount(totals.tags)} tags` : "";
+  }
+  if (list === "branches") {
+    const read = repository.branchesRead;
+    if (totals.branches <= read) return "";
+    // GitHub has no order of use for branches, so more than it gives at once are not the most recent ones.
+    return repository.areBranchesNewest ? `the ${formatCount(read)} most recent of ${formatCount(totals.branches)} branches` : `the ${formatCount(read)} branches that GitHub lists first, of ${formatCount(totals.branches)}`;
+  }
+  return "";
+}
+
+/**
+ * The line under a list that does not hold everything. `isPart` is true when its rows are some of what `from` names, as the
+ * merged pull requests are of the merged and closed ones. With words to find, it says how many rows they found, and among what.
+ */
+export function stopNote(from: string, isPart: boolean, find: string, found: number): string {
+  if (from === "") return "";
+  if (find !== "") return found === 0 ? `Nothing among ${from} is called “${find}”.` : `${formatCount(found)} found among ${from}.`;
+  return `These are ${isPart ? "from " : ""}${from}.`;
 }
 
 /** A row matches when every word that the reader typed is somewhere in its two lines. */

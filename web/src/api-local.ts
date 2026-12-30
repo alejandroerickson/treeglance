@@ -17,7 +17,20 @@ import {
   type Problem,
 } from "./decode-local.ts";
 import { decodeLocalData, type TreemapData } from "./decode.ts";
-import { type Account, decodeAccount, decodeRepositories, decodeRepository, decodeRepositoryFolders, type KnownRepository, type Repository, type RepositoryFolder } from "./decode-repository.ts";
+import {
+  type Account,
+  decodeAccount,
+  decodeForYou,
+  decodeKnown,
+  decodeLocalContents,
+  decodeRepository,
+  decodeRepositoryFolders,
+  type ForYou,
+  type Known,
+  type LocalContents,
+  type Repository,
+  type RepositoryFolder,
+} from "./decode-repository.ts";
 import type { RepositoryName } from "./route.ts";
 
 export type Answer<T> = { readonly kind: "done"; readonly value: T } | { readonly kind: "problem"; readonly problem: Problem };
@@ -83,14 +96,24 @@ export function fetchHome(): Promise<Answer<Home>> {
   return askFor("GET", "/api/home", null, decodeHome);
 }
 
-/** The repositories that something was opened of, the one opened last first. */
-export function fetchRepositories(): Promise<Answer<KnownRepository[]>> {
-  return askFor("GET", "/api/repositories", null, decodeRepositories);
+/** The repositories that were used, the one used most recently first, and the folders that are on this computer only. */
+export function fetchKnown(): Promise<Answer<Known>> {
+  return askFor("GET", "/api/repositories", null, decodeKnown);
 }
 
-/** The repositories that the reader's account has on GitHub, the one pushed to last first. */
+/** The repositories that the reader's account has on GitHub, the one pushed to most recently first. */
 export function fetchAccount(): Promise<Answer<Account>> {
   return askFor("GET", "/api/account/repositories", null, decodeAccount);
+}
+
+/** Whose GitHub login Tree Glance uses, the open pull requests that wait for it, and the open ones it wrote. */
+export function fetchForYou(): Promise<Answer<ForYou>> {
+  return askFor("GET", "/api/for-you", null, decodeForYou);
+}
+
+/** Takes a repository, or a folder that is on this computer only, off the rail. Using it again puts it back. */
+export function takeOff(what: RepositoryName | { readonly folder: string }): Promise<Answer<unknown>> {
+  return ask("POST", "/api/known/remove", what);
 }
 
 function repositoryPath(name: RepositoryName): string {
@@ -105,6 +128,16 @@ export function fetchRepository(name: RepositoryName): Promise<Answer<Repository
 /** A repository's folders on this computer. The server reads each of them, which can take a second. */
 export function fetchRepositoryFolders(name: RepositoryName): Promise<Answer<RepositoryFolder[]>> {
   return askFor("GET", `${repositoryPath(name)}/folders`, null, decodeRepositoryFolders);
+}
+
+/** What the git of a folder that was opened holds: its branches, tags and newest commits. */
+export function fetchLocalContents(folder: string): Promise<Answer<LocalContents>> {
+  return askFor("GET", `/api/folders/contents?path=${encodeURIComponent(folder)}`, null, decodeLocalContents);
+}
+
+/** A folder that was opened, and the other worktrees of its repository. */
+export function fetchLocalWorktrees(folder: string): Promise<Answer<RepositoryFolder[]>> {
+  return askFor("GET", `/api/folders/worktrees?path=${encodeURIComponent(folder)}`, null, decodeRepositoryFolders);
 }
 
 /** Opens a folder by its path as somebody typed it, which also lets Tree Glance read it. Gives its full path. */

@@ -69,6 +69,11 @@ type graphqlVariables struct {
 	// Number is left out of a query about a repository, which declares none.
 	Number int32   `json:"number,omitempty"`
 	After  *string `json:"after"`
+	// Asked is the search that a query about a repository's lists runs.
+	Asked string `json:"asked,omitempty"`
+	// Review and Own are the two searches of the query for what waits for the login.
+	Review string `json:"review,omitempty"`
+	Own    string `json:"own,omitempty"`
 }
 
 type graphqlResponse struct {
@@ -83,6 +88,9 @@ type graphqlData struct {
 type graphqlError struct {
 	Type    string `json:"type"`
 	Message string `json:"message"`
+	// Path names the part of the query that failed: field names, and numbers
+	// for the place in a list.
+	Path []any `json:"path"`
 }
 
 type graphqlRepository struct {

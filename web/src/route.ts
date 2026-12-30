@@ -174,7 +174,8 @@ export interface RepositoryLink extends RepositoryName {
 const SSH_REMOTE_PATTERN = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)\/?$/i;
 const BARE_PATTERN = /^[^/#?\s]+\/[^/#?\s]+$/;
 const GIT_SUFFIX = ".git";
-const PAGE_OF_SEGMENT: Readonly<Record<string, RepositoryPage>> = { pulls: "pulls", branches: "branches", tags: "tags", releases: "tags", commits: "commits" };
+/** A branch's own page (`/tree/name`) leads to the branches: which branch it names is not known before GitHub says which names the repository has. */
+const PAGE_OF_SEGMENT: Readonly<Record<string, RepositoryPage>> = { pulls: "pulls", branches: "branches", tree: "branches", tags: "tags", releases: "tags", commits: "commits" };
 
 function repositoryLink(owner: string | undefined, named: string | undefined, segment: string, isBare: boolean): RepositoryLink | null {
   if (owner === undefined || named === undefined) return null;

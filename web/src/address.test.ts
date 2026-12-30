@@ -10,8 +10,11 @@ const PULL: ChangeKey = { kind: "pullRequest", reference: { owner: "a", repo: "b
 
 test("a change's address leads back to it", () => {
   const folders: ChangeKey[] = [
-    { kind: "folder", folder: "/code/my app&co", base: "" },
-    { kind: "folder", folder: "C:\\code\\ü+x", base: "origin/release#1" },
+    { kind: "folder", folder: "/code/my app&co", base: "", head: "" },
+    { kind: "folder", folder: "C:\\code\\ü+x", base: "origin/release#1", head: "" },
+    // A branch of the folder's own git, compared with another; and one commit by itself.
+    { kind: "folder", folder: "/code/notes", base: "main", head: "chapter-4/draft" },
+    { kind: "folder", folder: "/code/notes", base: "", head: "81f6d0e53bf3b57632075b9e37590b3b37e50be3" },
   ];
   const comparisons: ChangeKey[] = [
     { kind: "comparison", reference: { owner: "a", repo: "b.c", base: "main", head: "feature/x" } },

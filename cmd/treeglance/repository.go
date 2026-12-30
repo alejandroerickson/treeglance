@@ -5,7 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
 
 	"treeglance/internal/github"
 	"treeglance/internal/localgit"
@@ -44,6 +50,118 @@ func (reader repositories) OfAccount(ctx context.Context) (github.AccountReposit
 	}
 	account, err := client.FetchAccountRepositories(ctx)
 	return account, reader.source.explainLogin(err)
+}
+
+// forYouCacheTime is how long an answer about what waits for the login is
+// given again without asking GitHub: every page of the picker asks for it.
+const forYouCacheTime = time.Minute
+
+// sweepSpareTime is how long ago something must have been fetched of a
+// repository for a sweep to free it: a change that is being opened for the
+// first time is not on the list of recent changes yet.
+const sweepSpareTime = 24 * time.Hour
+
+// forYouCache holds the last answer about what waits for a login.
+type forYouCache struct {
+	mutex sync.Mutex
+	token string
+	at    time.Time
+	found github.ForYou
+}
+
+// ForYou asks GitHub which open pull requests wait for the login's review
+// and which the login wrote. The answer of the last minute is given again.
+func (reader repositories) ForYou(ctx context.Context) (server.LocalForYou, error) {
+	client, token, err := reader.source.login(ctx)
+	if err != nil {
+		return server.LocalForYou{}, err
+	}
+	source := loginSource(reader.source.appLogin)
+	cache := &reader.source.forYou
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if cache.token == token && time.Since(cache.at) < forYouCacheTime {
+		return server.LocalForYou{ForYou: cache.found, Source: source}, nil
+	}
+	found, err := client.FetchForYou(ctx)
+	if err != nil {
+		return server.LocalForYou{}, reader.source.explainLogin(err)
+	}
+	cache.token, cache.at, cache.found = token, time.Now(), found
+	return server.LocalForYou{ForYou: found, Source: source}, nil
+}
+
+// HasLogin reports whether there is a login to use, as githubToken finds it.
+func (reader repositories) HasLogin(ctx context.Context) bool {
+	_, err := githubToken(ctx, reader.source.appLogin)
+	return err == nil
+}
+
+// loginSource says where githubToken takes the login from, without asking
+// for it: the app, a variable, or GitHub's command.
+func loginSource(login *appLogin) string {
+	if login != nil {
+		return "app"
+	}
+	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
+		if os.Getenv(name) != "" {
+			return name
+		}
+	}
+	return "gh"
+}
+
+// ForgetAll frees everything that was fetched of a repository.
+func (reader repositories) ForgetAll(ctx context.Context, repository pullrequest.Repository) error {
+	return localgit.NewCommitStore(reader.source.storeDirectory(repository)).Remove(ctx)
+}
+
+// Sweep frees what was fetched of every repository but those in kept, unless
+// something was fetched of it within the last day.
+func (reader repositories) Sweep(ctx context.Context, kept []pullrequest.Repository) error {
+	isKept := make(map[string]bool, len(kept))
+	for _, repository := range kept {
+		isKept[reader.source.storeDirectory(repository)] = true
+	}
+	owners, err := os.ReadDir(reader.source.cacheDirectory)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, owner := range owners {
+		if !owner.IsDir() {
+			continue
+		}
+		ownerDirectory := filepath.Join(reader.source.cacheDirectory, owner.Name())
+		stores, err := os.ReadDir(ownerDirectory)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		for _, entry := range stores {
+			directory := filepath.Join(ownerDirectory, entry.Name())
+			if ctx.Err() != nil {
+				return errors.Join(append(failures, ctx.Err())...)
+			}
+			// Only what Tree Glance put there: a commit store, named as storeDirectory names them.
+			if !entry.IsDir() || !strings.HasSuffix(entry.Name(), ".git") || isKept[directory] {
+				continue
+			}
+			store := localgit.NewCommitStore(directory)
+			if fetchedAt := store.FetchedAt(); fetchedAt.IsZero() || time.Since(fetchedAt) < sweepSpareTime {
+				continue
+			}
+			if err := store.Remove(ctx); err != nil {
+				failures = append(failures, err)
+			}
+		}
+		// An owner with nothing left is removed too; with something left, this fails and that is fine.
+		_ = os.Remove(ownerDirectory)
+	}
+	return errors.Join(failures...)
 }
 
 // Compare asks GitHub which commits head and base are and where they split,

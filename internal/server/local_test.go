@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -32,10 +34,11 @@ type fakeFolder struct {
 	err      error
 	// panics, when set, is a bug in reading the folder.
 	panics string
-	// origin, worktrees and checkout are what git says about it.
+	// origin, worktrees, checkout and contents are what git says about it.
 	origin      string
 	worktrees   []string
 	checkout    localgit.Checkout
+	contents    localgit.Contents
 	originCalls atomic.Int32
 }
 
@@ -60,6 +63,16 @@ func (fake *fakeFolder) Origin(context.Context) (string, error) {
 func (fake *fakeFolder) Worktrees(context.Context) ([]string, error) { return fake.worktrees, nil }
 
 func (fake *fakeFolder) Checkout(context.Context) localgit.Checkout { return fake.checkout }
+
+func (fake *fakeFolder) Contents(context.Context) (localgit.Contents, error) {
+	return fake.contents, fake.err
+}
+
+func (fake *fakeFolder) Compare(_ context.Context, base string, head string) (localgit.Snapshot, error) {
+	compared := fake.snapshot
+	compared.BaseRef, compared.HeadRef, compared.Uncommitted = base, head, false
+	return compared, fake.err
+}
 
 type fakePullRequests struct {
 	fake *fakeGitHub
@@ -90,10 +103,32 @@ func (source *fakePullRequests) Forget(_ context.Context, id pullrequest.ID) err
 type fakeRepositories struct {
 	contents   github.RepositoryContents
 	account    github.AccountRepositories
+	forYou     LocalForYou
 	comparison pullrequest.Comparison
 	tree       pullrequest.Tree
 	err        error
 	forgotten  chan string
+	// swept gets the repositories that a sweep was told to keep.
+	swept chan []pullrequest.Repository
+}
+
+func (source *fakeRepositories) HasLogin(context.Context) bool { return source.err == nil }
+
+func (source *fakeRepositories) ForYou(context.Context) (LocalForYou, error) {
+	return source.forYou, source.err
+}
+
+func (source *fakeRepositories) ForgetAll(_ context.Context, repository pullrequest.Repository) error {
+	source.forgotten <- "all of " + repository.String()
+	return nil
+}
+
+func (source *fakeRepositories) Sweep(_ context.Context, kept []pullrequest.Repository) error {
+	select {
+	case source.swept <- kept:
+	default:
+	}
+	return nil
 }
 
 func (source *fakeRepositories) Contents(context.Context, pullrequest.Repository) (github.RepositoryContents, error) {
@@ -165,7 +200,7 @@ func newLocalWorld(t *testing.T, change func(config *LocalConfig)) *localWorld {
 			Files: []pullrequest.ChangedFile{file.WithLines(50)}, Tree: tree,
 		}},
 		pulls:        &fakePullRequests{fake: newFakeGitHub(t), forgotten: make(chan string, 8)},
-		repositories: &fakeRepositories{forgotten: make(chan string, 8)},
+		repositories: &fakeRepositories{forgotten: make(chan string, 8), swept: make(chan []pullrequest.Repository, 1)},
 		desktop:      &fakeDesktop{chosen: folder},
 	}
 	config := LocalConfig{
@@ -285,6 +320,87 @@ func TestLocalOpensAndShowsAFolder(t *testing.T) {
 	if len(home.Recent) != 1 || home.Recent[0].Folder != world.folder || home.Recent[0].Title != "local-mode, compared with origin/main" ||
 		home.Recent[0].ChangedFiles != 1 || !home.CanChooseFolder || !slices.Contains(home.Recent[0].Preview.Names, "index.ts") {
 		t.Fatalf("home = %+v", home)
+	}
+}
+
+// Methodology: the folder is the test world's, with a made-up answer from git,
+// and it is asked about as the picker does: its lists, its worktrees, and two
+// of its commits compared.
+func TestLocalListsAndComparesWhatAFoldersGitHolds(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	at := time.Date(2026, 10, 5, 13, 0, 0, 0, time.FixedZone("CEST", 7200))
+	world.branch.contents = localgit.Contents{
+		DefaultBranch: "main",
+		Branches:      []localgit.Ref{{Name: "chapter-4-draft", SHA: testHeadSHA, CommittedAt: at, Subject: "Draft chapter four"}},
+		Tags:          []localgit.Ref{{Name: "v2", SHA: testHeadSHA, CommittedAt: at, Subject: "Second edition"}},
+		Commits:       []localgit.Ref{{SHA: testHeadSHA, CommittedAt: at, Subject: "Chapter three"}},
+		BranchesTotal: 1, TagsTotal: 2, CommitsTotal: 120,
+	}
+	world.branch.checkout = localgit.Checkout{HeadRef: "main", HeadSHA: testHeadSHA, CommittedAt: at, BaseRef: "main", Uncommitted: 2}
+	path := "?path=" + url.QueryEscape(world.folder)
+
+	// Git runs only in a folder that the person opened.
+	for _, list := range []string{"/api/folders/contents", "/api/folders/worktrees"} {
+		if problem := answer[problemBody](t, world.ask("GET", list+path, nil), http.StatusForbidden); problem.Error != "folder_not_opened" {
+			t.Fatalf("%s of a folder that was not opened: %+v", list, problem)
+		}
+		answer[problemBody](t, world.ask("GET", list, nil), http.StatusForbidden)
+	}
+	answer[LocalFolderRequest](t, world.ask("POST", "/api/folders/open", LocalFolderRequest{Folder: world.folder}), http.StatusOK)
+
+	got := answer[map[string]any](t, world.ask("GET", "/api/folders/contents"+path, nil), http.StatusOK)
+	want := map[string]any{
+		"folder": world.folder, "place": got["place"], "defaultBranch": "main",
+		"branches": []any{map[string]any{"name": "chapter-4-draft", "sha": testHeadSHA, "committedAt": "2026-10-05T11:00:00Z", "subject": "Draft chapter four"}},
+		// A tag has no subject, and a commit no name.
+		"tags":    []any{map[string]any{"name": "v2", "sha": testHeadSHA, "committedAt": "2026-10-05T11:00:00Z"}},
+		"commits": []any{map[string]any{"sha": testHeadSHA, "committedAt": "2026-10-05T11:00:00Z", "subject": "Chapter three"}},
+		"totals":  map[string]any{"branches": 1.0, "tags": 2.0, "commits": 120.0},
+	}
+	if !reflect.DeepEqual(got, want) || !strings.HasPrefix(got["place"].(string), "~/") {
+		t.Fatalf("contents = %v\nwant %v", got, want)
+	}
+	worktrees := answer[struct {
+		Folders []repositoryFolder `json:"folders"`
+	}](t, world.ask("GET", "/api/folders/worktrees"+path, nil), http.StatusOK)
+	if len(worktrees.Folders) != 1 || worktrees.Folders[0].Folder != world.folder || worktrees.Folders[0].HeadRef != "main" || worktrees.Folders[0].Uncommitted != 2 {
+		t.Fatalf("worktrees = %+v", worktrees)
+	}
+
+	// A branch of the folder's own git, compared with another: the files on the disk play no part.
+	key := recent.Key{Folder: world.folder, Base: "main", Head: "chapter-4-draft"}
+	body := answer[struct {
+		Branch struct {
+			HeadRef     string `json:"headRef"`
+			BaseRef     string `json:"baseRef"`
+			Uncommitted bool   `json:"uncommitted"`
+		} `json:"branch"`
+	}](t, world.read(t, key), http.StatusOK)
+	if body.Branch.HeadRef != "chapter-4-draft" || body.Branch.BaseRef != "main" || body.Branch.Uncommitted {
+		t.Fatalf("body = %+v", body)
+	}
+	// It is on the list beside the folder as it is on the disk, as a change of its own.
+	answer[map[string]any](t, world.read(t, recent.Key{Folder: world.folder}), http.StatusOK)
+	home := answer[homeResponse](t, world.ask("GET", "/api/home", nil), http.StatusOK)
+	if len(home.Recent) != 2 || home.Recent[1].Head != "chapter-4-draft" || home.Recent[1].Base != "main" ||
+		home.Recent[1].Title != "chapter-4-draft, compared with main" || home.Recent[0].Head != "" {
+		t.Fatalf("home = %+v", home.Recent)
+	}
+	// One commit by itself is known by the start of its hash.
+	answer[map[string]any](t, world.read(t, recent.Key{Folder: world.folder, Head: testHeadSHA}), http.StatusOK)
+	home = answer[homeResponse](t, world.ask("GET", "/api/home", nil), http.StatusOK)
+	if home.Recent[0].Title != testHeadSHA[:12]+", compared with " {
+		t.Fatalf("title = %q", home.Recent[0].Title)
+	}
+
+	for name, bad := range map[string]recent.Key{
+		"a head that is an option": {Folder: world.folder, Head: "--output=x"},
+		"a base that is no name":   {Folder: world.folder, Base: "a..b", Head: "main"},
+		"a head without a folder":  {PullRequest: &recent.PullRequest{Owner: "l2beat", Repo: "l2beat", Number: 1}, Head: "main"},
+	} {
+		if problem := answer[problemBody](t, world.ask("POST", "/api/changes", bad), http.StatusBadRequest); problem.Error != "bad_request" {
+			t.Errorf("%s: %+v", name, problem)
+		}
 	}
 }
 

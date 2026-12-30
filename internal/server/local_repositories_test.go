@@ -266,8 +266,10 @@ func TestLocalListsTheRepositoriesItKnows(t *testing.T) {
 	})
 	type listing struct {
 		Repositories []knownRepository `json:"repositories"`
+		Folders      []localFolder     `json:"folders"`
 	}
-	if listed := answer[listing](t, world.ask("GET", "/api/repositories", nil), http.StatusOK); listed.Repositories == nil || len(listed.Repositories) != 0 {
+	if listed := answer[listing](t, world.ask("GET", "/api/repositories", nil), http.StatusOK); listed.Repositories == nil || len(listed.Repositories) != 0 ||
+		listed.Folders == nil || len(listed.Folders) != 0 {
 		t.Fatalf("nothing was opened: %+v", listed)
 	}
 	// Oldest first, as they were opened.
@@ -292,6 +294,11 @@ func TestLocalListsTheRepositoriesItKnows(t *testing.T) {
 	listed := answer[listing](t, world.ask("GET", "/api/repositories", nil), http.StatusOK)
 	if !reflect.DeepEqual(listed.Repositories, want) {
 		t.Fatalf("repositories = %+v\nwant %+v", listed.Repositories, want)
+	}
+	// The folders that git reads and that are nowhere on GitHub are on this computer only: the one opened most recently
+	// first. One that cannot be read now is in neither list.
+	if !reflect.DeepEqual(listed.Folders, []localFolder{{Folder: "/code/elsewhere", Place: "~/elsewhere"}, {Folder: "/code/no-remote", Place: "~/no-remote"}}) {
+		t.Fatalf("folders = %+v", listed.Folders)
 	}
 	// Asked again, git is not: a folder's origin is remembered.
 	answer[listing](t, world.ask("GET", "/api/repositories", nil), http.StatusOK)
@@ -362,7 +369,7 @@ func TestLocalListsTheRepositoriesOfTheAccount(t *testing.T) {
 	world.repositories.account = github.AccountRepositories{
 		Login: "octocat", Total: 342,
 		Repositories: []github.AccountRepository{
-			{Repository: hello, PushedAt: time.Date(2026, 12, 30, 8, 11, 1, 0, time.FixedZone("CET", 3600)), Description: "My first repository"},
+			{Repository: hello, PushedAt: time.Date(2026, 12, 30, 8, 11, 1, 0, time.FixedZone("CET", 3600)), Description: "My first repository", OpenPulls: 12},
 			{Repository: plans, IsPrivate: true, IsFork: true, IsArchived: true},
 		},
 	}
@@ -371,9 +378,9 @@ func TestLocalListsTheRepositoriesOfTheAccount(t *testing.T) {
 		"login": "octocat", "total": 342.0,
 		"repositories": []any{
 			map[string]any{"owner": "octocat", "repo": "Hello-World", "isPrivate": false, "isFork": false, "isArchived": false,
-				"pushedAt": "2026-12-30T07:11:01Z", "description": "My first repository"},
+				"pushedAt": "2026-12-30T07:11:01Z", "description": "My first repository", "openPulls": 12.0},
 			// One that nothing was pushed to has no time.
-			map[string]any{"owner": "octo-org", "repo": "secret.plans", "isPrivate": true, "isFork": true, "isArchived": true, "pushedAt": "", "description": ""},
+			map[string]any{"owner": "octo-org", "repo": "secret.plans", "isPrivate": true, "isFork": true, "isArchived": true, "pushedAt": "", "description": "", "openPulls": 0.0},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -411,10 +418,11 @@ func TestLocalSaysWhatARepositoryHolds(t *testing.T) {
 	at := func(day int) time.Time { return time.Date(2026, 10, day, 13, 0, 0, 0, time.FixedZone("CEST", 7200)) }
 	sha := testSHA(t, testHeadSHA)
 	world.repositories.contents = github.RepositoryContents{
-		Repository: repository, DefaultBranch: "main",
+		Repository: repository, DefaultBranch: "main", Login: "monalisa",
+		Totals: github.RepositoryTotals{OpenPulls: 204, DonePulls: 9000, Branches: 6, Tags: 2, Commits: 17450},
 		Pulls: []github.RepositoryPull{{
 			Number: 13157, Title: "Blobs page", State: pullrequest.StateOpen, IsDraft: true, BaseRef: "main", HeadRef: "blobs-page",
-			Additions: 10859, Deletions: 109, ChangedFiles: 95, UpdatedAt: at(12),
+			HasCounts: true, Additions: 10859, Deletions: 109, ChangedFiles: 95, UpdatedAt: at(12), Author: "ines-b", AsksReview: true,
 		}},
 		Branches: []github.RepositoryBranch{
 			{Name: "a-old", SHA: sha, CommittedAt: at(1), Subject: "old"},
@@ -429,10 +437,12 @@ func TestLocalSaysWhatARepositoryHolds(t *testing.T) {
 	}
 	got := answer[map[string]any](t, world.ask("GET", "/api/repositories/l2beat/l2beat", nil), http.StatusOK)
 	want := map[string]any{
-		"owner": "L2Beat", "repo": "l2beat", "defaultBranch": "main",
+		"owner": "L2Beat", "repo": "l2beat", "defaultBranch": "main", "login": "monalisa", "branchesRead": 6.0,
+		"totals": map[string]any{"pullsOpen": 204.0, "pullsDone": 9000.0, "branches": 6.0, "tags": 2.0, "commits": 17450.0},
 		"pulls": []any{map[string]any{
 			"number": 13157.0, "title": "Blobs page", "state": "open", "isDraft": true, "baseRef": "main", "headRef": "blobs-page",
-			"additions": 10859.0, "deletions": 109.0, "changedFiles": 95.0, "updatedAt": "2026-10-12T11:00:00Z",
+			"hasCounts": true, "additions": 10859.0, "deletions": 109.0, "changedFiles": 95.0, "updatedAt": "2026-10-12T11:00:00Z",
+			"author": "ines-b", "isOwn": false, "asksReview": true,
 		}},
 		// Newest commit first, without the default branch and the two that were merged.
 		"branches": []any{
@@ -493,6 +503,138 @@ func TestLocalSaysWhatARepositoryHolds(t *testing.T) {
 }
 
 // gitIn runs git as a test's own, with settings of its own, at a set time.
+// Methodology: what was opened is made up, a repository and a folder are taken
+// off through the server as the page does it, and the list is read back after
+// each step.
+func TestLocalTakesARepositoryOffUntilItIsUsedAgain(t *testing.T) {
+	folders := map[string]*fakeFolder{"/code/notes": {origin: ""}, "/code/cli": {origin: "https://github.com/cli/cli.git"}}
+	world := newLocalWorld(t, func(config *LocalConfig) {
+		config.OpenFolder = func(_ context.Context, directory string, _ string) (LocalFolder, error) {
+			if folder := folders[directory]; folder != nil {
+				folder.snapshot.Root = directory
+				return folder, nil
+			}
+			return nil, localgit.ErrNotRepository
+		}
+	})
+	type listing struct {
+		Repositories []knownRepository `json:"repositories"`
+		Folders      []localFolder     `json:"folders"`
+	}
+	names := func() string {
+		t.Helper()
+		listed := answer[listing](t, world.ask("GET", "/api/repositories", nil), http.StatusOK)
+		said := make([]string, 0, len(listed.Repositories)+len(listed.Folders))
+		for _, repository := range listed.Repositories {
+			said = append(said, repository.Owner+"/"+repository.Repo)
+		}
+		for _, folder := range listed.Folders {
+			said = append(said, folder.Folder)
+		}
+		return strings.Join(said, " ")
+	}
+	astro, err := pullrequest.ParseRepository("withastro", "astro")
+	check(t, err)
+	world.repositories.contents = github.RepositoryContents{Repository: astro}
+	answer[map[string]any](t, world.ask("GET", "/api/repositories/withastro/astro", nil), http.StatusOK)
+	world.remembered(t, recent.Key{PullRequest: &recent.PullRequest{Owner: "withastro", Repo: "astro", Number: 9}})
+	world.remembered(t, recent.Key{Folder: "/code/cli"})
+	world.remembered(t, recent.Key{Folder: "/code/notes"})
+	// The repository whose lists were read now comes before the one whose folder was opened long ago.
+	if said := names(); said != "withastro/astro cli/cli /code/notes" {
+		t.Fatalf("before: %s", said)
+	}
+	// The first look at the list frees what is no longer used, and is told what to keep: the repositories of the changes.
+	select {
+	case kept := <-world.repositories.swept:
+		if len(kept) != 1 || kept[0].String() != "withastro/astro" {
+			t.Fatalf("the sweep keeps %v", kept)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was swept")
+	}
+
+	// Taken off, spelled another way: it leaves the list, what was fetched of it is freed, and its change stays in Recent.
+	if response := world.ask("POST", "/api/known/remove", map[string]string{"owner": "WithAstro", "repo": "ASTRO"}); response.Code != http.StatusNoContent {
+		t.Fatalf("taking off answered %d", response.Code)
+	}
+	if said := names(); said != "cli/cli /code/notes" {
+		t.Fatalf("after taking astro off: %s", said)
+	}
+	select {
+	case freed := <-world.repositories.forgotten:
+		if freed != "all of WithAstro/ASTRO" {
+			t.Fatalf("freed %q", freed)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was freed")
+	}
+	if entries, err := world.config.Recent.List(); err != nil || len(entries) != 3 {
+		t.Fatalf("%d entries, error %v: taking a repository off leaves what was opened", len(entries), err)
+	}
+
+	// A repository with a folder, and a folder that is on this computer only, go the same way.
+	world.ask("POST", "/api/known/remove", map[string]string{"owner": "cli", "repo": "cli"})
+	world.ask("POST", "/api/known/remove", map[string]string{"folder": "/code/notes"})
+	if said := names(); said != "" {
+		t.Fatalf("after taking all off: %s", said)
+	}
+
+	// Used again, each is back: a change of it opened, its lists read, the folder opened.
+	_, err = world.config.Recent.Add(recent.Entry{
+		Key: recent.Key{PullRequest: &recent.PullRequest{Owner: "withastro", Repo: "astro", Number: 9}}, OpenedAt: time.Now().Add(time.Minute),
+		Preview: recent.NewPreview(pullrequest.Tree{}, nil),
+	})
+	check(t, err)
+	if said := names(); said != "withastro/astro" {
+		t.Fatalf("after opening a change of astro: %s", said)
+	}
+	_, err = world.config.Recent.Add(recent.Entry{Key: recent.Key{Folder: "/code/notes"}, OpenedAt: time.Now().Add(2 * time.Minute), Preview: recent.NewPreview(pullrequest.Tree{}, nil)})
+	check(t, err)
+	if said := names(); said != "withastro/astro /code/notes" {
+		t.Fatalf("after opening the folder: %s", said)
+	}
+
+	for name, body := range map[string]map[string]string{
+		"no name": {}, "not a repository": {"owner": "-", "repo": "x"}, "both": {"owner": "cli", "repo": "cli", "folder": "/code/cli"},
+	} {
+		if response := world.ask("POST", "/api/known/remove", body); response.Code != http.StatusBadRequest {
+			t.Errorf("%s: answered %d", name, response.Code)
+		}
+	}
+}
+
+func TestLocalSaysWhatWaitsForTheLogin(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	atlas, err := pullrequest.ParseRepository("Northwind", "atlas")
+	check(t, err)
+	world.repositories.forYou = LocalForYou{
+		Source: "gh",
+		ForYou: github.ForYou{
+			Login: "monalisa", ReviewTotal: 41, OwnTotal: 0, Own: []github.ForYouPull{},
+			Review: []github.ForYouPull{{
+				Repository: atlas, Number: 468, Title: "Remove the old importer", BaseRef: "main", HeadRef: "drop-importer", Additions: 12, Deletions: 6940,
+				ChangedFiles: 57, UpdatedAt: time.Date(2026, 12, 29, 21, 28, 11, 0, time.FixedZone("CET", 3600)), Author: "ines-b",
+			}},
+		},
+	}
+	got := answer[map[string]any](t, world.ask("GET", "/api/for-you", nil), http.StatusOK)
+	want := map[string]any{
+		"login": "monalisa", "source": "gh", "reviewTotal": 41.0, "ownTotal": 0.0, "own": []any{},
+		"review": []any{map[string]any{
+			"owner": "Northwind", "repo": "atlas", "number": 468.0, "title": "Remove the old importer", "isDraft": false, "baseRef": "main",
+			"headRef": "drop-importer", "additions": 12.0, "deletions": 6940.0, "changedFiles": 57.0, "updatedAt": "2026-12-29T20:28:11Z", "author": "ines-b",
+		}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("for you = %v\nwant %v", got, want)
+	}
+	world.repositories.err = &Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "Tree Glance has no GitHub login to use.", Advice: "Run `gh auth login`."}
+	if problem := answer[problemBody](t, world.ask("GET", "/api/for-you", nil), http.StatusUnauthorized); problem.Error != "no_login" {
+		t.Fatalf("no login: %+v", problem)
+	}
+}
+
 func gitIn(t *testing.T, root string, day int, arguments ...string) {
 	t.Helper()
 	when := time.Date(2026, 10, day, 13, 0, 0, 0, time.UTC).Format(time.RFC3339)

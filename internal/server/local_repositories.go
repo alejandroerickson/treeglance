@@ -13,6 +13,7 @@ import (
 
 	"treeglance/internal/contain"
 	"treeglance/internal/github"
+	"treeglance/internal/localgit"
 	"treeglance/internal/prune"
 	"treeglance/internal/pullrequest"
 	"treeglance/internal/recent"
@@ -41,6 +42,14 @@ const (
 	// originCacheTime is how long a folder's repository is remembered. It
 	// almost never changes, and when it does the picker says so soon enough.
 	originCacheTime = 5 * time.Minute
+	// sweepEvery is how often what is no longer used is looked for.
+	sweepEvery = 24 * time.Hour
+	// takeOffPath is not under repositoriesPrefix either.
+	takeOffPath = "/api/known/remove"
+	forYouPath  = "/api/for-you"
+	// These two take the folder's full path as ?path=.
+	folderContentsPath  = "/api/folders/contents"
+	folderWorktreesPath = "/api/folders/worktrees"
 )
 
 /* ---- pages and keys ---- */
@@ -231,10 +240,18 @@ func parseOrigin(origin string) (pullrequest.Repository, bool) {
 	return repository, err == nil
 }
 
-// recentFolders are the folders on the list, each once, the one opened last
-// first, with the repository each belongs to. Folders that belong to none
-// are left out.
+// recentFolders are the folders on the list, each once, the one opened most
+// recently first, with the repository each belongs to. Folders that belong
+// to none are left out.
 func (server *LocalServer) recentFolders(ctx context.Context, entries []recent.Entry) ([]string, map[string]pullrequest.Repository) {
+	inRepository, repositories, _ := server.sortRecentFolders(ctx, entries)
+	return inRepository, repositories
+}
+
+// sortRecentFolders is recentFolders, and beside it the folders that are on
+// this computer only: git reads them, and their origin is nowhere on GitHub.
+// A folder that git cannot read now is in neither.
+func (server *LocalServer) sortRecentFolders(ctx context.Context, entries []recent.Entry) ([]string, map[string]pullrequest.Repository, []string) {
 	folders := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.Folder != "" && !slices.Contains(folders, entry.Folder) {
@@ -242,18 +259,23 @@ func (server *LocalServer) recentFolders(ctx context.Context, entries []recent.E
 		}
 	}
 	found := make([]*pullrequest.Repository, len(folders))
+	isRead := make([]bool, len(folders))
 	server.inParallel(ctx, "finding a folder's repository", len(folders), func(index int) {
 		found[index] = server.repositoryOf(ctx, folders[index])
+		_, isRead[index] = server.origins.get(folders[index])
 	})
 	repositories := make(map[string]pullrequest.Repository, len(folders))
 	inRepository := make([]string, 0, len(folders))
+	onlyHere := make([]string, 0, len(folders))
 	for index, folder := range folders {
 		if found[index] != nil {
 			repositories[folder] = *found[index]
 			inRepository = append(inRepository, folder)
+		} else if isRead[index] {
+			onlyHere = append(onlyHere, folder)
 		}
 	}
-	return inRepository, repositories
+	return inRepository, repositories, onlyHere
 }
 
 // inParallel does work for every index below count, a few at a time, and
@@ -298,15 +320,31 @@ type usedRepository struct {
 	at     time.Time
 }
 
+// localFolder is a folder that is on this computer only: no checkout of a
+// repository on GitHub.
+type localFolder struct {
+	Folder string `json:"folder"`
+	// Place is the folder as people write it, with ~ for the home folder.
+	Place string `json:"place"`
+}
+
 // listRepositories answers with the repositories that a change was opened
-// of, and the ones whose lists were read, the one used last first.
+// of, and the ones whose lists were read, the one used most recently first,
+// and with the folders that are on this computer only. What the person took
+// off is left out until it is used again.
 func (server *LocalServer) listRepositories(request *http.Request) (any, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), requestTimeout)
 	defer cancel()
+	server.sweepSometimes()
 	entries := server.recentEntries()
-	_, folderRepositories := server.recentFolders(ctx, entries)
+	_, folderRepositories, onlyHere := server.sortRecentFolders(ctx, entries)
 	lookedAt := server.lookedAtRepositories()
+	removed, err := server.config.Recent.Removed()
+	if err != nil {
+		server.logger.Warn("reading what was taken off failed", "error", err)
+	}
 	used := make([]usedRepository, 0, len(entries)+len(lookedAt))
+	openedAt := make(map[string]time.Time, len(entries))
 	for _, entry := range entries {
 		var repository pullrequest.Repository
 		var err error
@@ -317,6 +355,9 @@ func (server *LocalServer) listRepositories(request *http.Request) (any, error) 
 		case entry.Comparison != nil:
 			repository, err = comparisonRepository(*entry.Comparison)
 		default:
+			if _, isKnown := openedAt[entry.Folder]; !isKnown {
+				openedAt[entry.Folder] = entry.OpenedAt
+			}
 			found, isInRepository := folderRepositories[entry.Folder]
 			if !isInRepository {
 				continue
@@ -333,7 +374,7 @@ func (server *LocalServer) listRepositories(request *http.Request) (any, error) 
 		if err != nil {
 			continue
 		}
-		used = append(used, usedRepository{repository: repository, isFromGitHub: true, at: looked.AddedAt})
+		used = append(used, usedRepository{repository: repository, isFromGitHub: true, at: looked.LookedAt})
 	}
 	// Each of the two lists is newest first already: this weaves them.
 	slices.SortStableFunc(used, func(left usedRepository, right usedRepository) int { return right.at.Compare(left.at) })
@@ -344,13 +385,20 @@ func (server *LocalServer) listRepositories(request *http.Request) (any, error) 
 	indexByName := make(map[string]int, len(used))
 	countedFolders := make(map[string]struct{}, len(used))
 	for _, one := range used {
-		name := strings.ToLower(one.repository.String())
+		name := recent.RepositoryName(one.repository.Owner(), one.repository.Name())
 		index, isListed := indexByName[name]
 		if !isListed {
+			// The newest use comes first: when that was before the repository was taken off, so were the others.
+			if recent.IsOff(removed, name, one.at) {
+				indexByName[name] = -1
+				continue
+			}
 			index = len(listed)
 			indexByName[name] = index
 			listed = append(listed, knownRepository{Owner: one.repository.Owner(), Repo: one.repository.Name()})
 			hasGitHubCasing = append(hasGitHubCasing, one.isFromGitHub)
+		} else if index < 0 {
+			continue
 		} else if one.isFromGitHub && !hasGitHubCasing[index] {
 			listed[index].Owner, listed[index].Repo, hasGitHubCasing[index] = one.repository.Owner(), one.repository.Name(), true
 		}
@@ -359,9 +407,99 @@ func (server *LocalServer) listRepositories(request *http.Request) (any, error) 
 			listed[index].Folders++
 		}
 	}
+	folders := make([]localFolder, 0, len(onlyHere))
+	for _, folder := range onlyHere {
+		if !recent.IsOff(removed, folder, openedAt[folder]) {
+			folders = append(folders, localFolder{Folder: folder, Place: server.config.Desktop.Place(folder)})
+		}
+	}
 	return struct {
 		Repositories []knownRepository `json:"repositories"`
-	}{listed}, nil
+		Folders      []localFolder     `json:"folders"`
+		// HasLogin says whether there is a GitHub login to use, without asking GitHub.
+		HasLogin bool `json:"hasLogin"`
+	}{listed, folders, server.config.Repositories.HasLogin(ctx)}, nil
+}
+
+// takeOff is the body of takeOffPath: a repository on GitHub, or a folder
+// that is on this computer only.
+type takeOffRequest struct {
+	Owner  string `json:"owner"`
+	Repo   string `json:"repo"`
+	Folder string `json:"folder"`
+}
+
+// takeOff takes a repository or a folder off the list beside the page. The
+// changes of it that were opened stay on their own list, and using it again
+// puts it back. What Tree Glance fetched of a repository is freed: it is
+// fetched again when a change of it is next opened.
+func (server *LocalServer) takeOff(request *http.Request) (any, error) {
+	var asked takeOffRequest
+	if err := readBody(request, &asked); err != nil {
+		return nil, err
+	}
+	name := asked.Folder
+	var repository *pullrequest.Repository
+	if asked.Folder == "" {
+		parsed, err := pullrequest.ParseRepository(asked.Owner, asked.Repo)
+		if err != nil {
+			return nil, &Problem{Code: "bad_request", Status: http.StatusBadRequest, Title: "That is not a repository on GitHub.", Advice: "Name it as `owner/repo`."}
+		}
+		repository, name = &parsed, recent.RepositoryName(parsed.Owner(), parsed.Name())
+	} else if asked.Owner != "" || asked.Repo != "" {
+		return nil, &Problem{Code: "bad_request", Status: http.StatusBadRequest, Title: "Name a repository or a folder, not both.", Advice: ""}
+	}
+	if err := server.config.Recent.TakeOff(name, time.Now()); err != nil {
+		return nil, err
+	}
+	if repository != nil {
+		server.jobs.working.Go(func() {
+			ctx, cancel := context.WithTimeout(server.jobs.context, forgetTimeout)
+			defer cancel()
+			if err := server.config.Repositories.ForgetAll(ctx, *repository); err != nil {
+				server.logger.Warn("freeing a repository's room failed", "repository", repository.String(), "error", err)
+			}
+		})
+	}
+	return nil, nil
+}
+
+// sweepSometimes frees, about once a day, what was fetched of repositories
+// that nothing on the list of recent changes is of any more. It runs beside
+// whatever asked, which does not wait for it.
+func (server *LocalServer) sweepSometimes() {
+	now := time.Now()
+	last := server.sweptAt.Load()
+	if last != 0 && now.Sub(time.Unix(last, 0)) < sweepEvery {
+		return
+	}
+	if !server.sweptAt.CompareAndSwap(last, now.Unix()) {
+		return
+	}
+	entries := server.recentEntries()
+	kept := make([]pullrequest.Repository, 0, len(entries))
+	for _, entry := range entries {
+		var repository pullrequest.Repository
+		var err error
+		switch {
+		case entry.PullRequest != nil:
+			repository, err = pullrequest.ParseRepository(entry.PullRequest.Owner, entry.PullRequest.Repo)
+		case entry.Comparison != nil:
+			repository, err = comparisonRepository(*entry.Comparison)
+		default:
+			continue
+		}
+		if err == nil {
+			kept = append(kept, repository)
+		}
+	}
+	server.jobs.working.Go(func() {
+		ctx, cancel := context.WithTimeout(server.jobs.context, forgetTimeout)
+		defer cancel()
+		if err := server.config.Repositories.Sweep(ctx, kept); err != nil {
+			server.logger.Warn("freeing what is no longer used failed", "error", err)
+		}
+	})
 }
 
 // lookedAtRepositories is the list of repositories whose lists were read,
@@ -403,10 +541,13 @@ type accountRepository struct {
 	// PushedAt is "" for a repository that nothing was pushed to.
 	PushedAt    string `json:"pushedAt"`
 	Description string `json:"description"`
+	// OpenPulls counts its open pull requests.
+	OpenPulls int `json:"openPulls"`
 }
 
 // accountRepositories answers with the repositories that the GitHub login's
-// account has, the one pushed to last first, for somebody who chooses one.
+// account has, the one pushed to most recently first, for somebody who
+// chooses one.
 func (server *LocalServer) accountRepositories(request *http.Request) (any, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), repositoryTimeout)
 	defer cancel()
@@ -418,7 +559,7 @@ func (server *LocalServer) accountRepositories(request *http.Request) (any, erro
 	for _, one := range account.Repositories {
 		listed := accountRepository{
 			Owner: one.Repository.Owner(), Repo: one.Repository.Name(),
-			IsPrivate: one.IsPrivate, IsFork: one.IsFork, IsArchived: one.IsArchived, Description: one.Description,
+			IsPrivate: one.IsPrivate, IsFork: one.IsFork, IsArchived: one.IsArchived, Description: one.Description, OpenPulls: one.OpenPulls,
 		}
 		if !one.PushedAt.IsZero() {
 			listed.PushedAt = wireTime(one.PushedAt)
@@ -426,6 +567,70 @@ func (server *LocalServer) accountRepositories(request *http.Request) (any, erro
 		response.Repositories = append(response.Repositories, listed)
 	}
 	return response, nil
+}
+
+/* ---- what waits for the login ---- */
+
+// LocalForYou is what GitHub has for the login, and where the login is from.
+type LocalForYou struct {
+	github.ForYou
+	// Source is "app" for the desktop app's own login, "gh" for the login of
+	// GitHub's command, and otherwise the name of the variable that holds a token.
+	Source string
+}
+
+type forYouResponse struct {
+	Login  string `json:"login"`
+	Source string `json:"source"`
+	// Review are the open pull requests that wait for the login's review, and
+	// Own the open ones that the login wrote: the one updated most recently first.
+	Review []forYouPull `json:"review"`
+	Own    []forYouPull `json:"own"`
+	// ReviewTotal and OwnTotal count all of each kind, listed or not.
+	ReviewTotal int `json:"reviewTotal"`
+	OwnTotal    int `json:"ownTotal"`
+}
+
+type forYouPull struct {
+	Owner        string `json:"owner"`
+	Repo         string `json:"repo"`
+	Number       int32  `json:"number"`
+	Title        string `json:"title"`
+	IsDraft      bool   `json:"isDraft"`
+	BaseRef      string `json:"baseRef"`
+	HeadRef      string `json:"headRef"`
+	Additions    int64  `json:"additions"`
+	Deletions    int64  `json:"deletions"`
+	ChangedFiles int64  `json:"changedFiles"`
+	UpdatedAt    string `json:"updatedAt"`
+	// Author is "" for an account that is gone.
+	Author string `json:"author"`
+}
+
+// forYou answers with whose login Tree Glance has, the open pull requests
+// that wait for it, and the open ones it wrote.
+func (server *LocalServer) forYou(request *http.Request) (any, error) {
+	ctx, cancel := context.WithTimeout(request.Context(), repositoryTimeout)
+	defer cancel()
+	found, err := server.config.Repositories.ForYou(ctx)
+	if err != nil {
+		return nil, describeGitHubFailure(ctx, err)
+	}
+	list := func(pulls []github.ForYouPull) []forYouPull {
+		listed := make([]forYouPull, 0, len(pulls))
+		for _, pull := range pulls {
+			listed = append(listed, forYouPull{
+				Owner: pull.Repository.Owner(), Repo: pull.Repository.Name(), Number: pull.Number, Title: pull.Title, IsDraft: pull.IsDraft,
+				BaseRef: pull.BaseRef, HeadRef: pull.HeadRef, Additions: pull.Additions, Deletions: pull.Deletions, ChangedFiles: pull.ChangedFiles,
+				UpdatedAt: wireTime(pull.UpdatedAt), Author: pull.Author,
+			})
+		}
+		return listed
+	}
+	return forYouResponse{
+		Login: found.Login, Source: found.Source, Review: list(found.Review), Own: list(found.Own),
+		ReviewTotal: found.ReviewTotal, OwnTotal: found.OwnTotal,
+	}, nil
 }
 
 /* ---- one repository ---- */
@@ -452,29 +657,57 @@ func (server *LocalServer) serveRepository(writer http.ResponseWriter, request *
 }
 
 type repositoryResponse struct {
-	Owner         string             `json:"owner"`
-	Repo          string             `json:"repo"`
-	DefaultBranch string             `json:"defaultBranch"`
-	Pulls         []repositoryPull   `json:"pulls"`
-	Branches      []repositoryBranch `json:"branches"`
+	Owner         string `json:"owner"`
+	Repo          string `json:"repo"`
+	DefaultBranch string `json:"defaultBranch"`
+	// Login is whose GitHub login asked, "" when GitHub did not say.
+	Login    string             `json:"login"`
+	Pulls    []repositoryPull   `json:"pulls"`
+	Branches []repositoryBranch `json:"branches"`
 	// BranchesMerged counts the branches left out because their pull request
 	// was merged: what they hold is in another branch by now.
-	BranchesMerged int                `json:"branchesMerged"`
-	Tags           []repositoryTag    `json:"tags"`
-	Commits        []repositoryCommit `json:"commits"`
+	BranchesMerged int `json:"branchesMerged"`
+	// BranchesRead counts the branches that GitHub gave, of which Branches
+	// are the ones that are listed. GitHub has no order of use for branches,
+	// so with more than it gives at once, these are not the most recent ones.
+	BranchesRead int                `json:"branchesRead"`
+	Tags         []repositoryTag    `json:"tags"`
+	Commits      []repositoryCommit `json:"commits"`
+	Totals       repositoryTotals   `json:"totals"`
+}
+
+// repositoryTotals counts everything of a kind that the repository has on
+// GitHub. The lists hold the most recent of each.
+type repositoryTotals struct {
+	PullsOpen int `json:"pullsOpen"`
+	// PullsDone counts the merged and the closed ones together.
+	PullsDone int `json:"pullsDone"`
+	// Branches counts the default one and those left out as merged too.
+	Branches int `json:"branches"`
+	Tags     int `json:"tags"`
+	Commits  int `json:"commits"`
 }
 
 type repositoryPull struct {
-	Number       int32  `json:"number"`
-	Title        string `json:"title"`
-	State        string `json:"state"`
-	IsDraft      bool   `json:"isDraft"`
-	BaseRef      string `json:"baseRef"`
-	HeadRef      string `json:"headRef"`
+	Number  int32  `json:"number"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+	IsDraft bool   `json:"isDraft"`
+	BaseRef string `json:"baseRef"`
+	HeadRef string `json:"headRef"`
+	// HasCounts is false for a merged or closed one, whose counts GitHub is
+	// not asked for: then the three below are 0.
+	HasCounts    bool   `json:"hasCounts"`
 	Additions    int64  `json:"additions"`
 	Deletions    int64  `json:"deletions"`
 	ChangedFiles int64  `json:"changedFiles"`
 	UpdatedAt    string `json:"updatedAt"`
+	// Author is "" for an account that is gone.
+	Author string `json:"author"`
+	// IsOwn is true for one that the login wrote.
+	IsOwn bool `json:"isOwn"`
+	// AsksReview is true for one that waits for the login's review.
+	AsksReview bool `json:"asksReview"`
 }
 
 type repositoryBranch struct {
@@ -514,7 +747,7 @@ func (server *LocalServer) repositoryContents(request *http.Request, repository 
 	}
 	// A repository that somebody went to by its link is on the list the next
 	// time, whether or not they opened a change of it.
-	looked := recent.Repository{Owner: contents.Repository.Owner(), Repo: contents.Repository.Name(), AddedAt: time.Now()}
+	looked := recent.Repository{Owner: contents.Repository.Owner(), Repo: contents.Repository.Name(), LookedAt: time.Now()}
 	if err := server.config.Recent.AddRepository(looked); err != nil {
 		server.logger.Warn("remembering a repository failed", "repository", repository.String(), "error", err)
 	}
@@ -527,6 +760,11 @@ func (server *LocalServer) repositoryContents(request *http.Request, repository 
 func newRepositoryResponse(contents github.RepositoryContents) repositoryResponse {
 	response := repositoryResponse{
 		Owner: contents.Repository.Owner(), Repo: contents.Repository.Name(), DefaultBranch: contents.DefaultBranch,
+		Login: contents.Login, BranchesRead: len(contents.Branches),
+		Totals: repositoryTotals{
+			PullsOpen: contents.Totals.OpenPulls, PullsDone: contents.Totals.DonePulls,
+			Branches: contents.Totals.Branches, Tags: contents.Totals.Tags, Commits: contents.Totals.Commits,
+		},
 		Pulls:    make([]repositoryPull, 0, len(contents.Pulls)),
 		Branches: make([]repositoryBranch, 0, len(contents.Branches)),
 		Tags:     make([]repositoryTag, 0, len(contents.Tags)),
@@ -535,8 +773,9 @@ func newRepositoryResponse(contents github.RepositoryContents) repositoryRespons
 	for _, pull := range contents.Pulls {
 		response.Pulls = append(response.Pulls, repositoryPull{
 			Number: pull.Number, Title: pull.Title, State: pull.State.String(), IsDraft: pull.IsDraft,
-			BaseRef: pull.BaseRef, HeadRef: pull.HeadRef, Additions: pull.Additions, Deletions: pull.Deletions,
+			BaseRef: pull.BaseRef, HeadRef: pull.HeadRef, HasCounts: pull.HasCounts, Additions: pull.Additions, Deletions: pull.Deletions,
 			ChangedFiles: pull.ChangedFiles, UpdatedAt: wireTime(pull.UpdatedAt),
+			Author: pull.Author, IsOwn: pull.IsOwn, AsksReview: pull.AsksReview,
 		})
 	}
 	for _, branch := range contents.Branches {
@@ -642,6 +881,14 @@ func (server *LocalServer) repositoryFolders(request *http.Request, repository p
 			checkouts = append(checkouts, folder)
 		}
 	}
+	return struct {
+		Folders []repositoryFolder `json:"folders"`
+	}{server.readCheckouts(ctx, checkouts)}, nil
+}
+
+// readCheckouts reads the folders and every worktree that git knows of them,
+// each once: the ones with work in them first.
+func (server *LocalServer) readCheckouts(ctx context.Context, checkouts []string) []repositoryFolder {
 	worktrees := make([][]string, len(checkouts))
 	server.inParallel(ctx, "listing a folder's worktrees", len(checkouts), func(index int) {
 		opened, err := server.config.OpenFolder(ctx, checkouts[index], "")
@@ -689,9 +936,98 @@ func (server *LocalServer) repositoryFolders(request *http.Request, repository p
 		server.opened.add(folder.Folder)
 	}
 	slices.SortFunc(folders, compareRepositoryFolders)
+	return folders
+}
+
+/* ---- a folder that is on this computer only ---- */
+
+type folderContentsResponse struct {
+	Folder string `json:"folder"`
+	Place  string `json:"place"`
+	// DefaultBranch is what the other branches are compared with, "" when
+	// there is nothing to compare with.
+	DefaultBranch string `json:"defaultBranch"`
+	// Branches are without the default one, the newest commit first.
+	Branches []folderRef `json:"branches"`
+	Tags     []folderRef `json:"tags"`
+	// Commits are the newest of the default branch.
+	Commits []folderRef  `json:"commits"`
+	Totals  folderTotals `json:"totals"`
+}
+
+// folderRef is a branch or a tag with the commit it ends at, or a commit.
+type folderRef struct {
+	// Name is left out for a commit.
+	Name        string `json:"name,omitempty"`
+	SHA         string `json:"sha"`
+	CommittedAt string `json:"committedAt"`
+	// Subject is left out for a tag.
+	Subject *string `json:"subject,omitempty"`
+}
+
+type folderTotals struct {
+	Branches int `json:"branches"`
+	Tags     int `json:"tags"`
+	Commits  int `json:"commits"`
+}
+
+// openedFolder is the folder that ?path= names, which must be one that the
+// person opened: git runs in it.
+func (server *LocalServer) openedFolder(ctx context.Context, request *http.Request) (LocalFolder, error) {
+	path := request.URL.Query().Get("path")
+	if path == "" || !server.opened.has(path) {
+		return nil, &Problem{Code: "folder_not_opened", Status: http.StatusForbidden, Title: "That folder was not opened here.", Advice: "Open it first: drop it on the page, or type its path."}
+	}
+	folder, err := server.config.OpenFolder(ctx, path, "")
+	if err != nil {
+		return nil, describeFolderFailure(path, err)
+	}
+	return folder, nil
+}
+
+// folderContents answers with what the git of a folder that was opened
+// holds: its branches, its tags and its newest commits.
+func (server *LocalServer) folderContents(request *http.Request) (any, error) {
+	ctx, cancel := context.WithTimeout(request.Context(), requestTimeout)
+	defer cancel()
+	folder, err := server.openedFolder(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	contents, err := folder.Contents(ctx)
+	if err != nil {
+		return nil, describeFolderFailure(folder.Root(), err)
+	}
+	refs := func(listed []localgit.Ref, hasSubject bool) []folderRef {
+		answer := make([]folderRef, 0, len(listed))
+		for _, one := range listed {
+			ref := folderRef{Name: one.Name, SHA: one.SHA, CommittedAt: wireTime(one.CommittedAt)}
+			if hasSubject {
+				ref.Subject = &one.Subject
+			}
+			answer = append(answer, ref)
+		}
+		return answer
+	}
+	return folderContentsResponse{
+		Folder: folder.Root(), Place: server.config.Desktop.Place(folder.Root()), DefaultBranch: contents.DefaultBranch,
+		Branches: refs(contents.Branches, true), Tags: refs(contents.Tags, false), Commits: refs(contents.Commits, true),
+		Totals: folderTotals{Branches: contents.BranchesTotal, Tags: contents.TagsTotal, Commits: contents.CommitsTotal},
+	}, nil
+}
+
+// folderWorktrees answers with a folder that was opened and the other
+// worktrees of its repository, as a repository's folders are listed.
+func (server *LocalServer) folderWorktrees(request *http.Request) (any, error) {
+	ctx, cancel := context.WithTimeout(request.Context(), foldersTimeout)
+	defer cancel()
+	folder, err := server.openedFolder(ctx, request)
+	if err != nil {
+		return nil, err
+	}
 	return struct {
 		Folders []repositoryFolder `json:"folders"`
-	}{folders}, nil
+	}{server.readCheckouts(ctx, []string{folder.Root()})}, nil
 }
 
 // compareRepositoryFolders puts the folders with work in them first, then

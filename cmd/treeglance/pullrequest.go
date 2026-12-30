@@ -48,6 +48,8 @@ type pullRequests struct {
 	mutex  sync.Mutex
 	client *github.Client
 	token  string
+
+	forYou forYouCache
 }
 
 func newPullRequests(logger *slog.Logger, login *appLogin) (*pullRequests, error) {

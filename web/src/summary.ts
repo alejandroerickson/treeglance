@@ -6,7 +6,7 @@ import { type Branch, type ChangeSummary, type Comparison, FileStatus, NodeKind,
 import { pullRequestUrl } from "./diff.ts";
 import { formatChurn, formatCount, plural } from "./format.ts";
 import type { ChangeFacts, Words } from "./panel.ts";
-import { pickerAddress, shortSha, type Subject, subjectOfHead } from "./picker-place.ts";
+import { pickerAddress, RECENT, shortSha, type Subject, subjectOfHead } from "./picker-place.ts";
 import type { RepositoryName } from "./route.ts";
 
 /** Where GitHub's own list of a pull request's files stops. */
@@ -43,7 +43,7 @@ export function comparedWith(baseRef: string, behindBy: number): Words {
 
 /** The picker, asking what to compare `subject` with. A folder's repository is for the picker to find. */
 function choosingAddress(repository: RepositoryName | null, subject: Subject): string {
-  return pickerAddress({ repository, account: false, list: "branches", show: "all", subject });
+  return pickerAddress({ ...RECENT, repository, list: "branches", subject });
 }
 
 /** Every file has a tile of its own, unless the server found them too many; see "Which files are there" in docs/wire-format.md. */

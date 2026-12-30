@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"treeglance/internal/github"
@@ -58,6 +59,12 @@ type LocalFolder interface {
 	Worktrees(ctx context.Context) ([]string, error)
 	// Checkout says how it stands, with zeros for what git could not say.
 	Checkout(ctx context.Context) localgit.Checkout
+	// Contents lists the branches, tags and newest commits of its own git.
+	Contents(ctx context.Context) (localgit.Contents, error)
+	// Compare reads head against base, each a branch, a tag or a commit of its
+	// own git, without the files on the disk. An empty base is the commit
+	// before head.
+	Compare(ctx context.Context, base string, head string) (localgit.Snapshot, error)
 }
 
 // LocalPullRequests reads pull requests with git, so they are never truncated.
@@ -75,6 +82,12 @@ type LocalRepositories interface {
 	// OfAccount asks GitHub which repositories the login's account has, with
 	// one request.
 	OfAccount(ctx context.Context) (github.AccountRepositories, error)
+	// ForYou asks GitHub which open pull requests wait for the login and which
+	// the login wrote, with one request at most.
+	ForYou(ctx context.Context) (LocalForYou, error)
+	// HasLogin reports whether there is a GitHub login to use. GitHub is not
+	// asked whether it still takes it.
+	HasLogin(ctx context.Context) bool
 	// Compare reads head against base, each a branch, a tag or a commit. An
 	// empty base is head's first parent.
 	Compare(
@@ -82,6 +95,11 @@ type LocalRepositories interface {
 	) (pullrequest.Comparison, pullrequest.Tree, error)
 	// Forget frees what was kept of a comparison that was asked for.
 	Forget(ctx context.Context, repository pullrequest.Repository, base string, head string) error
+	// ForgetAll frees everything that was fetched of a repository.
+	ForgetAll(ctx context.Context, repository pullrequest.Repository) error
+	// Sweep frees what was fetched of every repository but those in kept,
+	// unless it was fetched a short while ago.
+	Sweep(ctx context.Context, kept []pullrequest.Repository) error
 }
 
 // LocalDesktop is what needs the person's own screen; see package desktop.
@@ -125,6 +143,8 @@ type LocalServer struct {
 	jobs    *jobRegistry
 	opened  *openedFolders
 	origins *folderOrigins
+	// sweptAt is when what is no longer used was last looked for, in seconds; 0 for never.
+	sweptAt atomic.Int64
 	logger  *slog.Logger
 }
 

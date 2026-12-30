@@ -13,7 +13,7 @@ import (
 // with the names changed, so the decoding is checked against its shape.
 
 const testAccountRepositories = `{"data":{"viewer":{"login":"octocat","repositories":{"totalCount":342,"nodes":[
-  {"nameWithOwner":"octocat/Hello-World","isPrivate":false,"isFork":false,"isArchived":false,"pushedAt":"2026-12-30T06:11:01Z","description":"My first repository"},
+  {"nameWithOwner":"octocat/Hello-World","isPrivate":false,"isFork":false,"isArchived":false,"pushedAt":"2026-12-30T06:11:01Z","description":"My first repository","pullRequests":{"totalCount":12}},
   {"nameWithOwner":"octo-org/secret.plans","isPrivate":true,"isFork":false,"isArchived":false,"pushedAt":"2026-12-29T15:19:09+01:00","description":null},
   null,
   {"nameWithOwner":"octocat/old-fork","isPrivate":false,"isFork":true,"isArchived":true,"pushedAt":null,"description":""}
@@ -35,7 +35,7 @@ func TestFetchAccountRepositories(t *testing.T) {
 		t.Fatalf("account = %+v", account)
 	}
 	first, private, old := account.Repositories[0], account.Repositories[1], account.Repositories[2]
-	if first.Repository.String() != "octocat/Hello-World" || first.IsPrivate || first.Description != "My first repository" ||
+	if first.Repository.String() != "octocat/Hello-World" || first.IsPrivate || first.Description != "My first repository" || first.OpenPulls != 12 || private.OpenPulls != 0 ||
 		first.PushedAt.Format("2006-01-02 15:04 MST") != "2026-12-30 06:11 UTC" {
 		t.Fatalf("first = %+v", first)
 	}
@@ -46,7 +46,7 @@ func TestFetchAccountRepositories(t *testing.T) {
 		t.Fatalf("old = %+v", old)
 	}
 	query := fake.recordedQueries()[0]
-	for _, selected := range []string{"viewer", "repositories(first:100", "PUSHED_AT", "ORGANIZATION_MEMBER", "totalCount"} {
+	for _, selected := range []string{"viewer", "repositories(first:100", "PUSHED_AT", "ORGANIZATION_MEMBER", "totalCount", "pullRequests(states:OPEN)"} {
 		if !strings.Contains(query.Query, selected) {
 			t.Errorf("the query lacks %s", selected)
 		}

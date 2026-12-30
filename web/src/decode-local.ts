@@ -8,10 +8,14 @@ import { type ComparisonReference, isOwnerName, isPullNumber, isRefName, isRepoN
 
 const LOCAL_API_VERSION = 1;
 
-/** What a page shows: a pull request, a folder with what to compare it with ("" for the default), or two points of a repository. */
+/**
+ * What a page shows: a pull request, a folder with what to compare it with ("" for the default), or two points of a
+ * repository on GitHub. A folder's `head` is "" for the folder as it is on the disk, and otherwise a branch, a tag or a
+ * commit of its own git, which is then compared without the files on the disk.
+ */
 export type ChangeKey =
   | { readonly kind: "pullRequest"; readonly reference: PullRequestReference }
-  | { readonly kind: "folder"; readonly folder: string; readonly base: string }
+  | { readonly kind: "folder"; readonly folder: string; readonly base: string; readonly head: string }
   | { readonly kind: "comparison"; readonly reference: ComparisonReference };
 
 export interface RecentChange {
@@ -96,7 +100,8 @@ function decodeChangeKey(object: Readonly<Record<string, unknown>>): ChangeKey {
   if (object["pullRequest"] === undefined) {
     const folder = expectString(object["folder"], "folder");
     assert(folder !== "", "a change is a pull request, a comparison or a folder");
-    return { kind: "folder", folder, base: object["base"] === undefined ? "" : expectString(object["base"], "base") };
+    const base = object["base"] === undefined ? "" : expectString(object["base"], "base");
+    return { kind: "folder", folder, base, head: object["head"] === undefined ? "" : expectString(object["head"], "head") };
   }
   const named = expectObject(object["pullRequest"], "pullRequest");
   const owner = expectString(named["owner"], "pullRequest.owner");
@@ -109,7 +114,8 @@ function decodeChangeKey(object: Readonly<Record<string, unknown>>): ChangeKey {
 /** A change as the local server takes it; decodeChangeKey reads the same shape. */
 export function encodeChangeKey(key: ChangeKey): Readonly<Record<string, unknown>> {
   if (key.kind === "pullRequest") return { pullRequest: key.reference };
-  return key.kind === "comparison" ? { comparison: key.reference } : { folder: key.folder, base: key.base };
+  if (key.kind === "comparison") return { comparison: key.reference };
+  return key.head === "" ? { folder: key.folder, base: key.base } : { folder: key.folder, base: key.base, head: key.head };
 }
 
 export function decodeFoundFolders(json: unknown): FoundFolder[] {

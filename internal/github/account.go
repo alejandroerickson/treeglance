@@ -22,7 +22,7 @@ const accountRepositoriesQuery = `query{
     login
     repositories(first:100, orderBy:{field:PUSHED_AT,direction:DESC}, affiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER], ownerAffiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER]){
       totalCount
-      nodes{ nameWithOwner isPrivate isFork isArchived pushedAt description }
+      nodes{ nameWithOwner isPrivate isFork isArchived pushedAt description pullRequests(states:OPEN){ totalCount } }
     }
   }
 }`
@@ -46,6 +46,8 @@ type AccountRepository struct {
 	// PushedAt is zero for a repository that nothing was pushed to.
 	PushedAt    time.Time
 	Description string
+	// OpenPulls counts its open pull requests.
+	OpenPulls int
 }
 
 type graphqlAccountResponse struct {
@@ -65,11 +67,14 @@ type graphqlAccountResponse struct {
 type graphqlAccountRepository struct {
 	NameWithOwner string `json:"nameWithOwner"`
 	// A pointer, so a missing field is an error rather than "public".
-	IsPrivate   *bool   `json:"isPrivate"`
-	IsFork      bool    `json:"isFork"`
-	IsArchived  bool    `json:"isArchived"`
-	PushedAt    *string `json:"pushedAt"`
-	Description *string `json:"description"`
+	IsPrivate    *bool   `json:"isPrivate"`
+	IsFork       bool    `json:"isFork"`
+	IsArchived   bool    `json:"isArchived"`
+	PushedAt     *string `json:"pushedAt"`
+	Description  *string `json:"description"`
+	PullRequests struct {
+		TotalCount int `json:"totalCount"`
+	} `json:"pullRequests"`
 }
 
 // FetchAccountRepositories asks GitHub, with one request, for the
@@ -127,7 +132,12 @@ func parseAccountRepository(node *graphqlAccountRepository) (AccountRepository, 
 	if node.IsPrivate == nil {
 		return AccountRepository{}, upstreamError(graphqlOperationName, "repository.isPrivate is missing")
 	}
-	parsed := AccountRepository{Repository: repository, IsPrivate: *node.IsPrivate, IsFork: node.IsFork, IsArchived: node.IsArchived}
+	if node.PullRequests.TotalCount < 0 {
+		return AccountRepository{}, upstreamError(graphqlOperationName, "a negative count of pull requests")
+	}
+	parsed := AccountRepository{
+		Repository: repository, IsPrivate: *node.IsPrivate, IsFork: node.IsFork, IsArchived: node.IsArchived, OpenPulls: node.PullRequests.TotalCount,
+	}
 	if node.PushedAt != nil {
 		pushedAt, err := time.Parse(time.RFC3339, *node.PushedAt)
 		if err != nil {

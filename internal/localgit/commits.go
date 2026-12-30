@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,6 +206,54 @@ func (store *CommitStore) Forget(ctx context.Context, name string) error {
 	return err
 }
 
+// Remove deletes the whole store. What it held is fetched again when it is
+// next needed. A store that something is being fetched into right now, by
+// another Tree Glance, is left as it is.
+func (store *CommitStore) Remove(ctx context.Context) error {
+	release, err := takeFetchSlot(ctx, store.directory)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if store.isBeingWritten() {
+		return nil
+	}
+	return os.RemoveAll(store.directory)
+}
+
+// FetchedAt is when something was last fetched into the store, zero for a
+// store that is not there or that no Tree Glance wrote to.
+func (store *CommitStore) FetchedAt() time.Time {
+	info, err := os.Stat(filepath.Join(store.directory, ownerName))
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
+// isBeingWritten reports whether git holds a lock in the store that is not
+// old enough to have been left behind.
+func (store *CommitStore) isBeingWritten() bool {
+	isLocked := false
+	_ = filepath.WalkDir(store.directory, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() && entry.Name() == "objects" {
+			return filepath.SkipDir
+		}
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".lock") {
+			return nil
+		}
+		if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) < abandonedAge {
+			isLocked = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return isLocked
+}
+
 func (store *CommitStore) pointsAt(ctx context.Context, ref string, sha pullrequest.CommitSHA) bool {
 	output, err := store.git(ctx, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	return err == nil && strings.TrimSpace(string(output)) == sha.String()
@@ -216,11 +265,28 @@ func (store *CommitStore) pointsAt(ctx context.Context, ref string, sha pullrequ
 func (store *CommitStore) Compare(
 	ctx context.Context, base pullrequest.CommitSHA, head pullrequest.CommitSHA,
 ) ([]pullrequest.ChangedFile, pullrequest.Tree, error) {
-	files, err := diffFiles(ctx, store.git, "--ignore-submodules=none", "--no-relative", base.String(), head.String())
+	return commitSource{directory: store.directory, prefix: []string{"--git-dir=."}}.compare(ctx, base.String(), head.String())
+}
+
+// commitSource is a repository whose commits are compared: where git runs,
+// and the arguments that make it read the repository there.
+type commitSource struct {
+	directory string
+	prefix    []string
+}
+
+func (source commitSource) git(ctx context.Context, arguments ...string) ([]byte, error) {
+	return runGit(ctx, source.directory, append(slices.Clone(source.prefix), arguments...)...)
+}
+
+// compare lists every file that differs between two commits, named by their
+// hashes, and every file of head.
+func (source commitSource) compare(ctx context.Context, base string, head string) ([]pullrequest.ChangedFile, pullrequest.Tree, error) {
+	files, err := diffFiles(ctx, source.git, "--ignore-submodules=none", "--no-relative", base, head)
 	if err != nil {
 		return nil, pullrequest.Tree{}, err
 	}
-	output, err := store.git(ctx, "ls-tree", "-r", "-l", "-z", "--full-tree", head.String())
+	output, err := source.git(ctx, "ls-tree", "-r", "-l", "-z", "--full-tree", head)
 	if err != nil {
 		return nil, pullrequest.Tree{}, err
 	}
@@ -228,7 +294,7 @@ func (store *CommitStore) Compare(
 	if err != nil {
 		return nil, pullrequest.Tree{}, err
 	}
-	if err := store.addLines(ctx, files, paths, objects); err != nil {
+	if err := source.addLines(ctx, files, paths, objects); err != nil {
 		return nil, pullrequest.Tree{}, err
 	}
 	tree, err := pullrequest.ParseTree(false, paths, sizes)
@@ -237,7 +303,7 @@ func (store *CommitStore) Compare(
 
 // addLines counts the lines of the edited and moved files, whose objects are
 // looked up in the listing of head.
-func (store *CommitStore) addLines(ctx context.Context, files []pullrequest.ChangedFile, paths []string, objects []string) error {
+func (source commitSource) addLines(ctx context.Context, files []pullrequest.ChangedFile, paths []string, objects []string) error {
 	fileByPath := make(map[string]int, len(files))
 	for index, file := range files {
 		if hasLinesLeft(file) {
@@ -267,7 +333,7 @@ func (store *CommitStore) addLines(ctx context.Context, files []pullrequest.Chan
 		return nil
 	}
 	options := gitOptions{input: strings.NewReader(request.String()), output: read}
-	_, err := runGitWith(ctx, store.directory, options, "--git-dir=.", "cat-file", "--batch")
+	_, err := runGitWith(ctx, source.directory, options, append(slices.Clone(source.prefix), "cat-file", "--batch")...)
 	return err
 }
 

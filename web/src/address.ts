@@ -14,6 +14,7 @@ export function ownParameters(key: ChangeKey): URLSearchParams {
   if (key.kind === "folder") {
     parameters.set("path", key.folder);
     if (key.base !== "") parameters.set("base", key.base);
+    if (key.head !== "") parameters.set("head", key.head);
   }
   return parameters;
 }
@@ -28,7 +29,7 @@ export function parsePage(pathname: string, search: string, hasFolders: boolean)
   if (hasFolders && pathname === FOLDER_PATH) {
     const parameters = new URLSearchParams(search);
     const folder = parameters.get("path") ?? "";
-    return folder === "" ? { kind: "notFound" } : { kind: "change", key: { kind: "folder", folder, base: parameters.get("base") ?? "" } };
+    return folder === "" ? { kind: "notFound" } : { kind: "change", key: { kind: "folder", folder, base: parameters.get("base") ?? "", head: parameters.get("head") ?? "" } };
   }
   const route = parseRoute(pathname);
   if (route.kind === "landing") return { kind: "home" };
@@ -61,6 +62,8 @@ const ISSUE_PATTERN = /^(?:https?:\/\/)?(?:www\.)?github\.com\/[^/\s]+\/[^/\s]+\
 const LINK_PATTERN = /^(?:https?:\/\/|(?:www\.)?github\.com(?:\/|$))/i;
 const LINK_ADVICE = "A pull request link ends in `/pull/` and a number.";
 const LOCAL_LINK_ADVICE = "A repository's link looks like `https://github.com/owner/repo`, and a pull request's ends in `/pull/` and a number.";
+/** An issue has no files. What can be shown of its repository is at the repository's own link. */
+const ISSUE_ADVICE = "An issue changes no files. Paste a pull request's link, or the repository's.";
 
 function wrong(message: string, advice: string): TypedChange {
   return { kind: "wrong", problem: { code: "bad_request", message, advice } };
@@ -73,7 +76,7 @@ export function parseTypedChange(input: string, ownHost: string, hasFolders: boo
   const comparison = hasFolders ? parseComparisonInput(text, ownHost) : null;
   if (comparison !== null) return { kind: "pullRequest", key: { kind: "comparison", reference: comparison } };
   if (text === "") return wrong("There is nothing in the box yet.", hasFolders ? "Paste a link from GitHub, or a folder's path." : "Paste a pull request link.");
-  if (ISSUE_PATTERN.test(text)) return wrong("That link is to an issue.", LINK_ADVICE);
+  if (ISSUE_PATTERN.test(text)) return wrong("That link is to an issue.", hasFolders ? ISSUE_ADVICE : LINK_ADVICE);
   // The website reads pull requests only. Here, a repository is somewhere to go: the picker lists what it holds.
   const repository = hasFolders ? parseRepositoryInput(text) : null;
   if (repository !== null) return { kind: "repository", repository };
@@ -86,10 +89,12 @@ export function parseTypedChange(input: string, ownHost: string, hasFolders: boo
 const PLACE_PATTERN = /^(?:[~/\\.]|[A-Za-z]:[\\/]|file:)/i;
 
 /**
- * Whether what is in the box is words to find in a list, not somewhere to go:
- * a link, a pull request's name and a folder's path go where they always went.
- * `owner/repo` is both: a branch is written the same way, so it is looked for
- * in the list first, and is a repository when the list has nothing by that name.
+ * Whether what is in the box is words to find in the list that is shown, not
+ * somewhere to go. The box has one rule: a link, a change's name
+ * (`owner/repo#123`) and a folder's path go there, and anything else finds in
+ * the list. `owner/repo` is words too, since a branch is written the same
+ * way: it is looked for in the list, and Show goes to the repository of that
+ * name when the list has nothing called so, which the list then says.
  */
 export function isFindText(input: string, ownHost: string): boolean {
   const text = input.trim();

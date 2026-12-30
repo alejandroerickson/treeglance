@@ -2,7 +2,9 @@
 // file of the person's own configuration. It holds what the opening page
 // lists: names, totals, and enough of the repository to draw a small map.
 // It also remembers the repositories that the person looked at, so that one
-// they went to by its link is still there when no change of it was opened.
+// they went to by its link is still there when no change of it was opened,
+// and what the person took off the list beside the page, so that it stays off
+// until it is used again.
 package recent
 
 import (
@@ -26,6 +28,12 @@ const (
 	EntriesMax = 30
 	// RepositoriesMax is more than a list beside the page holds.
 	RepositoriesMax = 50
+	// RemovedMax is more than the entries and the repositories together, so
+	// that nothing which was taken off comes back for want of room.
+	RemovedMax = 200
+	// lookStep is how long a repository's lists can be read again without
+	// that being written down as another use of it.
+	lookStep = 10 * time.Minute
 	// PreviewFilesMax is more files than a map the size of a stamp can show.
 	PreviewFilesMax = 300
 	fileVersion     = 1
@@ -58,8 +66,9 @@ func (comparison Comparison) IsValid() bool {
 }
 
 // Key tells changes apart: a pull request, a comparison, or a folder with
-// what it is compared with. Exactly one of PullRequest, Comparison and Folder
-// is set.
+// what it is compared with, and with the branch, tag or commit of its own git
+// that is compared when it is not the folder as it is on the disk. Exactly one
+// of PullRequest, Comparison and Folder is set.
 type Key struct {
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
 	Comparison  *Comparison  `json:"comparison,omitempty"`
@@ -67,6 +76,10 @@ type Key struct {
 	Folder string `json:"folder,omitempty"`
 	// Base is what the person asked to compare a folder with, "" for the default.
 	Base string `json:"base,omitempty"`
+	// Head is the branch, tag or commit of a folder's own git that is compared,
+	// "" for the folder as it is on the disk. With a Head, an empty Base is the
+	// commit before it.
+	Head string `json:"head,omitempty"`
 }
 
 // NamesOne reports whether exactly one kind of change is named.
@@ -90,7 +103,7 @@ func (key Key) Equal(other Key) bool {
 	if key.Comparison != nil {
 		return *key.Comparison == *other.Comparison
 	}
-	return key.Folder == other.Folder && key.Base == other.Base
+	return key.Folder == other.Folder && key.Base == other.Base && key.Head == other.Head
 }
 
 type Entry struct {
@@ -162,9 +175,23 @@ type Store struct {
 type Repository struct {
 	Owner string `json:"owner"`
 	Repo  string `json:"repo"`
-	// AddedAt is when it was first looked at. Looking again does not change it,
-	// so a list in this order does not move under the person.
-	AddedAt time.Time `json:"addedAt"`
+	// LookedAt is when its lists were last read. The file calls it addedAt,
+	// from when only the first time was kept.
+	LookedAt time.Time `json:"addedAt"`
+}
+
+// Removed is something that the person took off the list beside the page.
+type Removed struct {
+	// Name is a repository on GitHub as RepositoryName gives it, or the full
+	// path of a folder.
+	Name string `json:"name"`
+	// At is when. Whatever was used before then no longer counts.
+	At time.Time `json:"at"`
+}
+
+// RepositoryName is how a repository is named among what was taken off.
+func RepositoryName(owner string, repo string) string {
+	return strings.ToLower(owner + "/" + repo)
 }
 
 func (repository Repository) isValid() bool {
@@ -181,6 +208,8 @@ type file struct {
 	Entries []Entry `json:"entries"`
 	// Repositories is newest first. A file from before they were kept has none.
 	Repositories []Repository `json:"repositories,omitempty"`
+	// Removed is newest first.
+	Removed []Removed `json:"removed,omitempty"`
 }
 
 // NewStore keeps the list at path, which need not exist yet.
@@ -202,8 +231,8 @@ func (store *Store) Repositories() ([]Repository, error) {
 	return saved.Repositories, err
 }
 
-// AddRepository puts repository first, unless it is there already: then
-// nothing is written. The oldest make room for it.
+// AddRepository puts repository first, as looked at then. Nothing is written
+// when it was looked at a moment before. The oldest make room for it.
 func (store *Store) AddRepository(repository Repository) error {
 	if !repository.isValid() {
 		return errors.New("recent: not a repository on GitHub")
@@ -214,12 +243,51 @@ func (store *Store) AddRepository(repository Repository) error {
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(saved.Repositories, repository.isSameAs) {
-		return nil
+	if index := slices.IndexFunc(saved.Repositories, repository.isSameAs); index >= 0 {
+		before := saved.Repositories[index].LookedAt
+		if repository.LookedAt.Sub(before) < lookStep && !isRemovedSince(saved.Removed, RepositoryName(repository.Owner, repository.Repo), before) {
+			return nil
+		}
+		saved.Repositories = slices.Delete(saved.Repositories, index, index+1)
 	}
 	saved.Repositories = append([]Repository{repository}, saved.Repositories...)
 	saved.Repositories = saved.Repositories[:min(len(saved.Repositories), RepositoriesMax)]
 	return store.write(saved)
+}
+
+// Removed returns what was taken off the list beside the page, newest first.
+func (store *Store) Removed() ([]Removed, error) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	saved, err := store.read()
+	return saved.Removed, err
+}
+
+// TakeOff writes down that name was taken off the list beside the page at
+// that time. The changes that were opened stay on their own list.
+func (store *Store) TakeOff(name string, at time.Time) error {
+	if name == "" {
+		return errors.New("recent: nothing to take off")
+	}
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	saved, err := store.read()
+	if err != nil {
+		return err
+	}
+	saved.Removed = slices.DeleteFunc(saved.Removed, func(removed Removed) bool { return removed.Name == name })
+	saved.Removed = append([]Removed{{Name: name, At: at}}, saved.Removed...)
+	saved.Removed = saved.Removed[:min(len(saved.Removed), RemovedMax)]
+	return store.write(saved)
+}
+
+// IsOff reports whether name was taken off after it was used at that time.
+func IsOff(removed []Removed, name string, usedAt time.Time) bool {
+	return isRemovedSince(removed, name, usedAt)
+}
+
+func isRemovedSince(removed []Removed, name string, usedAt time.Time) bool {
+	return slices.ContainsFunc(removed, func(one Removed) bool { return one.Name == name && !usedAt.After(one.At) })
 }
 
 // Add puts entry first, in place of an older one with the same key, and
@@ -281,6 +349,7 @@ func (store *Store) read() (file, error) {
 	}
 	saved.Entries = slices.DeleteFunc(saved.Entries, func(entry Entry) bool { return !entry.isValid() })
 	saved.Repositories = slices.DeleteFunc(saved.Repositories, func(repository Repository) bool { return !repository.isValid() })
+	saved.Removed = slices.DeleteFunc(saved.Removed, func(removed Removed) bool { return removed.Name == "" })
 	return saved, nil
 }
 

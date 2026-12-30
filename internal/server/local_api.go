@@ -87,6 +87,14 @@ func (server *LocalServer) serveAPI(writer http.ResponseWriter, request *http.Re
 		server.answer(writer, request, server.listRepositories)
 	case "GET " + accountRepositoriesPath:
 		server.answer(writer, request, server.accountRepositories)
+	case "GET " + forYouPath:
+		server.answer(writer, request, server.forYou)
+	case "POST " + takeOffPath:
+		server.answer(writer, request, server.takeOff)
+	case "GET " + folderContentsPath:
+		server.answer(writer, request, server.folderContents)
+	case "GET " + folderWorktreesPath:
+		server.answer(writer, request, server.folderWorktrees)
 	case "POST " + OpenFolderPath:
 		server.answer(writer, request, server.openFolder)
 	case "POST " + findFolderPath:
@@ -415,6 +423,9 @@ func (server *LocalServer) readKey(request *http.Request) (recent.Key, error) {
 	if key.Comparison != nil && !key.Comparison.IsValid() {
 		return recent.Key{}, badRequest("That is not a branch, tag or commit of a repository on GitHub.")
 	}
+	if key.Head != "" && (key.Folder == "" || !pullrequest.IsRef(key.Head) || (key.Base != "" && !pullrequest.IsRef(key.Base))) {
+		return recent.Key{}, badRequest("That is not a branch, tag or commit of a folder.")
+	}
 	return key, nil
 }
 
@@ -549,13 +560,27 @@ func minutes(seconds int) string {
 
 func (server *LocalServer) readFolder(ctx context.Context, key recent.Key) ([]byte, error) {
 	started := time.Now()
-	folder, err := server.config.OpenFolder(ctx, key.Folder, key.Base)
-	if err != nil {
-		return nil, describeFolderFailure(key.Folder, err)
-	}
-	snapshot, err := folder.Snapshot(ctx)
-	if err != nil {
-		return nil, describeFolderFailure(key.Folder, err)
+	var snapshot localgit.Snapshot
+	if key.Head == "" {
+		folder, err := server.config.OpenFolder(ctx, key.Folder, key.Base)
+		if err != nil {
+			return nil, describeFolderFailure(key.Folder, err)
+		}
+		if snapshot, err = folder.Snapshot(ctx); err != nil {
+			return nil, describeFolderFailure(key.Folder, err)
+		}
+	} else {
+		// Two commits of the folder's own git: the files on the disk play no part.
+		folder, err := server.config.OpenFolder(ctx, key.Folder, "")
+		if err != nil {
+			return nil, describeFolderFailure(key.Folder, err)
+		}
+		if snapshot, err = folder.Compare(ctx, key.Base, key.Head); err != nil {
+			if errors.Is(err, localgit.ErrNoParent) {
+				return nil, &Problem{Code: "nothing_to_compare", Status: http.StatusConflict, Title: key.Head + " is the first commit, so there is nothing before it.", Advice: "Choose a branch, a tag or a commit that came later."}
+			}
+			return nil, describeFolderFailure(key.Folder, err)
+		}
 	}
 	response := prune.NewBranchResponse(prune.ResponseBranch{
 		Repo:        snapshot.Name,
@@ -569,18 +594,26 @@ func (server *LocalServer) readFolder(ctx context.Context, key recent.Key) ([]by
 		Additions:   snapshot.Additions,
 		Deletions:   snapshot.Deletions,
 	}, snapshot.Tree, snapshot.Files, time.Now())
-	title := snapshot.HeadRef
+	title := shortRef(snapshot.HeadRef)
 	if title == "" {
 		title = snapshot.HeadSHA[:12]
 	}
 	server.remember(recent.Entry{
-		Key: recent.Key{Folder: snapshot.Root, Base: key.Base}, Title: title + ", compared with " + snapshot.BaseRef,
+		Key: recent.Key{Folder: snapshot.Root, Base: key.Base, Head: key.Head}, Title: title + ", compared with " + shortRef(snapshot.BaseRef),
 		ChangedFiles: int64(len(snapshot.Files)), Additions: snapshot.Additions, Deletions: snapshot.Deletions, Preview: recent.NewPreview(snapshot.Tree, snapshot.Files),
 	})
 	body := prune.MarshalBranch(response)
 	server.logger.Debug("folder read", "folder", snapshot.Root, "base", snapshot.BaseRef, "files", len(snapshot.Files),
 		"nodes", len(response.Tree.Names), "body_bytes", len(body), "duration_ms", time.Since(started).Milliseconds())
 	return body, nil
+}
+
+// shortRef is a commit's hash as people write it; a name stays as it is.
+func shortRef(ref string) string {
+	if _, err := pullrequest.ParseCommitSHA(ref); err == nil {
+		return ref[:12]
+	}
+	return ref
 }
 
 // remember puts a change on the opening page. Failing to costs only that.

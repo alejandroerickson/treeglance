@@ -36,14 +36,18 @@ test("decodes the opening page's list", () => {
   assert.equal(canChooseFolder, true);
   assert.deepEqual(recent.map((change) => change.key), [
     { kind: "pullRequest", reference: { owner: "a", repo: "b", number: 7 } },
-    { kind: "folder", folder: "/code/app", base: "main" },
-    { kind: "folder", folder: "/code/app", base: "" },
+    { kind: "folder", folder: "/code/app", base: "main", head: "" },
+    { kind: "folder", folder: "/code/app", base: "", head: "" },
     { kind: "comparison", reference: { owner: "a", repo: "b", base: "main", head: "feature/x" } },
     { kind: "comparison", reference: { owner: "a", repo: "b", base: "", head: "81f6d0e" } },
   ]);
   assert.equal(recent[0]?.openedAtMs, Date.parse("2026-12-26T10:00:00Z"));
   assert.deepEqual([recent[0]?.preview.nodeCount, recent[0]?.preview.fileCounts[2]], [3, 3]);
   assert.deepEqual(encodeChangeKey(recent[1]!.key), { folder: "/code/app", base: "main" });
+  // A branch of the folder's own git, compared without the files on the disk, goes there and back.
+  const ofGit = decodeHome({ ...home(), recent: [{ ...counts, folder: "/code/app", base: "main", head: "draft", place: "~/app" }] }).recent[0]!.key;
+  assert.deepEqual(ofGit, { kind: "folder", folder: "/code/app", base: "main", head: "draft" });
+  assert.deepEqual(encodeChangeKey(ofGit), { folder: "/code/app", base: "main", head: "draft" });
   assert.deepEqual(encodeChangeKey(recent[3]!.key), { comparison: { owner: "a", repo: "b", base: "main", head: "feature/x" } });
 });
 

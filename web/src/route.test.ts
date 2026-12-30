@@ -143,8 +143,10 @@ test("accepts a repository as people paste or type it", () => {
     ["https://github.com/withastro/astro/tags", link("tags")],
     ["https://github.com/withastro/astro/releases/tag/v1", link("tags")],
     ["https://github.com/withastro/astro/commits/main", link("commits")],
+    // A branch's own page leads to the branches.
+    ["https://github.com/withastro/astro/tree/main/packages", link("branches")],
+    ["https://github.com/withastro/astro/tree/feature/x", link("branches")],
     // Every other page of a repository is the repository.
-    ["https://github.com/withastro/astro/tree/main/packages", link("")],
     ["https://github.com/withastro/astro/actions", link("")],
     ["https://github.com/withastro/astro/constructor", link("")],
     ["withastro/astro", link("", true)],

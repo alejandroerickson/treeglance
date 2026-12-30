@@ -1765,18 +1765,27 @@ button.change {
   align-items: start;
 }
 
+/* The brand above, the foot below, and between them the items, which scroll when there are many. */
 .rail {
   position: sticky;
   top: 0;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
-  padding: 16px 12px;
-  overflow: hidden auto;
   border-right: 1px solid var(--line);
-  scrollbar-width: thin;
 }
 
 .rail .opening-brand {
-  padding: 0 8px 18px;
+  flex: none;
+  padding: 16px 20px 18px;
+}
+
+.rail-items {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 12px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
 }
 
 .rail-title {
@@ -1855,6 +1864,156 @@ a.rail-item:active,
   color: var(--fg);
 }
 
+/* A repository's row has room at its end for the button that takes it off, so that showing the button moves nothing. */
+.rail-row {
+  position: relative;
+}
+
+.rail-row .rail-item {
+  padding-right: 32px;
+}
+
+.rail-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg2);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rail-remove:hover {
+  background: var(--press);
+  color: var(--fg);
+}
+
+.rail-row:hover .rail-remove,
+.rail-row:focus-within .rail-remove {
+  opacity: 1;
+}
+
+/* The way to every repository, and the way to another one: quieter than the repositories themselves. */
+.rail-item.is-more,
+.rail-item.is-add {
+  color: var(--fg2);
+}
+
+.rail-item.is-more {
+  margin-top: 6px;
+  padding-left: 32px;
+}
+
+.rail-item.is-add {
+  margin-top: 6px;
+}
+
+.rail-item.is-more + .rail-item.is-add {
+  margin-top: 0;
+}
+
+a.rail-item.is-more:hover,
+a.rail-item.is-add:hover,
+.rail-item.is-more[aria-current="page"],
+.rail-item.is-add[aria-current="page"] {
+  color: var(--fg);
+}
+
+.rail-item.is-more .icon {
+  margin-left: auto;
+}
+
+/* Whose login this is, and the menu for what is about the reader and not about a change. */
+.rail-foot {
+  position: relative;
+  flex: none;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.rail-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.rail-account:hover {
+  background: var(--hover);
+}
+
+.rail-account[aria-expanded="true"] {
+  background: var(--press);
+}
+
+.rail-account .icon {
+  flex: none;
+  color: var(--fg2);
+}
+
+.rail-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.rail-who b,
+.rail-who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-who b {
+  font-weight: 400;
+}
+
+.rail-who small {
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.rail-who small:empty {
+  display: none;
+}
+
+.rail-menu {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: calc(100% - 4px);
+  left: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--ground);
+  box-shadow: var(--shadow);
+}
+
+.rail-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--fg2);
+  font-size: 12px;
+}
+
 .picker-column {
   max-width: 940px;
   margin: 0;
@@ -1921,12 +2080,96 @@ a.rail-item:active,
   margin-top: 12px;
 }
 
-/* Under the account's repositories: why one may be missing, and the way to GitHub's page that adds it. */
-.list-access {
+/* Beside a list's title: what narrows the list down. */
+.list-tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* A choice that is on or off by itself, where a segmented control has one of several. */
+.button.is-toggle {
+  height: 26px;
+  padding: 0 8px;
+  color: var(--fg2);
+  font-size: 12px;
+}
+
+.button.is-toggle:hover {
+  color: var(--fg);
+}
+
+.button.is-toggle[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--ground);
+}
+
+/* More choices than fit in a line go on to the next. */
+.segmented.is-wrapping {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+/* A list in parts names each part. */
+.list-group {
+  margin: 26px 0 8px;
+  color: var(--fg2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.list-head + .list-group {
+  margin-top: 0;
+}
+
+/* In the rail already. */
+.change-name .is-kept {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  color: var(--fg3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.change-name .is-kept .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--fg3);
+}
+
+/* A list with nothing in it yet, and the way to put something there. */
+.list-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  color: var(--fg2);
+}
+
+.list-empty > p {
+  max-width: 52ch;
+}
+
+.list-empty > .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.list-empty-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.list-empty-act .button {
+  color: var(--fg);
 }
 
 /* The one question the page asks while something is chosen to compare with. */
@@ -1959,7 +2202,8 @@ a.rail-item:active,
 
 @media (hover: none) {
   .change-remove,
-  .change-compare {
+  .change-compare,
+  .rail-remove {
     opacity: 1;
   }
 }
@@ -1994,13 +2238,37 @@ a.rail-item:active,
   .rail {
     position: static;
     height: auto;
-    padding: 12px 16px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
 
   .rail .opening-brand {
-    padding-bottom: 10px;
+    padding: 12px 16px 10px;
+  }
+
+  .rail-items {
+    flex: none;
+    padding: 0 16px 8px;
+    overflow: visible;
+  }
+
+  /* The foot is one more item in the line, and its menu opens below it. */
+  .rail-foot {
+    padding: 0 16px 8px;
+    border-top: 0;
+  }
+
+  .rail-account {
+    width: auto;
+    min-height: 32px;
+  }
+
+  .rail-menu {
+    top: calc(100% - 4px);
+    right: auto;
+    bottom: auto;
+    left: 16px;
+    min-width: 220px;
   }
 
   .rail-items,
@@ -2021,6 +2289,12 @@ a.rail-item:active,
 
   .rail-item {
     width: auto;
+    max-width: 100%;
+  }
+
+  /* A row is as wide as what it names, and never wider than the page. */
+  .rail-row {
+    min-width: 0;
     max-width: 100%;
   }
 
@@ -2116,6 +2390,7 @@ a.rail-item:active,
 
   .chip[aria-pressed="true"],
   .segmented-option[aria-pressed="true"],
+  .button.is-toggle[aria-pressed="true"],
   .file-row.is-selected,
   .rail-item[aria-current="page"],
   .change[aria-current="true"] {

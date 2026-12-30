@@ -238,10 +238,10 @@ func TestStoreRemembersTheRepositoriesThatWereLookedAt(t *testing.T) {
 	if repositories, err := store.Repositories(); err != nil || len(repositories) != 0 {
 		t.Fatalf("a new store has %v, error %v", repositories, err)
 	}
-	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", AddedAt: at(1)}))
-	check(t, store.AddRepository(Repository{Owner: "withastro", Repo: "astro", AddedAt: at(2)}))
-	// Looked at again, spelled another way: it stays where it was, with the time it had.
-	check(t, store.AddRepository(Repository{Owner: "CLI", Repo: "Cli", AddedAt: at(3)}))
+	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", LookedAt: at(1)}))
+	check(t, store.AddRepository(Repository{Owner: "withastro", Repo: "astro", LookedAt: at(2)}))
+	// Looked at again a moment later, spelled another way: nothing is written, and it stays where it was.
+	check(t, store.AddRepository(Repository{Owner: "CLI", Repo: "Cli", LookedAt: at(3)}))
 	// Changes come and go beside them.
 	_, err := store.Add(folderEntry("/code/app"))
 	check(t, err)
@@ -253,24 +253,77 @@ func TestStoreRemembersTheRepositoriesThatWereLookedAt(t *testing.T) {
 	repositories, err := NewStore(path).Repositories()
 	check(t, err)
 	if len(repositories) != 2 || repositories[0].Owner != "withastro" || repositories[1].Owner != "cli" || repositories[1].Repo != "cli" ||
-		!repositories[0].AddedAt.Equal(at(2)) || !repositories[1].AddedAt.Equal(at(1)) {
+		!repositories[0].LookedAt.Equal(at(2)) || !repositories[1].LookedAt.Equal(at(1)) {
 		t.Fatalf("repositories = %+v", repositories)
+	}
+	// Looked at again after a while: that is another use, and it comes first, as GitHub spells it now.
+	check(t, store.AddRepository(Repository{Owner: "CLI", Repo: "cli", LookedAt: at(40)}))
+	repositories, err = store.Repositories()
+	check(t, err)
+	if len(repositories) != 2 || repositories[0].Owner != "CLI" || !repositories[0].LookedAt.Equal(at(40)) || repositories[1].Owner != "withastro" {
+		t.Fatalf("after another look, repositories = %+v", repositories)
 	}
 	if entries, err := store.List(); err != nil || len(entries) != 1 || entries[0].Folder != "/code/kept" {
 		t.Fatalf("entries = %+v, error %v", entries, err)
 	}
-	if err := store.AddRepository(Repository{Owner: "not a name", Repo: "x", AddedAt: at(4)}); err == nil {
+	if err := store.AddRepository(Repository{Owner: "not a name", Repo: "x", LookedAt: at(4)}); err == nil {
 		t.Fatal("a name that GitHub cannot have was taken")
 	}
 
 	// The oldest make room.
 	for index := range RepositoriesMax {
-		check(t, store.AddRepository(Repository{Owner: "octo", Repo: fmt.Sprintf("r%d", index), AddedAt: at(5)}))
+		check(t, store.AddRepository(Repository{Owner: "octo", Repo: fmt.Sprintf("r%d", index), LookedAt: at(5)}))
 	}
 	repositories, err = store.Repositories()
 	check(t, err)
 	if len(repositories) != RepositoriesMax || repositories[0].Repo != fmt.Sprintf("r%d", RepositoriesMax-1) || repositories[RepositoriesMax-1].Repo != "r0" {
 		t.Fatalf("%d repositories, first %+v, last %+v", len(repositories), repositories[0], repositories[len(repositories)-1])
+	}
+}
+
+func TestStoreRemembersWhatWasTakenOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recent.json")
+	store := NewStore(path)
+	at := func(minute int) time.Time { return time.Date(2026, 12, 29, 10, minute, 0, 0, time.UTC) }
+	check(t, store.AddRepository(Repository{Owner: "CLI", Repo: "cli", LookedAt: at(1)}))
+	check(t, store.TakeOff(RepositoryName("CLI", "cli"), at(2)))
+	check(t, store.TakeOff("/code/notes", at(3)))
+	removed, err := NewStore(path).Removed()
+	check(t, err)
+	if len(removed) != 2 || removed[0].Name != "/code/notes" || removed[1].Name != "cli/cli" || !removed[1].At.Equal(at(2)) {
+		t.Fatalf("removed = %+v", removed)
+	}
+	// What was used before it was taken off no longer counts; what is used after does.
+	if !IsOff(removed, "cli/cli", at(1)) || !IsOff(removed, "cli/cli", at(2)) || IsOff(removed, "cli/cli", at(3)) || IsOff(removed, "other/one", at(1)) {
+		t.Fatal("IsOff does not go by the time it was taken off")
+	}
+	// The repository stays on the list of those that were looked at, as it was.
+	if repositories, err := store.Repositories(); err != nil || len(repositories) != 1 {
+		t.Fatalf("repositories = %+v, error %v", repositories, err)
+	}
+	// A look a moment after the last one is written all the same, when the repository was taken off in between.
+	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", LookedAt: at(4)}))
+	repositories, err := store.Repositories()
+	check(t, err)
+	if len(repositories) != 1 || !repositories[0].LookedAt.Equal(at(4)) || IsOff(removed, "cli/cli", repositories[0].LookedAt) {
+		t.Fatalf("after another look, repositories = %+v", repositories)
+	}
+	// Taken off again, it is on the list once, with the later time.
+	check(t, store.TakeOff("cli/cli", at(5)))
+	removed, err = store.Removed()
+	check(t, err)
+	if len(removed) != 2 || removed[0].Name != "cli/cli" || !removed[0].At.Equal(at(5)) {
+		t.Fatalf("removed = %+v", removed)
+	}
+	if err := store.TakeOff("", at(6)); err == nil {
+		t.Fatal("nothing was taken off, without an error")
+	}
+	// The oldest make room.
+	for index := range RemovedMax {
+		check(t, store.TakeOff(fmt.Sprintf("octo/r%d", index), at(7)))
+	}
+	if removed, err = store.Removed(); err != nil || len(removed) != RemovedMax || removed[RemovedMax-1].Name != "octo/r0" {
+		t.Fatalf("%d removed, error %v", len(removed), err)
 	}
 }
 
@@ -285,7 +338,7 @@ func TestStoreReadsAListFromBeforeRepositoriesWereKept(t *testing.T) {
 	if repositories, err := store.Repositories(); err != nil || len(repositories) != 0 {
 		t.Fatalf("repositories = %+v, error %v", repositories, err)
 	}
-	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", AddedAt: time.Unix(1, 0).UTC()}))
+	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", LookedAt: time.Unix(1, 0).UTC()}))
 	if repositories, err := store.Repositories(); err != nil || len(repositories) != 1 {
 		t.Fatalf("repositories = %+v, error %v", repositories, err)
 	}

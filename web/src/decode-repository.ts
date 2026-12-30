@@ -14,6 +14,22 @@ export interface KnownRepository extends RepositoryName {
   readonly folders: number;
 }
 
+/** A folder that is on this computer only: no checkout of a repository on GitHub. */
+export interface LocalFolder {
+  /** Its full path. */
+  readonly folder: string;
+  /** As people write it, with `~` for the home folder. */
+  readonly place: string;
+}
+
+/** What the rail lists: the repositories on GitHub, the one used most recently first, and the folders that are on this computer only. */
+export interface Known {
+  readonly repositories: readonly KnownRepository[];
+  readonly folders: readonly LocalFolder[];
+  /** Whether Tree Glance has a GitHub login to use. GitHub was not asked whether it still takes it. */
+  readonly hasLogin: boolean;
+}
+
 export interface RepositoryPull {
   readonly number: number;
   readonly title: string;
@@ -21,11 +37,31 @@ export interface RepositoryPull {
   readonly isDraft: boolean;
   readonly baseRef: string;
   readonly headRef: string;
+  /** False for a merged or closed one, whose counts GitHub is not asked for: then the three below are 0. */
+  readonly hasCounts: boolean;
   /** GitHub's own counts. */
   readonly additions: number;
   readonly deletions: number;
   readonly changedFiles: number;
   readonly updatedAtMs: number;
+  /** Who wrote it, "" for an account that is gone. */
+  readonly author: string;
+  /** Written by the GitHub login that Tree Glance uses. */
+  readonly isOwn: boolean;
+  /** Waits for a review by that login, or by a team it is in. */
+  readonly asksReview: boolean;
+}
+
+/** Everything of a kind that the repository has on GitHub. The lists hold the most recent of each. */
+export interface RepositoryTotals {
+  readonly pullsOpen: number;
+  /** The merged and the closed ones together. */
+  readonly pullsDone: number;
+  /** With the default branch and those whose pull request was merged. */
+  readonly branches: number;
+  readonly tags: number;
+  /** Of the default branch. */
+  readonly commits: number;
 }
 
 /** A branch's newest pull request. */
@@ -59,18 +95,35 @@ export interface RepositoryCommit {
   readonly pull: number;
 }
 
-export interface Repository extends RepositoryName {
+/** What can be compared in a repository, wherever it is read from: GitHub, or a folder's own git. */
+export interface Listed {
   /** "" for an empty repository. */
   readonly defaultBranch: string;
-  /** Updated last first. */
+  /** The open ones that were updated most recently, and the merged and closed ones that were: the one updated most recently first. */
   readonly pulls: readonly RepositoryPull[];
+  readonly totals: RepositoryTotals;
   /** Newest commit first, without the default branch and without those whose pull request was merged. */
   readonly branches: readonly RepositoryBranch[];
   readonly branchesMerged: number;
+  /** How many branches the lists were made from: all of them, unless there are more than are read at once. */
+  readonly branchesRead: number;
+  /** Whether the branches that were read are the ones with the newest commits. GitHub gives them in no order of use. */
+  readonly areBranchesNewest: boolean;
   /** Newest commit first. */
   readonly tags: readonly RepositoryTag[];
   /** Of the default branch, newest first. */
   readonly commits: readonly RepositoryCommit[];
+}
+
+export interface Repository extends RepositoryName, Listed {
+  /** Whose GitHub login asked, "" when GitHub did not say. */
+  readonly login: string;
+}
+
+/** What a folder's own git holds, for a folder that is on this computer only. It has no pull requests, and none of its branches is left out. */
+export interface LocalContents extends Listed {
+  readonly folder: string;
+  readonly place: string;
 }
 
 export interface RepositoryFolder {
@@ -96,6 +149,37 @@ export interface AccountRepository extends RepositoryName {
   /** null for a repository that nothing was pushed to. */
   readonly pushedAtMs: number | null;
   readonly description: string;
+  /** How many pull requests are open in it. */
+  readonly openPulls: number;
+}
+
+/** An open pull request, with the repository it is in. */
+export interface ForYouPull extends RepositoryName {
+  readonly number: number;
+  readonly title: string;
+  readonly isDraft: boolean;
+  readonly baseRef: string;
+  readonly headRef: string;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly changedFiles: number;
+  readonly updatedAtMs: number;
+  /** Who wrote it, "" for an account that is gone. */
+  readonly author: string;
+}
+
+/** Whose GitHub login Tree Glance uses, and what waits for it on GitHub. */
+export interface ForYou {
+  readonly login: string;
+  /** "app" for the desktop app's own login, "gh" for the login of GitHub's command, otherwise the variable that holds a token. */
+  readonly source: string;
+  /** The open pull requests that wait for the login's review, the one updated most recently first. */
+  readonly review: readonly ForYouPull[];
+  /** The open pull requests that the login wrote, the one updated most recently first. */
+  readonly own: readonly ForYouPull[];
+  /** All of each kind, listed or not. */
+  readonly reviewTotal: number;
+  readonly ownTotal: number;
 }
 
 export interface Account {
@@ -122,16 +206,58 @@ export function decodeAccount(json: unknown): Account {
         isArchived: expectBoolean(one["isArchived"], "repositories[].isArchived"),
         pushedAtMs: one["pushedAt"] === "" ? null : expectTime(one["pushedAt"], "repositories[].pushedAt"),
         description: expectString(one["description"], "repositories[].description"),
+        openPulls: expectCount(one["openPulls"], "repositories[].openPulls"),
       };
     }),
   };
 }
 
-export function decodeRepositories(json: unknown): KnownRepository[] {
-  return expectArray(expectObject(json, "repositories")["repositories"], "repositories").map((value) => {
-    const object = expectObject(value, "repositories[]");
-    return { ...decodeName(object, "repositories[]"), folders: expectCount(object["folders"], "repositories[].folders") };
-  });
+export function decodeForYou(json: unknown): ForYou {
+  const object = expectObject(json, "for you");
+  const login = expectString(object["login"], "login");
+  assert(isOwnerName(login), "login must be an account's name on GitHub");
+  const pulls = (name: "review" | "own"): ForYouPull[] =>
+    expectArray(object[name], name).map((value) => {
+      const one = expectObject(value, `${name}[]`);
+      return {
+        ...decodeName(one, `${name}[]`),
+        number: expectPullNumber(one["number"], `${name}[].number`),
+        title: expectString(one["title"], `${name}[].title`),
+        isDraft: expectBoolean(one["isDraft"], `${name}[].isDraft`),
+        baseRef: expectRef(one["baseRef"], `${name}[].baseRef`),
+        headRef: expectRef(one["headRef"], `${name}[].headRef`),
+        additions: expectCount(one["additions"], `${name}[].additions`),
+        deletions: expectCount(one["deletions"], `${name}[].deletions`),
+        changedFiles: expectCount(one["changedFiles"], `${name}[].changedFiles`),
+        updatedAtMs: expectTime(one["updatedAt"], `${name}[].updatedAt`),
+        author: expectString(one["author"], `${name}[].author`),
+      };
+    });
+  return {
+    login,
+    source: expectString(object["source"], "source"),
+    review: pulls("review"),
+    own: pulls("own"),
+    reviewTotal: expectCount(object["reviewTotal"], "reviewTotal"),
+    ownTotal: expectCount(object["ownTotal"], "ownTotal"),
+  };
+}
+
+export function decodeKnown(json: unknown): Known {
+  const object = expectObject(json, "repositories");
+  return {
+    repositories: expectArray(object["repositories"], "repositories").map((value) => {
+      const one = expectObject(value, "repositories[]");
+      return { ...decodeName(one, "repositories[]"), folders: expectCount(one["folders"], "repositories[].folders") };
+    }),
+    folders: expectArray(object["folders"], "folders").map((value) => {
+      const one = expectObject(value, "folders[]");
+      const folder = expectString(one["folder"], "folders[].folder");
+      assert(folder !== "", "folders[].folder must not be empty");
+      return { folder, place: expectString(one["place"], "folders[].place") };
+    }),
+    hasLogin: expectBoolean(object["hasLogin"], "hasLogin"),
+  };
 }
 
 function decodeName(object: JsonObject, context: string): RepositoryName {
@@ -146,9 +272,13 @@ export function decodeRepository(json: unknown): Repository {
   return {
     ...decodeName(object, "repository"),
     defaultBranch: expectString(object["defaultBranch"], "defaultBranch"),
+    login: expectString(object["login"], "login"),
     pulls: expectArray(object["pulls"], "pulls").map(decodePull),
+    totals: decodeTotals(object["totals"]),
     branches: expectArray(object["branches"], "branches").map(decodeBranch),
     branchesMerged: expectCount(object["branchesMerged"], "branchesMerged"),
+    branchesRead: expectCount(object["branchesRead"], "branchesRead"),
+    areBranchesNewest: false,
     tags: expectArray(object["tags"], "tags").map(decodeTag),
     commits: expectArray(object["commits"], "commits").map(decodeCommit),
   };
@@ -163,10 +293,25 @@ function decodePull(value: unknown): RepositoryPull {
     isDraft: expectBoolean(object["isDraft"], "pulls[].isDraft"),
     baseRef: expectRef(object["baseRef"], "pulls[].baseRef"),
     headRef: expectRef(object["headRef"], "pulls[].headRef"),
+    hasCounts: expectBoolean(object["hasCounts"], "pulls[].hasCounts"),
     additions: expectCount(object["additions"], "pulls[].additions"),
     deletions: expectCount(object["deletions"], "pulls[].deletions"),
     changedFiles: expectCount(object["changedFiles"], "pulls[].changedFiles"),
     updatedAtMs: expectTime(object["updatedAt"], "pulls[].updatedAt"),
+    author: expectString(object["author"], "pulls[].author"),
+    isOwn: expectBoolean(object["isOwn"], "pulls[].isOwn"),
+    asksReview: expectBoolean(object["asksReview"], "pulls[].asksReview"),
+  };
+}
+
+function decodeTotals(value: unknown): RepositoryTotals {
+  const object = expectObject(value, "totals");
+  return {
+    pullsOpen: expectCount(object["pullsOpen"], "totals.pullsOpen"),
+    pullsDone: expectCount(object["pullsDone"], "totals.pullsDone"),
+    branches: expectCount(object["branches"], "totals.branches"),
+    tags: expectCount(object["tags"], "totals.tags"),
+    commits: expectCount(object["commits"], "totals.commits"),
   };
 }
 
@@ -208,6 +353,51 @@ function decodeCommit(value: unknown): RepositoryCommit {
     subject: expectString(object["subject"], "commits[].subject"),
     committedAtMs: expectTime(object["committedAt"], "commits[].committedAt"),
     pull,
+  };
+}
+
+/** A folder's own git has no pull requests: the lists are a repository's with none. */
+export function decodeLocalContents(json: unknown): LocalContents {
+  const object = expectObject(json, "contents");
+  const folder = expectString(object["folder"], "folder");
+  assert(folder !== "", "folder must not be empty");
+  const totals = expectObject(object["totals"], "totals");
+  const branches = expectArray(object["branches"], "branches").map((value) => {
+    const one = expectObject(value, "branches[]");
+    return {
+      name: expectRef(one["name"], "branches[].name"),
+      sha: expectSha(one["sha"], "branches[].sha"),
+      committedAtMs: expectTime(one["committedAt"], "branches[].committedAt"),
+      subject: expectString(one["subject"], "branches[].subject"),
+      pull: null,
+    };
+  });
+  return {
+    folder,
+    place: expectString(object["place"], "place"),
+    defaultBranch: expectString(object["defaultBranch"], "defaultBranch"),
+    pulls: [],
+    branches,
+    branchesMerged: 0,
+    branchesRead: branches.length,
+    areBranchesNewest: true,
+    tags: expectArray(object["tags"], "tags").map(decodeTag),
+    commits: expectArray(object["commits"], "commits").map((value) => {
+      const one = expectObject(value, "commits[]");
+      return {
+        sha: expectSha(one["sha"], "commits[].sha"),
+        subject: expectString(one["subject"], "commits[].subject"),
+        committedAtMs: expectTime(one["committedAt"], "commits[].committedAt"),
+        pull: 0,
+      };
+    }),
+    totals: {
+      pullsOpen: 0,
+      pullsDone: 0,
+      branches: expectCount(totals["branches"], "totals.branches"),
+      tags: expectCount(totals["tags"], "totals.tags"),
+      commits: expectCount(totals["commits"], "totals.commits"),
+    },
   };
 }
 

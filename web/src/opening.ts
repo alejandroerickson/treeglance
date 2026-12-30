@@ -4,7 +4,8 @@
 // repository, this page becomes the picker (picker.ts), around the same box.
 
 import { type FoundFolder, type ChangeKey, type Problem } from "./decode-local.ts";
-import { type Answer, chooseFolder, type DroppedFolder, fetchHome, fetchRepositories, fetchRepository, findFolders, openFolder } from "./api-local.ts";
+import type { Known } from "./decode-repository.ts";
+import { type Answer, chooseFolder, type DroppedFolder, fetchHome, fetchKnown, fetchRepository, findFolders, openFolder } from "./api-local.ts";
 import { changeAddress, changeName, isFindText, parseTypedChange } from "./address.ts";
 import { appBridge } from "./app-bridge.ts";
 import { append, button, element } from "./dom.ts";
@@ -13,7 +14,7 @@ import { formatAgo, formatWait } from "./format.ts";
 import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
 import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN } from "./notice.ts";
-import { createPicker, type Picker } from "./picker.ts";
+import { createPicker, mayPass, type Picker } from "./picker.ts";
 import { ACCOUNT, listOf, parsePickerPlace, pickerAddress } from "./picker-place.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
 import type { RepositoryLink, RepositoryName } from "./route.ts";
@@ -204,7 +205,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
         work,
         answer,
         () => goToFolder(typed, base),
-        (folder) => window.location.assign(changeAddress({ kind: "folder", folder, base })),
+        (folder) => window.location.assign(changeAddress({ kind: "folder", folder, base, head: "" })),
       ),
     );
   };
@@ -230,15 +231,31 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     );
   };
 
-  /** A repository is not a change: the picker lists what it holds, on the page GitHub's link named. */
+  /**
+   * A repository is not a change: the picker lists what it holds, on the page GitHub's link named. GitHub is asked first,
+   * so that a name it does not know leaves the page as it was, with what was typed still in the box.
+   */
   const goToRepository = (link: RepositoryLink): void => {
-    const place = listOf({ owner: link.owner, repo: link.repo }, link.page === "" ? "pulls" : link.page);
-    if (picker === null) {
-      window.location.assign(pickerAddress(place));
-      return;
-    }
-    settle();
-    picker.show(place);
+    const name = { owner: link.owner, repo: link.repo };
+    const place = listOf(name, link.page === "" ? "pulls" : link.page);
+    const work = showWork(`Asking GitHub about ${link.owner}/${link.repo}`);
+    void fetchRepository(name).then((answer) => {
+      if (work.signal.aborted) return;
+      if (answer.kind === "problem") {
+        // Trying a name again says the same, except where the app waits for GitHub to let it in.
+        const canTryAgain = mayPass(answer.problem) || (appBridge !== null && answer.problem.code === NO_ACCESS);
+        showProblem(answer.problem, null, canTryAgain ? () => goToRepository(link) : null, name);
+        // The name stays in the box to be put right, and the list is as it was before the name was typed.
+        picker?.find("");
+        return;
+      }
+      if (picker === null) {
+        window.location.assign(pickerAddress(place));
+        return;
+      }
+      settle();
+      picker.show(place, answer);
+    });
   };
 
   const choose = (): void => {
@@ -262,8 +279,13 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     // Words that are not a link or a path are for the picker's list: Show opens the first row they find.
     if (picker !== null && isFindText(input.value, window.location.host)) {
       const found = picker.openFirst();
-      // `owner/repo` that the list has nothing by the name of is a repository to go to.
-      if (found === "opened" || (found === "nothing" && typed.kind !== "repository")) return;
+      if (found === "opened") return;
+      // `owner/repo` that the list has nothing by the name of is a repository to go to. Any other words go nowhere, and the box says what would.
+      if (typed.kind !== "repository") {
+        const message = found === "nothing" ? `Nothing in this list is called “${input.value.trim()}”.` : "There is no list here to find that in.";
+        showProblem({ code: "bad_request", message, advice: "A link from GitHub, or a folder's path, goes there from any list." }, null, null);
+        return;
+      }
     }
     if (typed.kind === "pullRequest") {
       window.location.assign(changeAddress(typed.key));
@@ -292,17 +314,26 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   const startChoosing = async (): Promise<void> => {
     // Until the server says which of the two it is, neither is shown.
     page.classList.add("is-waiting");
-    const [answer, login] = await Promise.all([fetchRepositories(), appBridge === null ? null : appBridge.login()]);
+    const [answer, login] = await Promise.all([fetchKnown(), appBridge === null ? null : appBridge.login()]);
     // GitHub is only asked by somebody who is signed in through the app and was not shown this before.
     const lacksAccess = appBridge !== null && login !== null && login.signedIn && login.installAddress !== "" && !hasSeenAccess() && (await appBridge.access()) === "none";
     page.classList.remove("is-waiting");
-    const known = answer.kind === "done" ? answer.value : [];
+    const known: Known = answer.kind === "done" ? answer.value : { repositories: [], folders: [], hasLogin: false };
     const begin = (): void => {
       void showAccount(account);
-      // The picker is the page of somebody who has a repository, or is choosing one: the address names it, or the list of their own.
       const asked = parsePickerPlace(window.location.search);
-      if (known.length === 0 && asked.repository === null && !asked.account) start();
-      else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
+      const isSomewhere = asked.repository !== null || asked.folder !== "" || asked.subject !== null || asked.page !== "recent";
+      const hasSomething = known.repositories.length > 0 || known.folders.length > 0;
+      // The app knows whether somebody is signed in; in a browser, the program says whether it has a login to use.
+      const hasLogin = login === null ? known.hasLogin : login.signedIn;
+      if (!hasSomething && !isSomewhere && !hasLogin) {
+        // Nothing to list and nobody to list it for: the page with the box alone.
+        start();
+      } else {
+        // Somebody who is logged in and has no repository here yet starts on the list of their own on GitHub, with nothing to click first.
+        if (!hasSomething && !isSomewhere) window.history.replaceState(window.history.state, "", pickerAddress(ACCOUNT));
+        picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
+      }
       input.focus({ preventScroll: true });
     };
     if (appBridge !== null && login !== null && !login.signedIn && !hasSeenWelcome()) {
