@@ -19,7 +19,7 @@ import { ACCOUNT, listOf, parsePickerPlace, pickerAddress } from "./picker-place
 import { createRecentRows, showFolderHint } from "./recent.ts";
 import type { RepositoryLink, RepositoryName } from "./route.ts";
 import { createSteps, type Step } from "./steps.ts";
-import { createAccessStep, createWelcome, hasSeenAccess, hasSeenWelcome, rememberAccess, rememberWelcome } from "./welcome.ts";
+import { createWelcome, hasSeenWelcome, rememberWelcome } from "./welcome.ts";
 
 /** A retry countdown never runs longer than this, whatever the server says. */
 const RETRY_WAIT_SECONDS_MAX = 6 * 60 * 60;
@@ -93,21 +93,17 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   /** Set once Tree Glance knows a repository, on the page where a change is chosen. */
   let picker: Picker | null = null;
 
-  /**
-   * One of the app's first pages (welcome.ts), for somebody who has not signed in or has not chosen
-   * repositories on GitHub: how it stops, how it is remembered, and what the page does once it is left.
-   */
-  let welcome: { readonly root: HTMLElement; readonly stop: () => void; readonly remember: () => void; readonly begin: () => void } | null = null;
+  /** The app's first page (welcome.ts), for somebody who has not signed in, and what the page does once it is left. */
+  let welcome: { readonly root: HTMLElement; readonly begin: () => void } | null = null;
 
   /** Whatever the page does next takes the welcome's place, and it does not come back. */
   const leaveWelcome = (): void => {
     if (welcome === null) return;
-    const { root, stop, remember, begin } = welcome;
+    const { root, begin } = welcome;
     welcome = null;
-    stop();
     root.remove();
     page.classList.remove("is-welcome");
-    remember();
+    rememberWelcome();
     begin();
   };
 
@@ -158,7 +154,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     }
     let waits = false;
     if (appBridge !== null && problem.code === NO_ACCESS && run !== null && repository !== null) {
-      // Choosing repositories on GitHub is what ends this, so the page waits for it and then reads the change again by itself.
+      // Letting Tree Glance in on GitHub is what ends this, so the page waits for it and then reads the change again by itself.
       access = createAccessNotice(problem, appBridge, becameReadable(repository), run);
       notice.replaceChildren(access.root);
       waits = true;
@@ -315,8 +311,6 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     // Until the server says which of the two it is, neither is shown.
     page.classList.add("is-waiting");
     const [answer, login] = await Promise.all([fetchKnown(), appBridge === null ? null : appBridge.login()]);
-    // GitHub is only asked by somebody who is signed in through the app and was not shown this before.
-    const lacksAccess = appBridge !== null && login !== null && login.signedIn && login.installAddress !== "" && !hasSeenAccess() && (await appBridge.access()) === "none";
     page.classList.remove("is-waiting");
     const known: Known = answer.kind === "done" ? answer.value : { repositories: [], folders: [], hasLogin: false };
     const begin = (): void => {
@@ -339,15 +333,9 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     if (appBridge !== null && login !== null && !login.signedIn && !hasSeenWelcome()) {
       // In the app, somebody who is not signed in meets the way to sign in first, and not after a click that needed it.
       const root = createWelcome(appBridge, leaveWelcome);
-      welcome = { root, stop: () => {}, remember: rememberWelcome, begin };
+      welcome = { root, begin };
       page.classList.add("is-welcome");
       page.append(root);
-    } else if (appBridge !== null && login !== null && lacksAccess) {
-      // Signed in, and GitHub has a second page before anything can be read. The app leads there itself.
-      const step = createAccessStep(appBridge, login, leaveWelcome, leaveWelcome);
-      welcome = { root: step.root, stop: step.stop, remember: rememberAccess, begin };
-      page.classList.add("is-welcome");
-      page.append(step.root);
     } else {
       begin();
     }

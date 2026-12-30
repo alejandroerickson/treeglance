@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type DeviceCode, type Fetch, fetchHasInstallation, fetchLogin, isToken, LoginProblem, parseDeviceCode, parseTokens, renewTokens, requestDeviceCode, TokenRefused, Unreachable, waitForToken } from "./github-login.ts";
+import { type DeviceCode, type Fetch, fetchLogin, isToken, LoginProblem, parseDeviceCode, parseTokens, renewTokens, requestDeviceCode, TokenRefused, Unreachable, waitForToken } from "./github-login.ts";
 
 const CODE: DeviceCode = { deviceCode: "device", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", intervalSeconds: 5, expiresInSeconds: 900 };
 
@@ -30,11 +30,11 @@ function unreachable(failures: number, json: unknown): { fetch: Fetch; asked: ()
   return { fetch, asked: () => asked };
 }
 
-test("a device code is asked for with the client alone: what Tree Glance may do is set on GitHub", async () => {
+test("a device code is asked for with what reads every repository that the person can", async () => {
   const { fetch, asked } = answering({ json: { device_code: "device", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 } });
   assert.deepEqual(await requestDeviceCode(fetch, noSleep, "client", live()), CODE);
   assert.equal(asked[0]?.url, "https://github.com/login/device/code");
-  assert.equal(asked[0]?.body, "client_id=client");
+  assert.equal(asked[0]?.body, "client_id=client&scope=repo");
 });
 
 test("the page that is opened in the browser is GitHub's own", () => {
@@ -136,19 +136,4 @@ test("a login is renewed with the token that came with it, which is then used up
   await assert.rejects(renewTokens(answering({ json: { error: "bad_refresh_token" } }).fetch, "client", "ghr_0123456789", live()), TokenRefused);
   const busy = renewTokens(answering({ status: 503, json: {} }).fetch, "client", "ghr_0123456789", live());
   await assert.rejects(busy, (error) => error instanceof LoginProblem && !(error instanceof TokenRefused));
-});
-
-// Methodology: on GitHub, signing in and choosing repositories are two pages,
-// and the second was first met as a failure. The app asks GitHub whether the
-// second has been done, so that it can lead there itself. An answer it cannot
-// read must count as "not known", never as "not done": it would send somebody
-// who has done it to GitHub again.
-test("whether the person let the app into any repositories is asked of GitHub, and an unclear answer is no answer", async () => {
-  const none = answering({ json: { total_count: 0, installations: [] } });
-  assert.equal(await fetchHasInstallation(none.fetch, "ghu_0123456789", live()), false);
-  assert.equal(none.asked[0]?.url, "https://api.github.com/user/installations?per_page=1");
-  assert.equal(await fetchHasInstallation(answering({ json: { total_count: 2, installations: [{}] } }).fetch, "ghu_0123456789", live()), true);
-  assert.equal(await fetchHasInstallation(answering({ status: 403, json: { message: "Forbidden" } }).fetch, "ghu_0123456789", live()), null);
-  assert.equal(await fetchHasInstallation(answering({ json: { installations: [] } }).fetch, "ghu_0123456789", live()), null);
-  assert.equal(await fetchHasInstallation(unreachable(1, {}).fetch, "ghu_0123456789", live()), null);
 });

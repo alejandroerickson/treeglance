@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,8 +16,7 @@ const accountRepositoriesMax = 100
 // accountRepositoriesQuery lists the repositories of the account that the
 // login belongs to: its own, the ones it was invited to, and those of its
 // organizations, the one pushed to last first. GitHub leaves out what the
-// login may not read, which for the desktop app's login is every private
-// repository that the person did not let it into.
+// login may not read.
 const accountRepositoriesQuery = `query{
   viewer{
     login
@@ -86,6 +86,9 @@ func (client *Client) FetchAccountRepositories(ctx context.Context) (AccountRepo
 	if err != nil {
 		return AccountRepositories{}, err
 	}
+	if decoded.Data != nil && decoded.Data.Viewer != nil {
+		decoded.Errors = withoutKeptRepositories(decoded.Errors)
+	}
 	if err := client.classifyGraphQL(decoded.Errors, header); err != nil {
 		for _, graphqlErr := range decoded.Errors[:min(len(decoded.Errors), graphqlErrorsLoggedMax)] {
 			client.logger.Warn("github GraphQL error", "query", "account repositories", "type", graphqlErr.Type, "message", graphqlErr.Message)
@@ -118,6 +121,16 @@ func (client *Client) FetchAccountRepositories(ctx context.Context) (AccountRepo
 		account.Repositories = append(account.Repositories, repository)
 	}
 	return account, nil
+}
+
+// withoutKeptRepositories leaves out what GitHub says about single
+// repositories of organizations that keep the login out. Each comes as null
+// in the list, and the others are not worse for it.
+func withoutKeptRepositories(graphqlErrors []graphqlError) []graphqlError {
+	return slices.DeleteFunc(slices.Clone(graphqlErrors), func(graphqlErr graphqlError) bool {
+		isAboutOne := len(graphqlErr.Path) > 3 && graphqlErr.Path[1] == "repositories" && graphqlErr.Path[2] == "nodes"
+		return isAboutOne && graphqlErr.Type == graphqlErrorForbidden
+	})
 }
 
 func parseAccountRepository(node *graphqlAccountRepository) (AccountRepository, error) {

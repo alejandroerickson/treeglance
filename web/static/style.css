@@ -1333,7 +1333,7 @@ a.panel-source:hover {
   grid-column: 2;
 }
 
-/* The way to GitHub's page where Tree Glance is let in to more repositories, and that the page waits for it. */
+/* The way to GitHub's page where an organization lets Tree Glance in, and that the page waits for it. */
 .notice-access {
   display: flex;
   flex-wrap: wrap;
@@ -1414,54 +1414,15 @@ a.panel-source:hover {
   letter-spacing: -0.015em;
 }
 
-/* The two pages that GitHub asks in. The one that is next is in the text color; a check stands for the one that is done. */
-.welcome-steps {
+/* What signing in gives, and what GitHub's page will say. */
+.welcome-say {
   max-width: 56ch;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
+  margin-top: 14px;
   color: var(--fg2);
 }
 
-.welcome-steps li {
-  position: relative;
-  padding-left: 26px;
-  counter-increment: step;
-}
-
-.welcome-steps li + li {
-  margin-top: 8px;
-}
-
-.welcome-steps li::before {
-  content: counter(step);
-  position: absolute;
-  left: 0;
-  width: 16px;
-  color: var(--fg3);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.welcome-steps li.is-done::before {
-  content: none;
-}
-
-.welcome-steps .icon {
-  position: absolute;
-  top: 3px;
-  left: 0;
-}
-
-.welcome-steps .is-now,
-.welcome-steps b {
+.welcome-say b {
   color: var(--fg);
-}
-
-.welcome-steps .is-now::before {
-  color: var(--fg);
-  font-weight: 600;
 }
 
 .welcome .sign-in {

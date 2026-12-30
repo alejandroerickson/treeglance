@@ -136,9 +136,13 @@ once with the [GitHub CLI](https://cli.github.com), or set `GITHUB_TOKEN`.
 Whatever that login can read, Tree Glance can show, private repositories
 included. Folders on your computer need no login.
 
-The Mac app has its own sign-in, and never reads `gh`. It may read code and
-pull requests and can write nowhere. It sees public repositories, and the
-private ones you let it into on GitHub.
+The Mac app has its own sign-in, and never reads `gh`. Every repository that
+you can open on GitHub opens there too, private ones and other people's
+included. GitHub has no sign-in that only reads private repositories, so it
+says that Tree Glance may write as well, which Tree Glance never does.
+
+An organization can let in only the apps that its owners approved. The app
+says so when it meets one, with a link to ask for it.
 
 ### What it asks of GitHub
 
@@ -153,7 +157,7 @@ Tree Glance asks GitHub when you do something, and not otherwise:
 | leave a page open, or the program running     | none                             |
 
 The one thing it asks about again by itself is in the Mac app, after you
-opened GitHub's page to let it read more repositories: every five seconds for
+opened GitHub's page to let it into an organization: every five seconds for
 three minutes, 36 times at most, and once whenever its window comes back to
 the front. It stops asking often as soon as asking fails twice in a row.
 

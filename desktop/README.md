@@ -81,53 +81,54 @@ code, and one click copies it and opens github.com in the reader's own browser,
 where they paste it and GitHub shows what Tree Glance asks for. The other way,
 without a code, needs a secret that an app on somebody's computer cannot keep.
 
-GitHub asks in two pages, and words the first so that it sounds like something
-else. Signing in is "act on your behalf" and says nothing of reading. Only the
-second, where the person chooses repositories, shows what Tree Glance may do.
-So the app names both before either is met, and leads to the second itself as
-soon as somebody is signed in: it asks GitHub whether any repositories were
-chosen, and goes on by itself once they are.
+**A repository that somebody can open on GitHub opens in Tree Glance**, whoever
+owns it: their own, their organization's, or another person's that they were
+invited to. Signing in is all it takes. For that, Tree Glance is an **OAuth
+App** there and asks for `repo`, as GitHub's own desktop app does. Version
+0.1.0 was a GitHub App, which can ask to read and nothing more, but reads only
+where the owner of each repository let it in. Nobody can do that for another
+person's repository, so those could not be opened at all.
 
-Somebody who is not signed in meets this first, on a page of its own, and
+GitHub has no scope that only reads private repositories, so its page says that
+Tree Glance may write as well. Tree Glance never does, and says both before
+anybody gets to that page.
+
+One thing is not up to the person who signs in. **An organization can let in
+only the apps that its owners approved**, and new organizations start that way.
+Its private repositories then can't be read until an owner approves Tree
+Glance once, for everybody in it. The page says so, and links to GitHub's page
+for asking, or for approving it as an owner; the app's menu has the same link.
+GitHub tells the app nothing once that is done, so the page asks: whenever its
+window comes back to the front, and every five seconds for three minutes after
+the link was taken. Then the list shows itself, or the pull request is read,
+and nobody has to try again. GitHub asks programs not to poll, so this is all
+the asking there is: 36 requests at most for one opening of GitHub's page, and
+none once asking has failed twice in a row.
+
+Somebody who is not signed in meets signing in first, on a page of its own, and
 "Not now" goes on without: folders on the computer need no login. When GitHub
 cannot be reached, the app tries once more before it says so, and writes what
 happened to a log that **Help > Show Log** finds.
 
- Tree Glance is a **GitHub App** there, not an
-OAuth App, because only a GitHub App can ask to read and nothing more:
-
-- It may read code and pull requests. It cannot write anywhere.
-- It sees public repositories, and the private ones the person, or an owner
-  of their organization, let it into on GitHub. When a private repository is
-  not among them, the page links to GitHub's page for choosing them, and the
-  app's menu has the same link. GitHub tells the app nothing once they are
-  chosen, so the page asks: whenever its window comes back to the front, and
-  every five seconds for three minutes after the link was taken. Then the list
-  shows itself, or the pull request is read, and nobody has to try again.
-  GitHub asks programs not to poll, so this is all the asking there is: 36
-  requests at most for one opening of GitHub's page, and none once asking has
-  failed twice in a row.
-- Its login lasts eight hours. The app renews it by itself, with a second
-  token that GitHub gives for that, and nobody notices.
+A login may run out after eight hours: GitHub decides that by when the app was
+registered. The app then renews it by itself, with a second token that GitHub
+gives for that, and nobody notices.
 
 The app has to be registered once, by whoever publishes it:
 
-1. On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
-2. A name, which people see when they sign in, and a homepage. Leave the
-   callback address empty; this way of signing in does not use it.
-3. Tick **Enable Device Flow**. Untick **Active** under Webhook.
-4. Repository permissions: **Contents: Read-only** and **Pull requests:
-   Read-only**. Metadata comes with them. Nothing else.
-5. "Where can this GitHub App be installed?": **Any account**.
-6. Put its **Client ID** in `desktop/app.config.json` as `githubClientId`,
-   and the name as its address has it (`github.com/apps/<this>`) as
-   `githubAppSlug`. Neither is a secret, and no client secret is needed.
-7. Under Display information, upload `desktop/art/github-app-logo.png` as its
-   logo, so that GitHub's two pages show the mark and not a placeholder.
+1. On GitHub: Settings → Developer settings → OAuth Apps → New OAuth App.
+2. A name, which people see when they sign in, and a homepage. The callback
+   address is not used by this way of signing in: the homepage will do.
+3. Tick **Enable Device Flow**, and register it.
+4. Put its **Client ID** in `desktop/app.config.json` as `githubClientId`. It
+   is not a secret, and no client secret is needed.
+5. Upload `desktop/art/github-app-logo.png` as its logo, and set **Badge
+   background color** to the logo's navy, `#0f1836`, so that GitHub's page
+   shows the mark in a navy circle and not a placeholder.
 
 Without a client ID, the app takes a token instead: a personal access token
 that can read the repositories somebody wants to see. That way stays in every
-build as "Use a token instead", for organizations that let no app in.
+build as "Use a token instead".
 
 ## Before it goes to other people
 

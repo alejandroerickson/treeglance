@@ -8,10 +8,11 @@ export interface Login {
   /** The account's name on GitHub. */
   readonly login: string;
   /**
-   * "app" for a login from Tree Glance's own sign-in, which reads what the person
-   * let Tree Glance read on GitHub; "token" for one that somebody pasted.
+   * "browser" for a login from Tree Glance's own sign-in; "token" for one that
+   * somebody pasted. Version 0.1.0 kept "app", which read only where Tree
+   * Glance was let in: whoever has one signs in again.
    */
-  readonly kind: "app" | "token";
+  readonly kind: "browser" | "token";
   /** What renews the login, null for one that does not run out. */
   readonly refreshToken: string | null;
   /** When the login runs out, in milliseconds since 1970; null when it does not. */
@@ -25,7 +26,7 @@ export function loginFromTokens(tokens: Tokens, login: string, nowMs: number): L
   return {
     token: tokens.accessToken,
     login,
-    kind: "app",
+    kind: "browser",
     refreshToken: tokens.refreshToken,
     expiresAtMs: tokens.expiresInSeconds === null ? null : nowMs + tokens.expiresInSeconds * 1000,
   };
@@ -45,7 +46,7 @@ export function parseLogin(json: unknown): Login | null {
   if (typeof json !== "object" || json === null) return null;
   const { token, login, kind, refreshToken, expiresAtMs } = json as Record<string, unknown>;
   if (typeof token !== "string" || !isToken(token) || typeof login !== "string") return null;
-  if (kind !== "app" && kind !== "token") return null;
+  if (kind !== "browser" && kind !== "token") return null;
   const renews = typeof refreshToken === "string" && isToken(refreshToken) ? refreshToken : null;
   const expires = typeof expiresAtMs === "number" && Number.isFinite(expiresAtMs) ? expiresAtMs : null;
   // One that runs out with nothing to renew it is as good as none.

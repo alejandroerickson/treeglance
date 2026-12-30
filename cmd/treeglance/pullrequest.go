@@ -160,18 +160,26 @@ func (source *pullRequests) describeNoAccess(ctx context.Context, client *github
 // noAccess is what GitHub says of everything a login may not read, and of
 // everything that is not there: nothing. wrong is the other thing it can be,
 // such as "the link is wrong". In a terminal the way out is another login.
-// The app's login reads only what the person let Tree Glance read on GitHub, so
-// its page offers to change that, which is what no_access is for.
+// The app's login reads whatever its account can, so there is nothing to
+// change in the app.
 func (source *pullRequests) noAccess(title string, wrong string) *server.Problem {
 	if source.appLogin != nil {
-		return &server.Problem{Code: "no_access", Status: http.StatusNotFound, Title: title, Advice: "It is private and Tree Glance may not read it yet, or " + wrong + "."}
+		return &server.Problem{Code: "not_found", Status: http.StatusNotFound, Title: title, Advice: "It is private and that account has no access to it, or " + wrong + "."}
 	}
 	return &server.Problem{Code: "not_found", Status: http.StatusNotFound, Title: title, Advice: "It is private, or " + wrong + ". To use another GitHub login, run `gh auth login`, then try again."}
 }
 
 // explainLogin says what to do about a login that GitHub stopped taking.
 // The app renews its login by itself, so there it means signing in again.
+// It also says when an organization keeps the app out. GitHub has a page for
+// asking to be let in, which the app's page offers on no_access.
 func (source *pullRequests) explainLogin(err error) error {
+	if source.appLogin != nil && errors.Is(err, github.ErrForbidden) {
+		return &server.Problem{
+			Code: "no_access", Status: http.StatusForbidden, Title: "The organization that owns this does not let Tree Glance in yet.",
+			Advice: "It approves each app itself. On GitHub you can approve Tree Glance if you own the organization, or ask an owner to.",
+		}
+	}
 	if !errors.Is(err, github.ErrBadCredentials) {
 		return err
 	}

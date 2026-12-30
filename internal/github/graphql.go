@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -29,6 +30,7 @@ const (
 	graphqlErrorsLoggedMax   = 5
 	pullRequestURLPrefix     = "https://github.com/"
 	graphqlErrorNotFound     = "NOT_FOUND"
+	graphqlErrorForbidden    = "FORBIDDEN"
 	graphqlErrorRateLimited  = "RATE_LIMITED"
 	graphqlOperationName     = "graphql"
 	pullRequestFilesSelector = `files(first:100, after:$after){ pageInfo{hasNextPage endCursor} nodes{ path additions deletions changeType } }`
@@ -428,7 +430,12 @@ func classifyGraphQLErrors(graphqlErrors []graphqlError, header http.Header, now
 			return ErrNotFound
 		}
 	}
-	return upstreamError(graphqlOperationName, "response carries errors")
+	for _, graphqlErr := range graphqlErrors {
+		if graphqlErr.Type != graphqlErrorForbidden {
+			return upstreamError(graphqlOperationName, "response carries errors")
+		}
+	}
+	return fmt.Errorf("%w: %s", ErrForbidden, graphqlOperationName)
 }
 
 func (client *Client) logGraphQLErrors(id pullrequest.ID, graphqlErrors []graphqlError, classified error) {

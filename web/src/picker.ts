@@ -746,7 +746,7 @@ export function createPicker(host: PickerHost, opened: Known): Picker {
         draw();
       });
     }
-    // Choosing repositories on GitHub is what ends this, so the list waits for it and shows itself: there is nothing to try again.
+    // Letting Tree Glance in on GitHub is what ends this, so the list waits for it and shows itself: there is nothing to try again.
     if (accessNotice?.answer !== answer) {
       dropAccessNotice();
       const ask = async (): Promise<Answer<Repository> | null> => {

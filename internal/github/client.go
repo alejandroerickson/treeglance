@@ -43,6 +43,10 @@ var (
 	// ErrBadCredentials is the ErrUpstream of a token that GitHub does not
 	// take: it ran out, or was taken back.
 	ErrBadCredentials = fmt.Errorf("%w: bad credentials", ErrUpstream)
+	// ErrForbidden is the ErrUpstream of a login that may read something and
+	// is kept from it: an organization lets in only the apps that its owners
+	// approved, or wants its own sign-in first.
+	ErrForbidden = fmt.Errorf("%w: forbidden", ErrUpstream)
 )
 
 // RateLimitError means GitHub is not to be asked now: the token is out of
@@ -258,6 +262,9 @@ func (client *Client) checkStatus(response *http.Response, operation string) err
 		"status", response.StatusCode, "body", readSnippet(response.Body))
 	if response.StatusCode == http.StatusUnauthorized {
 		return fmt.Errorf("%w: %s", ErrBadCredentials, operation)
+	}
+	if response.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%w: %s", ErrForbidden, operation)
 	}
 	return upstreamError(operation, "HTTP status "+strconv.Itoa(response.StatusCode))
 }

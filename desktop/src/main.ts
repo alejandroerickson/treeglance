@@ -9,9 +9,9 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, shell } from "electron";
 import { join } from "node:path";
 
-import type { AppAccess, AppLogin, SignInEnd, SignInStart } from "../../web/src/app-bridge.ts";
+import type { AppLogin, SignInEnd, SignInStart } from "../../web/src/app-bridge.ts";
 import { Account } from "./account.ts";
-import { type DeviceCode, fetchHasInstallation, fetchLogin, type Fetch, isToken, LoginProblem, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
+import { type DeviceCode, fetchLogin, type Fetch, isToken, LoginProblem, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
 import { Helper } from "./helper.ts";
 import { isDueForRenewal, type Login, loginFromPastedToken, loginFromTokens } from "./login.ts";
 import { createLog } from "./log.ts";
@@ -19,12 +19,11 @@ import { forwardedHeaders, isOwnPage, isWebPage, PAGE_ORIGIN, PAGE_SCHEME, probl
 import { isGround, isThemeChoice, Settings } from "./settings.ts";
 
 /**
- * Tree Glance's registration as a GitHub App, set when the app is built: see
+ * Tree Glance's registration as an OAuth App, set when the app is built: see
  * desktop/app.config.json. Without a client ID the build can only take a
- * token. The slug is the app's name in GitHub's addresses.
+ * token.
  */
 declare const GITHUB_CLIENT_ID: string;
-declare const GITHUB_APP_SLUG: string;
 const HOMEPAGE = "https://github.com/alejandroerickson/treeglance";
 const USER_AGENT = "treeglance";
 /** Where the program serves the license and the notices (NOTICE.md). */
@@ -169,49 +168,13 @@ let signIn: SignIn | null = null;
 /** One renewal at a time: the token that renews a login can be used once. */
 let renewing: Promise<void> | null = null;
 
-/**
- * Whether the person let the app into any repositories, which on GitHub is a
- * step after signing in. "some" is kept while the login lasts; "none" is asked
- * again, but not more often than ACCESS_APART_MS, while the page waits for it.
- */
-let access: AppAccess = "unknown";
-let accessAskedAtMs = 0;
-let askingAccess: Promise<AppAccess> | null = null;
-const ACCESS_APART_MS = 3000;
-
-function forgetAccess(): void {
-  access = "unknown";
-  accessAskedAtMs = 0;
-}
-
-function checkAccess(): Promise<AppAccess> {
-  const stored = account.read();
-  // A token that somebody pasted reads what it reads: there is nothing to choose on GitHub.
-  if (stored === null || stored.kind !== "app") return Promise.resolve("unknown");
-  if (access === "some" || Date.now() - accessAskedAtMs < ACCESS_APART_MS) return Promise.resolve(access);
-  askingAccess ??= (async (): Promise<AppAccess> => {
-    accessAskedAtMs = Date.now();
-    await keepLoginFresh();
-    const current = account.read();
-    if (current === null) return "unknown";
-    const has = await fetchHasInstallation(githubFetch, current.token, new AbortController().signal).catch(() => null);
-    // Signed out, or in as another, in the meantime: the answer is about nobody.
-    if (account.read()?.login !== current.login) return "unknown";
-    access = has === null ? "unknown" : has ? "some" : "none";
-    return access;
-  })().finally(() => {
-    askingAccess = null;
-  });
-  return askingAccess;
-}
-
 function loginState(): AppLogin {
   const stored = account.read();
   return {
     signedIn: stored !== null,
     login: stored?.login ?? "",
     canUseBrowser: GITHUB_CLIENT_ID !== "",
-    installAddress: stored?.kind === "app" && GITHUB_APP_SLUG !== "" ? `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new` : "",
+    organizationsAddress: stored?.kind === "browser" ? `https://github.com/settings/connections/applications/${GITHUB_CLIENT_ID}` : "",
   };
 }
 
@@ -227,7 +190,6 @@ function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "can
 
 /** Keeps the login, gives it to the program, and shows every window again as that person sees it. */
 async function signInAs(login: Login): Promise<SignInEnd> {
-  forgetAccess();
   await account.save(login);
   helper.useToken(login.token);
   buildMenu();
@@ -269,7 +231,6 @@ async function useToken(token: unknown): Promise<SignInEnd> {
 async function signOut(): Promise<void> {
   signIn?.cancel.abort();
   signIn = null;
-  forgetAccess();
   await account.clear();
   helper.useToken("");
   buildMenu();
@@ -372,7 +333,6 @@ function answerPage(): void {
     });
   };
   handle("login", loginState);
-  handle("access", checkAccess);
   handle("sign-in:start", startSignIn);
   handle("sign-in:finish", async (): Promise<SignInEnd> => (signIn === null ? { kind: "cancelled" } : signIn.end));
   handle("sign-in:token", useToken);
@@ -403,12 +363,12 @@ async function chooseFolder(): Promise<void> {
 }
 
 function buildMenu(): void {
-  const { signedIn, login, installAddress } = loginState();
+  const { signedIn, login, organizationsAddress } = loginState();
   const isMac = process.platform === "darwin";
   const githubItems: MenuItemConstructorOptions[] = signedIn
     ? [
         { label: `Signed In to GitHub as ${login}`, enabled: false },
-        ...(installAddress === "" ? [] : [{ label: "Choose What Tree Glance May Read…", click: () => openOutside(installAddress) }]),
+        ...(organizationsAddress === "" ? [] : [{ label: "Organizations That Let Tree Glance In…", click: () => openOutside(organizationsAddress) }]),
         { label: "Sign Out of GitHub", click: () => void signOut() },
       ]
     : [{ label: "Sign In to GitHub…", click: () => void focusedWindow().loadURL(`${PAGE_ORIGIN}/`) }];

@@ -44,14 +44,14 @@ run("node", ["build.mjs", "server", join(parts, "helper", "treeglance")], { cwd:
 await fetchGit(system, chip);
 
 const esbuild = await import("esbuild");
-const { githubClientId, githubAppSlug } = JSON.parse(readFileSync(join(DESKTOP, "app.config.json"), "utf8"));
+const { githubClientId } = JSON.parse(readFileSync(join(DESKTOP, "app.config.json"), "utf8"));
 if (typeof githubClientId !== "string" || !/^[A-Za-z0-9._-]{0,64}$/.test(githubClientId)) {
   console.error("build.mjs: githubClientId in desktop/app.config.json is not a client ID.");
   process.exit(1);
 }
-// It goes into an address on github.com.
-if (typeof githubAppSlug !== "string" || !/^[a-z0-9-]{0,40}$/.test(githubAppSlug)) {
-  console.error("build.mjs: githubAppSlug in desktop/app.config.json is not a GitHub App's name as its address has it.");
+// GitHub Apps sign in the same way, and then read only where a repository's owner let them in: see desktop/README.md.
+if (githubClientId.startsWith("Iv")) {
+  console.error("build.mjs: githubClientId in desktop/app.config.json is a GitHub App's. Tree Glance signs in as an OAuth App.");
   process.exit(1);
 }
 if (githubClientId === "") console.warn("build.mjs: no githubClientId in desktop/app.config.json, so this build signs in with a token only.");
@@ -64,7 +64,7 @@ await esbuild.build({
   format: "cjs",
   target: "node22",
   external: ["electron"],
-  define: { GITHUB_CLIENT_ID: JSON.stringify(githubClientId), GITHUB_APP_SLUG: JSON.stringify(githubAppSlug) },
+  define: { GITHUB_CLIENT_ID: JSON.stringify(githubClientId) },
   logLevel: "info",
 });
 if (what === "parts") process.exit(0);

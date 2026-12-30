@@ -1,115 +1,43 @@
-// The desktop app's first pages for somebody whom GitHub does not yet let it
-// read for. GitHub asks in two pages, and words the first so that it sounds
-// like something else: signing in is "act on your behalf", and only the
-// second, choosing repositories, shows what the app may do. So both are named
-// here before either is met, and the app leads to the second itself instead
-// of leaving it to be found when a list fails.
+// The desktop app's first page for somebody who is not signed in to GitHub.
+// GitHub's own page says there that Tree Glance may also write, because GitHub
+// has nothing smaller that reads private repositories. So this page says it
+// first, and that Tree Glance never does.
 //
-// Each is a page of its own with one button that goes on without. After that
-// it does not come back: the opening page keeps the way to sign in under its
-// box, and a list that cannot be read says where to choose.
+// It is a page of its own with one button that goes on without. After that it
+// does not come back: the opening page keeps the way to sign in under its box.
 
-import type { AppBridge, AppLogin } from "./app-bridge.ts";
-import { createAskAgain } from "./ask-again.ts";
+import type { AppBridge } from "./app-bridge.ts";
 import { append, button, element } from "./dom.ts";
-import { icon } from "./icons.ts";
 import { createSignIn } from "./sign-in.ts";
 
 const SEEN_ITEM = "treeglance.welcome";
-const ACCESS_ITEM = "treeglance.access";
 
-/** Storage that cannot be read counts as seen, so that a page never stands in the way twice. */
-function has(item: string): boolean {
+/** Storage that cannot be read counts as seen, so that the page never stands in the way twice. */
+export function hasSeenWelcome(): boolean {
   try {
-    return window.localStorage.getItem(item) !== null;
+    return window.localStorage.getItem(SEEN_ITEM) !== null;
   } catch {
     return true;
   }
 }
 
-function remember(item: string): void {
+export function rememberWelcome(): void {
   try {
-    window.localStorage.setItem(item, "seen");
+    window.localStorage.setItem(SEEN_ITEM, "seen");
   } catch {
     // It is shown once more, which is the lesser harm.
   }
 }
 
-export const hasSeenWelcome = (): boolean => has(SEEN_ITEM);
-export const rememberWelcome = (): void => remember(SEEN_ITEM);
-export const hasSeenAccess = (): boolean => has(ACCESS_ITEM);
-export const rememberAccess = (): void => remember(ACCESS_ITEM);
-
-type Words = ReadonlyArray<HTMLElement | string>;
-
-/** The two steps, with the one that is next in full color and a check on the one that is done. */
-function steps(first: Words, second: Words, now: 1 | 2): HTMLElement {
-  const one = append(element("li", now === 1 ? "is-now" : "is-done"), ...first);
-  if (now === 2) one.prepend(icon("check"));
-  const two = append(element("li", now === 2 ? "is-now" : ""), ...second);
-  return append(element("ol", "welcome-steps"), one, two);
-}
-
-function without(label: string, words: string, onSkip: () => void): HTMLElement {
-  const skip = button("text-button", label);
-  skip.addEventListener("click", onSkip);
-  return append(element("p", "welcome-without"), skip, element("span", "", words));
-}
-
-/** The first step: signing in. */
 export function createWelcome(bridge: AppBridge, onSkip: () => void): HTMLElement {
   const title = element("h1", "welcome-title", "Sign in to GitHub");
-  const list = steps(
-    [element("b", "", "Sign in."), " GitHub words it as letting Tree Glance “act on your behalf”. It says who you are."],
-    [element("b", "", "Choose repositories."), " There GitHub shows what it may do: read code and pull requests."],
-    1,
+  const say = append(
+    element("p", "welcome-say"),
+    element("b", "", "Every repository you can open on GitHub opens here,"),
+    " private ones and other people's too. GitHub will say that Tree Glance may also write, because it has no sign-in that only reads private repositories. Tree Glance never writes.",
   );
-  return append(element("main", "welcome"), title, list, createSignIn(bridge), without("Not now", "Folders on this computer open without signing in.", onSkip));
-}
-
-export interface AccessStep {
-  readonly root: HTMLElement;
-  /** Stops asking GitHub. */
-  readonly stop: () => void;
-}
-
-/**
- * The second step: choosing repositories on GitHub. `onDone` runs when GitHub
- * says that there are some, which it is asked as ask-again.ts says: whenever
- * the window comes back to the front and, once its page was opened, every few
- * seconds for a while.
- */
-export function createAccessStep(bridge: AppBridge, login: AppLogin, onDone: () => void, onSkip: () => void): AccessStep {
-  const title = element("h1", "welcome-title", "Choose what Tree Glance may read");
-  const list = steps(
-    ["Signed in as ", element("b", "", login.login), "."],
-    [element("b", "", "Choose repositories."), " GitHub shows there what Tree Glance may do: read code and pull requests, nothing else."],
-    2,
-  );
-  const choose = button("button is-primary", "Choose on GitHub");
-  const waiting = element("span", "sign-in-waiting", "Waiting for GitHub");
-  waiting.setAttribute("role", "status");
-  waiting.hidden = true;
-
-  const again = createAskAgain(async () => {
-    const access = await bridge.access();
-    // Not finding out ends the asking: GitHub may have said to wait.
-    if (access === "unknown") throw new Error("GitHub did not say");
-    return access === "some" ? true : null;
-  }, onDone);
-  choose.addEventListener("click", () => {
-    // The app opens it in the person's browser, where they are signed in to GitHub.
-    window.open(login.installAddress, "_blank", "noopener");
-    waiting.hidden = false;
-    again.often();
-  });
-
-  const root = append(
-    element("main", "welcome"),
-    title,
-    list,
-    append(element("div", "sign-in"), append(element("div", "sign-in-row"), choose, waiting)),
-    without("Not now", "It is also in the Tree Glance menu.", onSkip),
-  );
-  return { root, stop: again.stop };
+  const skip = button("text-button", "Not now");
+  skip.addEventListener("click", onSkip);
+  const without = append(element("p", "welcome-without"), skip, element("span", "", "Folders on this computer open without signing in."));
+  return append(element("main", "welcome"), title, say, createSignIn(bridge), without);
 }

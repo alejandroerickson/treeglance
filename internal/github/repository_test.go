@@ -166,15 +166,19 @@ func TestFetchRepositoryContentsFailures(t *testing.T) {
 	}{
 		"no such repository": {`{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve"}]}`, func(err error) bool { return errors.Is(err, ErrNotFound) }},
 		"null without error": {`{"data":{"repository":null}}`, func(err error) bool { return errors.Is(err, ErrNotFound) }},
-		"rate limited":       {`{"data":null,"errors":[{"type":"RATE_LIMITED","message":"wait"}]}`, func(err error) bool { return errors.As(err, &rateLimit) }},
-		"another error":      {`{"data":{"repository":{"isPrivate":false,"nameWithOwner":"l2beat/l2beat"}},"errors":[{"type":"OTHER","message":"timeout"}]}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"nothing":            {`{}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"unknown state":      {inRepository(`"open":{"nodes":[{"number":1,"state":"DRAFT","updatedAt":"2026-12-29T20:28:11Z"}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"no number":          {inRepository(`"done":{"nodes":[{"state":"OPEN","updatedAt":"2026-12-29T20:28:11Z"}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"a negative count":   {inRepository(`"open":{"totalCount":-1,"nodes":[]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"a short commit":     {inRepository(`"branches":{"nodes":[{"name":"x","target":{"oid":"abc","committedDate":"2026-12-29T20:28:11Z"}}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"no time":            {inRepository(`"tags":{"nodes":[{"name":"x","target":{"oid":"` + testHeadSHA + `","committedDate":"yesterday"}}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
-		"privacy unknown":    {`{"data":{"repository":{"nameWithOwner":"l2beat/l2beat"}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"an organization's": {`{"data":{"repository":null},"errors":[{"type":"FORBIDDEN","path":["repository"],"message":"the organization has enabled OAuth App access restrictions"}]}`,
+			func(err error) bool { return errors.Is(err, ErrForbidden) && errors.Is(err, ErrUpstream) }},
+		"forbidden and more": {`{"data":{"repository":null},"errors":[{"type":"FORBIDDEN","message":"restrictions"},{"type":"OTHER","message":"timeout"}]}`,
+			func(err error) bool { return errors.Is(err, ErrUpstream) && !errors.Is(err, ErrForbidden) }},
+		"rate limited":     {`{"data":null,"errors":[{"type":"RATE_LIMITED","message":"wait"}]}`, func(err error) bool { return errors.As(err, &rateLimit) }},
+		"another error":    {`{"data":{"repository":{"isPrivate":false,"nameWithOwner":"l2beat/l2beat"}},"errors":[{"type":"OTHER","message":"timeout"}]}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"nothing":          {`{}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"unknown state":    {inRepository(`"open":{"nodes":[{"number":1,"state":"DRAFT","updatedAt":"2026-12-29T20:28:11Z"}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"no number":        {inRepository(`"done":{"nodes":[{"state":"OPEN","updatedAt":"2026-12-29T20:28:11Z"}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"a negative count": {inRepository(`"open":{"totalCount":-1,"nodes":[]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"a short commit":   {inRepository(`"branches":{"nodes":[{"name":"x","target":{"oid":"abc","committedDate":"2026-12-29T20:28:11Z"}}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"no time":          {inRepository(`"tags":{"nodes":[{"name":"x","target":{"oid":"` + testHeadSHA + `","committedDate":"yesterday"}}]}`), func(err error) bool { return errors.Is(err, ErrUpstream) }},
+		"privacy unknown":  {`{"data":{"repository":{"nameWithOwner":"l2beat/l2beat"}}}`, func(err error) bool { return errors.Is(err, ErrUpstream) }},
 	}
 	for name, testCase := range testCases {
 		fake := newFakeGitHub(t)

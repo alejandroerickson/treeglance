@@ -91,6 +91,17 @@ func TestFetchAccountRepositoriesFailures(t *testing.T) {
 			t.Errorf("%s: error = %v", name, err)
 		}
 	}
+	// An organization that keeps the login out costs its own repositories and not the list.
+	kept := newFakeGitHub(t)
+	kept.graphql = func(writer http.ResponseWriter, index int, request graphqlRequest) {
+		fmt.Fprint(writer, `{"data":{"viewer":{"login":"octocat","repositories":{"totalCount":2,"nodes":[null,{"nameWithOwner":"octocat/Hello-World","isPrivate":true}]}}},`+
+			`"errors":[{"type":"FORBIDDEN","path":["viewer","repositories","nodes",0],"message":"the organization has enabled OAuth App access restrictions"}]}`)
+	}
+	reader, _ := newTestClient(t, kept, 4)
+	reader.allowPrivate = true
+	if account, err := reader.FetchAccountRepositories(context.Background()); err != nil || account.Total != 2 || len(account.Repositories) != 1 {
+		t.Fatalf("account = %+v, error %v", account, err)
+	}
 	// An empty account has a list with nothing in it.
 	fake := newFakeGitHub(t)
 	fake.graphql = func(writer http.ResponseWriter, index int, request graphqlRequest) {

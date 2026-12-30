@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"runtime"
 	"strings"
 	"testing"
@@ -86,8 +87,8 @@ func TestAppLoginFollowsTheApp(t *testing.T) {
 
 func TestAProblemNamesWhatTheAppCanDo(t *testing.T) {
 	inApp, inTerminal := &pullRequests{appLogin: &appLogin{}}, &pullRequests{}
-	if problem := inApp.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "no_access" || strings.Contains(problem.Advice, "gh auth") {
-		t.Fatalf("the app's page offers to let Tree Glance in on no_access: %+v", problem)
+	if problem := inApp.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "not_found" || strings.Contains(problem.Advice, "gh auth") {
+		t.Fatalf("the app has no gh to send somebody to: %+v", problem)
 	}
 	if problem := inTerminal.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "not_found" || !strings.Contains(problem.Advice, "`gh auth login`") {
 		t.Fatalf("a terminal has gh: %+v", problem)
@@ -98,6 +99,14 @@ func TestAProblemNamesWhatTheAppCanDo(t *testing.T) {
 	}
 	if err := inTerminal.explainLogin(github.ErrBadCredentials); !errors.As(err, &problem) || !strings.Contains(problem.Advice, "`gh auth login`") {
 		t.Fatalf("a terminal has gh, got %v", err)
+	}
+	// An organization that lets in only the apps it approved. The app's page offers GitHub's page for asking on no_access.
+	forbidden := fmt.Errorf("asking: %w", github.ErrForbidden)
+	if err := inApp.explainLogin(forbidden); !errors.As(err, &problem) || problem.Code != "no_access" || problem.Status == http.StatusUnauthorized {
+		t.Fatalf("an organization keeps the app out, got %v", err)
+	}
+	if err := inTerminal.explainLogin(forbidden); err != forbidden {
+		t.Fatalf("a terminal's login is not Tree Glance's, got %v", err)
 	}
 	if other := errors.New("something else"); inApp.explainLogin(other) != other || inApp.explainLogin(nil) != nil {
 		t.Fatal("other failures stay as they are")

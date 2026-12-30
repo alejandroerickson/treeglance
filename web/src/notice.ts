@@ -24,22 +24,22 @@ function withMono(text: string): Array<HTMLElement | string> {
 }
 
 /**
- * What the desktop app's program says when GitHub shows its login nothing by
- * that name. A login from Tree Glance's own sign-in reads only what the person let
- * Tree Glance read, and GitHub has a page for changing that.
+ * What the desktop app's program says when an organization keeps Tree Glance
+ * out of a repository that the login may read. Organizations can let in only
+ * the apps that their owners approved, and GitHub has a page for asking them.
  */
 export const NO_ACCESS = "no_access";
 
 /**
- * Puts the way to GitHub's page, where Tree Glance is let in to more
- * repositories, at the end of `box`. `onOpened` runs when it is taken, and
+ * Puts the way to GitHub's page, where an organization lets Tree Glance in or
+ * is asked to, at the end of `box`. `onOpened` runs when it is taken, and
  * then the words beside it say that the page waits.
  */
 export async function offerAccess(box: HTMLElement, bridge: AppBridge, onOpened: (() => void) | null): Promise<void> {
-  const { installAddress } = await bridge.login();
-  if (installAddress === "") return;
-  const more = element("a", "notice-more", "Choose what Tree Glance may read");
-  more.href = installAddress;
+  const { organizationsAddress } = await bridge.login();
+  if (organizationsAddress === "") return;
+  const more = element("a", "notice-more", "Let Tree Glance in on GitHub");
+  more.href = organizationsAddress;
   more.target = "_blank";
   more.rel = "noopener";
   const row = append(element("div", "notice-access"), more);
@@ -81,11 +81,11 @@ export interface AccessNotice {
 }
 
 /**
- * The app's notice for NO_ACCESS that also waits for it to end. Choosing
- * repositories on GitHub's page is what ends it, and GitHub tells the app
+ * The app's notice for NO_ACCESS that also waits for it to end. Letting Tree
+ * Glance in on GitHub's page is what ends it, and GitHub tells the app
  * nothing, so the notice asks: `ask` gives what there is to show once GitHub
  * lets it be read, and `done` shows it. Nobody is left to find a "Try again"
- * after they chose.
+ * after they did.
  */
 export function createAccessNotice<T>(problem: Problem, bridge: AppBridge, ask: () => Promise<T | null>, done: (value: T) => void): AccessNotice {
   const box = createBox(problem, "alert", null);

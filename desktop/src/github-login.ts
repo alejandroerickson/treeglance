@@ -5,18 +5,16 @@
 //
 // https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow
 
-// Tree Glance is registered as a GitHub App, not an OAuth App: what it may do is
-// set on the registration (reading code and pull requests, nothing else), and
-// the person chooses which private repositories it sees. Such a login lasts
-// eight hours and comes with a second token that renews it.
-//
-// https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens
+// Tree Glance is registered as an OAuth App, not a GitHub App: a repository
+// that somebody can open on GitHub opens here too, whoever owns it. A GitHub
+// App reads only where the owner of a repository let it in. Such a login may
+// last, or come with a second token that renews it: GitHub decides.
 
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const USER_URL = "https://api.github.com/user";
-/** The accounts where the person let this app in. One is enough to know that there are any. */
-const INSTALLATIONS_URL = "https://api.github.com/user/installations?per_page=1";
+/** What reads private repositories. GitHub has nothing smaller that does: this could write as well, which Tree Glance never does. */
+const SCOPE = "repo";
 const GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 const REFRESH_GRANT_TYPE = "refresh_token";
 /** A login that says how long it lasts says it in seconds, of which a year is more than GitHub gives. */
@@ -124,7 +122,7 @@ export function parseDeviceCode(json: Record<string, unknown>): DeviceCode {
  * its own, so GitHub is asked twice before the person is told.
  */
 export async function requestDeviceCode(fetch: Fetch, sleep: Sleep, clientId: string, signal: AbortSignal): Promise<DeviceCode> {
-  const request = async (): Promise<DeviceCode> => parseDeviceCode(await ask(fetch, DEVICE_CODE_URL, { client_id: clientId }, signal));
+  const request = async (): Promise<DeviceCode> => parseDeviceCode(await ask(fetch, DEVICE_CODE_URL, { client_id: clientId, scope: SCOPE }, signal));
   try {
     return await request();
   } catch (error) {
@@ -219,30 +217,4 @@ export async function fetchLogin(fetch: Fetch, token: string, signal: AbortSigna
   const login = (await readJSON(response))["login"];
   if (typeof login !== "string" || !/^[A-Za-z0-9-]{1,100}(\[bot\])?$/.test(login)) throw new LoginProblem(NO_ANSWER);
   return login;
-}
-
-/**
- * Whether the person has let the app into any repositories. On GitHub that is
- * a step of its own: signing in says who they are, and installing the app on
- * an account says what it may read there. null when GitHub does not say.
- */
-export async function fetchHasInstallation(fetch: Fetch, token: string, signal: AbortSignal): Promise<boolean | null> {
-  let response: Response;
-  try {
-    response = await fetch(INSTALLATIONS_URL, {
-      method: "GET",
-      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
-      signal,
-    });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    return null;
-  }
-  if (!response.ok) return null;
-  try {
-    const count = (await readJSON(response))["total_count"];
-    return typeof count === "number" && Number.isFinite(count) ? count > 0 : null;
-  } catch {
-    return null;
-  }
 }

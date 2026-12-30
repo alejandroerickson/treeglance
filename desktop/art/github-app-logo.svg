@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Tree Glance's mark for its page on GitHub (Settings, Developer settings, GitHub Apps,
-       Tree Glance, Display information). GitHub shows a logo in a circle, so the navy goes to
+  <!-- Tree Glance's mark for its page on GitHub (Settings, Developer settings, OAuth Apps,
+       Tree Glance). GitHub shows a logo in a circle, so the navy goes to
        the edges and the mark keeps well inside. github-app-logo.png is this, drawn at 1024. -->
   <rect width="512" height="512" fill="#0f1836"/>
   <g transform="translate(64 64) scale(6)">
