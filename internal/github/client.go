@@ -38,6 +38,9 @@ var (
 	// ErrUpstream covers every other failure: transport, status, or a
 	// response that does not parse.
 	ErrUpstream = errors.New("github: upstream error")
+	// ErrBadCredentials is the ErrUpstream of a token that GitHub does not
+	// take: it ran out, or was taken back.
+	ErrBadCredentials = fmt.Errorf("%w: bad credentials", ErrUpstream)
 )
 
 // RateLimitError means the server's token is out of budget.
@@ -157,6 +160,9 @@ func (client *Client) checkStatus(response *http.Response, operation string) err
 	}
 	client.logger.Warn("github unexpected status", "operation", operation,
 		"status", response.StatusCode, "body", readSnippet(response.Body))
+	if response.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("%w: %s", ErrBadCredentials, operation)
+	}
 	return upstreamError(operation, "HTTP status "+strconv.Itoa(response.StatusCode))
 }
 

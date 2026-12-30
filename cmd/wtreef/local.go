@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -116,7 +117,17 @@ func showLocal(parsed localOptions) error {
 	if err != nil {
 		return err
 	}
-	config, err := localConfig(screen, logger, parsed.app)
+	// The app says who is signed in before anything is shown, and again
+	// whenever that changes.
+	var login *appLogin
+	var fromApp *bufio.Scanner
+	if parsed.app {
+		login, fromApp = &appLogin{}, newLoginScanner(os.Stdin)
+		if !login.read(fromApp) {
+			return nil
+		}
+	}
+	config, err := localConfig(screen, logger, login)
 	if err != nil {
 		return err
 	}
@@ -138,9 +149,9 @@ func showLocal(parsed localOptions) error {
 	}
 	stop, stopWaiting := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopWaiting()
-	if parsed.app {
+	if login != nil {
 		go func() {
-			waitForApp(os.Stdin)
+			login.follow(fromApp)
 			stopWaiting()
 		}()
 	}
@@ -151,12 +162,6 @@ func showLocal(parsed localOptions) error {
 		return errors.New("the server stopped")
 	}
 	return nil
-}
-
-// waitForApp returns when the desktop app is gone, however it went: the app
-// holds the other end of input for as long as it lives, and never writes.
-func waitForApp(input io.Reader) {
-	_, _ = io.Copy(io.Discard, input)
 }
 
 // chooseChange says what to show, nil for the opening page. A folder is read
@@ -192,8 +197,8 @@ func chooseChange(parsed localOptions) (*recent.Key, string, error) {
 	return &recent.Key{Folder: repository.Root(), Base: parsed.base}, description, nil
 }
 
-func localConfig(screen *desktop.Desktop, logger *slog.Logger, inApp bool) (server.LocalConfig, error) {
-	source, err := newPullRequests(logger, inApp)
+func localConfig(screen *desktop.Desktop, logger *slog.Logger, login *appLogin) (server.LocalConfig, error) {
+	source, err := newPullRequests(logger, login)
 	if err != nil {
 		return server.LocalConfig{}, err
 	}
@@ -261,7 +266,7 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	flags.StringVar(&parsed.webDirectory, "web-dir", "", "serve the frontend from this directory instead of the embedded build")
 	flags.BoolVar(&parsed.version, "version", false, "print the version and exit")
 	if home {
-		flags.BoolVar(&parsed.app, "app", false, "run as a part of the desktop app: on a port of its own, with the GitHub login the app gives in GH_TOKEN, until the app closes this program's input")
+		flags.BoolVar(&parsed.app, "app", false, "run as a part of the desktop app: on a port of its own, with the GitHub login the app writes to this program's input, one token a line, until the app closes that input")
 	}
 	if err := flags.Parse(arguments); err != nil {
 		return localOptions{}, err

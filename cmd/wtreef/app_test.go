@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 
+	"wtreef/internal/github"
 	"wtreef/internal/server"
 )
 
@@ -27,44 +30,76 @@ func TestAppFlagKeepsWtreefToItself(t *testing.T) {
 	}
 }
 
-func TestAppNeverAsksGh(t *testing.T) {
-	// A gh that is installed must not be found either.
+func TestAppLoginIsTheOnlyOneThatCounts(t *testing.T) {
+	// A gh that is installed must not be found, and a token of a terminal's must not be used.
 	t.Setenv("PATH", t.TempDir())
-	t.Setenv("GH_TOKEN", "")
-	t.Setenv("GITHUB_TOKEN", "")
-	_, err := githubToken(context.Background(), true)
+	t.Setenv("GH_TOKEN", "from-a-terminal")
+	login := &appLogin{}
+	_, err := githubToken(context.Background(), login)
 	var problem *server.Problem
 	if !errors.As(err, &problem) || problem.Code != "no_login" || strings.Contains(problem.Title+problem.Advice, "gh ") {
 		t.Fatalf("the app's page offers to sign in on no_login, got %v", err)
 	}
-	t.Setenv("GH_TOKEN", "from-the-app")
-	if token, err := githubToken(context.Background(), true); err != nil || token != "from-the-app" {
-		t.Fatalf("the app hands its token over in GH_TOKEN, got %q, %v", token, err)
-	}
-}
-
-func TestOtherLoginAdviceNamesWhatIsThere(t *testing.T) {
-	inApp, inTerminal := (&pullRequests{inApp: true}).otherLoginAdvice(), (&pullRequests{}).otherLoginAdvice()
-	if strings.Contains(inApp, "gh auth") || !strings.Contains(inApp, "Sign Out") {
-		t.Fatalf("the app has a menu, not a terminal: %q", inApp)
-	}
-	if !strings.Contains(inTerminal, "`gh auth login`") {
-		t.Fatalf("a terminal has gh: %q", inTerminal)
-	}
-}
-
-func TestWaitForAppEndsWithItsInput(t *testing.T) {
 	reader, writer := io.Pipe()
-	done := make(chan struct{})
+	scanner := newLoginScanner(reader)
+	go func() { _, _ = io.WriteString(writer, "from-the-app\n") }()
+	if !login.read(scanner) {
+		t.Fatal("the app wrote a login")
+	}
+	if token, err := githubToken(context.Background(), login); err != nil || token != "from-the-app" {
+		t.Fatalf("the app's login is used, got %q, %v", token, err)
+	}
+}
+
+func TestAppLoginFollowsTheApp(t *testing.T) {
+	reader, writer := io.Pipe()
+	login := &appLogin{}
+	gone := make(chan struct{})
 	go func() {
-		waitForApp(reader)
-		close(done)
+		login.follow(newLoginScanner(reader))
+		close(gone)
 	}()
+	// The app writes a login whenever it changes; the last line counts.
+	expect := func(line string, want string) {
+		t.Helper()
+		if _, err := io.WriteString(writer, line); err != nil {
+			t.Fatal(err)
+		}
+		for login.current() != want {
+			runtime.Gosched()
+		}
+	}
+	expect("first\n", "first")
+	expect("renewed\n", "renewed")
+	expect("\n", "")
+	expect("again\n", "again")
+	// What is not a token signs out instead of going into a header.
+	expect("two words\n", "")
 	select {
-	case <-done:
+	case <-gone:
 		t.Fatal("the app is still there")
 	default:
 	}
 	writer.Close()
-	<-done
+	<-gone
+}
+
+func TestAProblemNamesWhatTheAppCanDo(t *testing.T) {
+	inApp, inTerminal := &pullRequests{appLogin: &appLogin{}}, &pullRequests{}
+	if problem := inApp.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "no_access" || strings.Contains(problem.Advice, "gh auth") {
+		t.Fatalf("the app's page offers to let wtreef in on no_access: %+v", problem)
+	}
+	if problem := inTerminal.noAccess("octocat can't read that.", "the link is wrong"); problem.Code != "not_found" || !strings.Contains(problem.Advice, "`gh auth login`") {
+		t.Fatalf("a terminal has gh: %+v", problem)
+	}
+	var problem *server.Problem
+	if err := inApp.explainLogin(fmt.Errorf("asking: %w", github.ErrBadCredentials)); !errors.As(err, &problem) || problem.Code != "no_login" || strings.Contains(problem.Advice, "gh ") {
+		t.Fatalf("a login that ran out is a missing login, got %v", err)
+	}
+	if err := inTerminal.explainLogin(github.ErrBadCredentials); !errors.As(err, &problem) || !strings.Contains(problem.Advice, "`gh auth login`") {
+		t.Fatalf("a terminal has gh, got %v", err)
+	}
+	if other := errors.New("something else"); inApp.explainLogin(other) != other || inApp.explainLogin(nil) != nil {
+		t.Fatal("other failures stay as they are")
+	}
 }

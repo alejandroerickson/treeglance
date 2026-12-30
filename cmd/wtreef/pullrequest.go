@@ -33,23 +33,23 @@ type pullRequests struct {
 	restBaseURL string
 	// remote is where git fetches a repository's commits from.
 	remote func(repository pullrequest.Repository) string
-	// inApp is set inside the desktop app, which signs in to GitHub itself
-	// and hands the token over in GH_TOKEN. gh is then never asked: the app
-	// leans on nothing that somebody would have to install.
-	inApp bool
+	// appLogin is set inside the desktop app, which signs in to GitHub itself
+	// and hands the token over. gh is then never asked: the app leans on
+	// nothing that somebody would have to install.
+	appLogin *appLogin
 
 	mutex  sync.Mutex
 	client *github.Client
 	token  string
 }
 
-func newPullRequests(logger *slog.Logger, inApp bool) (*pullRequests, error) {
+func newPullRequests(logger *slog.Logger, login *appLogin) (*pullRequests, error) {
 	userCache, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
 	}
 	return &pullRequests{
-		cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger, inApp: inApp,
+		cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger, appLogin: login,
 		graphqlURL: github.DefaultGraphQLURL, restBaseURL: github.DefaultRESTBaseURL,
 		remote: func(repository pullrequest.Repository) string {
 			return "https://github.com/" + repository.String() + ".git"
@@ -59,7 +59,7 @@ func newPullRequests(logger *slog.Logger, inApp bool) (*pullRequests, error) {
 
 // login asks for the token every time, so that `gh auth login` counts at once.
 func (source *pullRequests) login(ctx context.Context) (*github.Client, string, error) {
-	token, err := githubToken(ctx, source.inApp)
+	token, err := githubToken(ctx, source.appLogin)
 	if err != nil {
 		return nil, "", err
 	}
@@ -87,7 +87,7 @@ func (source *pullRequests) Load(
 	ctx context.Context, id pullrequest.ID, progress *server.LoadProgress,
 ) (pullrequest.PullRequest, pullrequest.Tree, error) {
 	fail := func(err error) (pullrequest.PullRequest, pullrequest.Tree, error) {
-		return pullrequest.PullRequest{}, pullrequest.Tree{}, err
+		return pullrequest.PullRequest{}, pullrequest.Tree{}, source.explainLogin(err)
 	}
 	client, token, err := source.login(ctx)
 	if err != nil {
@@ -144,18 +144,32 @@ func storeName(id pullrequest.ID) string { return strconv.Itoa(int(id.Number()))
 // describeNoAccess names the account, since the usual cause is being logged
 // in with another one.
 func (source *pullRequests) describeNoAccess(ctx context.Context, client *github.Client) error {
-	return &server.Problem{
-		Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't read that pull request.",
-		Advice: "It is private, or the link is wrong. " + source.otherLoginAdvice(),
-	}
+	return source.noAccess(loginName(ctx, client)+" can't read that pull request.", "the link is wrong")
 }
 
-// otherLoginAdvice says how to become somebody else on GitHub.
-func (source *pullRequests) otherLoginAdvice() string {
-	if source.inApp {
-		return "To use another GitHub login, choose Sign Out in the wtreef menu, then sign in again."
+// noAccess is what GitHub says of everything a login may not read, and of
+// everything that is not there: nothing. wrong is the other thing it can be,
+// such as "the link is wrong". In a terminal the way out is another login.
+// The app's login reads only what the person let wtreef read on GitHub, so
+// its page offers to change that, which is what no_access is for.
+func (source *pullRequests) noAccess(title string, wrong string) *server.Problem {
+	if source.appLogin != nil {
+		return &server.Problem{Code: "no_access", Status: http.StatusNotFound, Title: title, Advice: "It is private and wtreef may not read it yet, or " + wrong + "."}
 	}
-	return "To use another GitHub login, run `gh auth login`, then try again."
+	return &server.Problem{Code: "not_found", Status: http.StatusNotFound, Title: title, Advice: "It is private, or " + wrong + ". To use another GitHub login, run `gh auth login`, then try again."}
+}
+
+// explainLogin says what to do about a login that GitHub stopped taking.
+// The app renews its login by itself, so there it means signing in again.
+func (source *pullRequests) explainLogin(err error) error {
+	if !errors.Is(err, github.ErrBadCredentials) {
+		return err
+	}
+	advice := "Run `gh auth login`, then try again."
+	if source.appLogin != nil {
+		advice = "Sign in again."
+	}
+	return &server.Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "GitHub no longer takes wtreef's login.", Advice: advice}
 }
 
 // loginName is whose token wtreef has, in words that start a sentence.
@@ -167,10 +181,19 @@ func loginName(ctx context.Context, client *github.Client) string {
 	return login
 }
 
-// githubToken prefers the variables gh itself reads over gh's login. The
-// desktop app has only the variables; its page offers to sign in when the
-// problem's code is no_login.
-func githubToken(ctx context.Context, inApp bool) (string, error) {
+// githubToken prefers the variables gh itself reads over gh's login. In the
+// desktop app the login is the app's and nothing else counts; its page offers
+// to sign in when the problem's code is no_login.
+func githubToken(ctx context.Context, login *appLogin) (string, error) {
+	if login != nil {
+		if token := login.current(); token != "" {
+			return token, nil
+		}
+		return "", &server.Problem{
+			Code: "no_login", Status: http.StatusUnauthorized, Title: "wtreef is not signed in to GitHub.",
+			Advice: "Sign in to see pull requests, branches and private repositories.",
+		}
+	}
 	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
 		token := os.Getenv(name)
 		if strings.ContainsFunc(token, isInvalidTokenCharacter) {
@@ -181,12 +204,6 @@ func githubToken(ctx context.Context, inApp bool) (string, error) {
 		}
 		if token != "" {
 			return token, nil
-		}
-	}
-	if inApp {
-		return "", &server.Problem{
-			Code: "no_login", Status: http.StatusUnauthorized, Title: "wtreef is not signed in to GitHub.",
-			Advice: "Sign in to see pull requests, branches and private repositories.",
 		}
 	}
 	output, err := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", "github.com").Output()

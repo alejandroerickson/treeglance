@@ -30,12 +30,9 @@ func (reader repositories) Contents(ctx context.Context, repository pullrequest.
 	}
 	contents, err := client.FetchRepositoryContents(ctx, repository)
 	if errors.Is(err, github.ErrNotFound) {
-		return github.RepositoryContents{}, &server.Problem{
-			Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't read " + repository.String() + ".",
-			Advice: "It is private, or its name is wrong. " + reader.source.otherLoginAdvice(),
-		}
+		return github.RepositoryContents{}, reader.source.noAccess(loginName(ctx, client)+" can't read "+repository.String()+".", "its name is wrong")
 	}
-	return contents, err
+	return contents, reader.source.explainLogin(err)
 }
 
 // Compare asks GitHub which commits head and base are and where they split,
@@ -45,7 +42,7 @@ func (reader repositories) Compare(
 	ctx context.Context, repository pullrequest.Repository, base string, head string, progress *server.LoadProgress,
 ) (pullrequest.Comparison, pullrequest.Tree, error) {
 	fail := func(err error) (pullrequest.Comparison, pullrequest.Tree, error) {
-		return pullrequest.Comparison{}, pullrequest.Tree{}, err
+		return pullrequest.Comparison{}, pullrequest.Tree{}, reader.source.explainLogin(err)
 	}
 	client, token, err := reader.source.login(ctx)
 	if err != nil {
@@ -148,8 +145,5 @@ func comparisonStoreName(base string, head string) string {
 // does not tell a repository the account cannot read from a name that is not
 // in it.
 func (reader repositories) describeMissingRef(ctx context.Context, client *github.Client, repository pullrequest.Repository, ref string) error {
-	return &server.Problem{
-		Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't find " + ref + " in " + repository.String() + ".",
-		Advice: "The repository has no branch, tag or commit of that name, or it is private. Check the name. " + reader.source.otherLoginAdvice(),
-	}
+	return reader.source.noAccess(loginName(ctx, client)+" can't find "+ref+" in "+repository.String()+".", "the repository has no branch, tag or commit of that name")
 }

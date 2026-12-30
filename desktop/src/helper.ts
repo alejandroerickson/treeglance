@@ -1,7 +1,9 @@
 // wtreef's own program, which reads repositories and compares them. The app
 // starts it as a part of itself: on a port that only this computer reaches,
-// with the git that came in the app and the GitHub login the app holds. It
-// stops with the app, also when the app dies: see -app in cmd/wtreef.
+// with the git that came in the app. The app writes the GitHub login it holds
+// to the program's input, one token a line, whenever it changes; the program
+// stops when that input closes, which also happens when the app dies. See
+// -app in cmd/wtreef.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { delimiter, join } from "node:path";
@@ -24,12 +26,12 @@ export interface HelperFiles {
  * What the program is started with. git's own variables point it at the
  * folder it came in, as GitHub Desktop does: it was built to live anywhere.
  */
-export function helperEnvironment(base: NodeJS.ProcessEnv, files: HelperFiles, token: string, system: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+export function helperEnvironment(base: NodeJS.ProcessEnv, files: HelperFiles, system: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = { ...base };
-  // Only the login the app holds counts, not one from wherever the app was started.
+  // Only the login the app holds counts, and it is not handed over here: git and
+  // whatever git starts would inherit it.
   delete environment["GH_TOKEN"];
   delete environment["GITHUB_TOKEN"];
-  if (token !== "") environment["GH_TOKEN"] = token;
   const own = system === "win32" ? [join(files.git, "cmd")] : [join(files.git, "bin")];
   const usual = system === "win32" ? [] : USUAL_PROGRAM_FOLDERS;
   const given = (base["PATH"] ?? "").split(delimiter).filter((folder) => folder !== "");
@@ -66,11 +68,10 @@ export class Helper {
     return this.#origin;
   }
 
-  /** Starts the program again with another GitHub login, "" for none. */
-  async useToken(token: string): Promise<void> {
+  /** Tells the program the GitHub login to use from now on, "" for none. It keeps running. */
+  useToken(token: string): void {
     this.#token = token;
-    this.stop();
-    await this.origin();
+    this.#child?.stdin?.write(`${token}\n`);
   }
 
   stop(): void {
@@ -85,11 +86,14 @@ export class Helper {
 
   #start(): Promise<string> {
     const child = spawn(this.#files.program, ["home", "-app"], {
-      env: helperEnvironment(process.env, this.#files, this.#token),
+      env: helperEnvironment(process.env, this.#files),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
     this.#child = child;
+    // The program waits for this line before it answers anything.
+    child.stdin?.on("error", () => {});
+    child.stdin?.write(`${this.#token}\n`);
     return new Promise<string>((resolve, reject) => {
       let output = "";
       const fail = (reason: string): void => {

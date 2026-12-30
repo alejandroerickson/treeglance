@@ -5,13 +5,20 @@
 //
 // https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow
 
-/** Private repositories can only be read with all of `repo`: GitHub has no narrower scope for an OAuth app. */
-export const SCOPE = "repo";
+// wtreef is registered as a GitHub App, not an OAuth App: what it may do is
+// set on the registration (reading code and pull requests, nothing else), and
+// the person chooses which private repositories it sees. Such a login lasts
+// eight hours and comes with a second token that renews it.
+//
+// https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens
 
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const USER_URL = "https://api.github.com/user";
 const GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
+const REFRESH_GRANT_TYPE = "refresh_token";
+/** A login that says how long it lasts says it in seconds, of which a year is more than GitHub gives. */
+const LIFE_SECONDS_MAX = 366 * 24 * 60 * 60;
 /** What GitHub asks for when it says slow_down. */
 const SLOW_DOWN_SECONDS = 5;
 const INTERVAL_SECONDS_MIN = 1;
@@ -30,6 +37,15 @@ export interface DeviceCode {
   readonly verificationUri: string;
   readonly intervalSeconds: number;
   readonly expiresInSeconds: number;
+}
+
+/** What GitHub gives for a code that was typed, or for a renewal. */
+export interface Tokens {
+  readonly accessToken: string;
+  /** null for a login that does not run out. */
+  readonly refreshToken: string | null;
+  readonly expiresInSeconds: number | null;
+  readonly refreshExpiresInSeconds: number | null;
 }
 
 /** What went wrong, in words for the person. */
@@ -96,22 +112,22 @@ export function parseDeviceCode(json: Record<string, unknown>): DeviceCode {
 }
 
 export async function requestDeviceCode(fetch: Fetch, clientId: string, signal: AbortSignal): Promise<DeviceCode> {
-  return parseDeviceCode(await ask(fetch, DEVICE_CODE_URL, { client_id: clientId, scope: SCOPE }, signal));
+  return parseDeviceCode(await ask(fetch, DEVICE_CODE_URL, { client_id: clientId }, signal));
 }
 
 /**
  * Asks GitHub for the token until the person has typed the code, said no, or
  * let it run out. Rejects with what `signal` was aborted with when it is.
  */
-export async function waitForToken(fetch: Fetch, sleep: Sleep, clientId: string, code: DeviceCode, signal: AbortSignal): Promise<string> {
+export async function waitForToken(fetch: Fetch, sleep: Sleep, clientId: string, code: DeviceCode, signal: AbortSignal): Promise<Tokens> {
   let intervalSeconds = code.intervalSeconds;
   let waitedSeconds = 0;
   while (waitedSeconds < code.expiresInSeconds) {
     await sleep(intervalSeconds * 1000, signal);
     waitedSeconds += intervalSeconds;
     const json = await ask(fetch, TOKEN_URL, { client_id: clientId, device_code: code.deviceCode, grant_type: GRANT_TYPE }, signal);
-    const token = json["access_token"];
-    if (typeof token === "string" && isToken(token)) return token;
+    const tokens = parseTokens(json);
+    if (tokens !== null) return tokens;
     switch (json["error"]) {
       case "authorization_pending":
         break;
@@ -129,7 +145,31 @@ export async function waitForToken(fetch: Fetch, sleep: Sleep, clientId: string,
   throw new LoginProblem("The code ran out. Sign in again for a new one.");
 }
 
-/** A token goes into a header and an environment variable, so it has no spaces or line breaks. */
+/** null when the answer holds no login. One that runs out without a way to renew it is none either. */
+export function parseTokens(json: Record<string, unknown>): Tokens | null {
+  const { access_token: accessToken, refresh_token: refreshToken } = json;
+  if (typeof accessToken !== "string" || !isToken(accessToken)) return null;
+  const life = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(value, LIFE_SECONDS_MAX) : null);
+  const expiresInSeconds = life(json["expires_in"]);
+  if (refreshToken === undefined || refreshToken === "") return expiresInSeconds === null ? { accessToken, refreshToken: null, expiresInSeconds: null, refreshExpiresInSeconds: null } : null;
+  if (typeof refreshToken !== "string" || !isToken(refreshToken) || expiresInSeconds === null) return null;
+  return { accessToken, refreshToken, expiresInSeconds, refreshExpiresInSeconds: life(json["refresh_token_expires_in"]) };
+}
+
+/**
+ * Trades the token that renews a login for a new login and a new such token;
+ * the old one is used up. TokenRefused when GitHub no longer takes it: the
+ * person signs in again.
+ */
+export async function renewTokens(fetch: Fetch, clientId: string, refreshToken: string, signal: AbortSignal): Promise<Tokens> {
+  const json = await ask(fetch, TOKEN_URL, { client_id: clientId, grant_type: REFRESH_GRANT_TYPE, refresh_token: refreshToken }, signal);
+  const tokens = parseTokens(json);
+  if (tokens !== null) return tokens;
+  if (json["error"] === "bad_refresh_token") throw new TokenRefused("wtreef's GitHub login ran out. Sign in again.");
+  throw new LoginProblem(NO_ANSWER);
+}
+
+/** A token goes into a header and onto a line of its own, so it has no spaces or line breaks. */
 export function isToken(text: string): boolean {
   return /^[\x21-\x7e]{8,512}$/.test(text);
 }

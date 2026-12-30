@@ -1327,8 +1327,19 @@ a.panel-source:hover {
 }
 
 /* Signing in from the desktop app, under the words that say a login is missing. */
-.notice .sign-in {
+.notice .sign-in,
+.notice-more {
   grid-column: 2;
+}
+
+/* The way to GitHub's page where wtreef is let in to more repositories. */
+.notice-more {
+  justify-self: start;
+  color: var(--fg);
+}
+
+.notice-more:hover {
+  text-decoration-thickness: 2px;
 }
 
 .sign-in-row {

@@ -293,6 +293,7 @@ they are. Words between backquotes are something to type.
 | 403    | `another_account`    | it is another account's wtreef                          |
 | 403    | `folder_not_opened`  | the folder has to be opened first; the page asks        |
 | 404    | `not_found`          | no such folder, pull request, file or job, or no access |
+| 404    | `no_access`          | in the app: GitHub shows the login nothing by that name; the page offers to let wtreef read more |
 | 404    | `not_a_folder`       | the path is a file                                      |
 | 404    | `not_a_repository`   | the folder is not in a git repository                   |
 | 409    | `nothing_to_compare` | no commits, or no branch to compare with                |

@@ -11,15 +11,24 @@ import { join } from "node:path";
 
 import type { AppLogin, SignInEnd, SignInStart } from "../../web/src/app-bridge.ts";
 import { Account } from "./account.ts";
-import { type DeviceCode, fetchLogin, type Fetch, isToken, LoginProblem, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
+import { type DeviceCode, fetchLogin, type Fetch, isToken, LoginProblem, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
 import { Helper } from "./helper.ts";
+import { isDueForRenewal, type Login, loginFromPastedToken, loginFromTokens } from "./login.ts";
 import { forwardedHeaders, isOwnPage, isWebPage, PAGE_ORIGIN, PAGE_SCHEME, problemAnswer } from "./pages.ts";
 import { isGround, isThemeChoice, Settings } from "./settings.ts";
 
-/** Set when the app is built; "" in a build that can only take a token. See desktop/app.config.json. */
+/**
+ * wtreef's registration as a GitHub App, set when the app is built: see
+ * desktop/app.config.json. Without a client ID the build can only take a
+ * token. The slug is the app's name in GitHub's addresses.
+ */
 declare const GITHUB_CLIENT_ID: string;
+declare const GITHUB_APP_SLUG: string;
 const HOMEPAGE = "https://github.com/alejandroerickson/wtreef";
 const USER_AGENT = "wtreef";
+/** What the program answers when GitHub does not take the login, or there is none. */
+const HTTP_UNAUTHORIZED = 401;
+const RECHECK_APART_MS = 60_000;
 
 protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
@@ -104,8 +113,9 @@ function servePages(): void {
     if (!isOwnPage(request.url)) return problemAnswer(isAPI, 404, "not_found", "This page does not exist.", "");
     try {
       const origin = await helper.origin();
+      if (isAPI) await keepLoginFresh();
       const hasBody = request.method !== "GET" && request.method !== "HEAD";
-      return await net.fetch(origin + address.pathname + address.search, {
+      const answer = await net.fetch(origin + address.pathname + address.search, {
         method: request.method,
         headers: forwardedHeaders(request.headers),
         body: hasBody ? await request.arrayBuffer() : null,
@@ -114,6 +124,8 @@ function servePages(): void {
         credentials: "omit",
         cache: "no-store",
       });
+      if (isAPI && answer.status === HTTP_UNAUTHORIZED) recheckLogin();
+      return answer;
     } catch (error) {
       if (request.signal.aborted) throw error;
       console.error(error);
@@ -131,10 +143,17 @@ interface SignIn {
 }
 
 let signIn: SignIn | null = null;
+/** One renewal at a time: the token that renews a login can be used once. */
+let renewing: Promise<void> | null = null;
 
 function loginState(): AppLogin {
   const stored = account.read();
-  return { signedIn: stored !== null, login: stored?.login ?? "", canUseBrowser: GITHUB_CLIENT_ID !== "" };
+  return {
+    signedIn: stored !== null,
+    login: stored?.login ?? "",
+    canUseBrowser: GITHUB_CLIENT_ID !== "",
+    installAddress: stored?.kind === "app" && GITHUB_APP_SLUG !== "" ? `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new` : "",
+  };
 }
 
 function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "cancelled" | "problem" } {
@@ -145,10 +164,9 @@ function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "can
 }
 
 /** Keeps the login, gives it to the program, and shows every window again as that person sees it. */
-async function signInWith(token: string, cancel: AbortSignal): Promise<SignInEnd> {
-  const login = await fetchLogin(githubFetch, token, cancel);
-  await account.save({ token, login });
-  await helper.useToken(token);
+async function signInAs(login: Login): Promise<SignInEnd> {
+  await account.save(login);
+  helper.useToken(login.token);
   buildMenu();
   reloadWindows();
   return { kind: "signedIn" };
@@ -162,7 +180,7 @@ async function startSignIn(): Promise<SignInStart> {
   try {
     const code = await requestDeviceCode(githubFetch, GITHUB_CLIENT_ID, cancel.signal);
     const end = waitForToken(githubFetch, sleep, GITHUB_CLIENT_ID, code, cancel.signal)
-      .then((token) => signInWith(token, cancel.signal))
+      .then(async (tokens) => signInAs(loginFromTokens(tokens, await fetchLogin(githubFetch, tokens.accessToken, cancel.signal), Date.now())))
       .catch((error: unknown) => describe(error, cancel.signal));
     signIn = { code, cancel, end };
     return { kind: "code", userCode: code.userCode };
@@ -179,7 +197,7 @@ async function useToken(token: unknown): Promise<SignInEnd> {
   signIn = null;
   const cancel = new AbortController();
   try {
-    return await signInWith(text, cancel.signal);
+    return await signInAs(loginFromPastedToken(text, await fetchLogin(githubFetch, text, cancel.signal)));
   } catch (error) {
     return describe(error, cancel.signal);
   }
@@ -189,23 +207,83 @@ async function signOut(): Promise<void> {
   signIn?.cancel.abort();
   signIn = null;
   await account.clear();
-  await helper.useToken("");
+  helper.useToken("");
   buildMenu();
   reloadWindows();
 }
 
-/** The login may have been taken back on GitHub since the app last ran. Offline, it is kept. */
+/**
+ * Renews a login that is about to run out, before the page's next question
+ * goes to the program. Nobody notices: the program keeps running and no
+ * window is shown again. When GitHub no longer takes what renews it, the
+ * person is signed out, and the page offers to sign in. Without a connection
+ * the login is kept for the next try.
+ */
+function keepLoginFresh(force = false): Promise<void> {
+  const stored = account.read();
+  if (stored === null || stored.refreshToken === null || GITHUB_CLIENT_ID === "") return Promise.resolve();
+  if (!force && !isDueForRenewal(stored, Date.now())) return Promise.resolve();
+  renewing ??= renewTokens(githubFetch, GITHUB_CLIENT_ID, stored.refreshToken, new AbortController().signal)
+    .then(async (tokens) => {
+      // Signed out, or in as another, in the meantime: the new login is nobody's.
+      if (account.read() !== stored) return;
+      const renewed = loginFromTokens(tokens, stored.login, Date.now());
+      await account.save(renewed);
+      helper.useToken(renewed.token);
+    })
+    .catch(async (error: unknown) => {
+      if (error instanceof TokenRefused && account.read() === stored) await signOut();
+      else if (!(error instanceof LoginProblem)) console.error(error);
+    })
+    .finally(() => {
+      renewing = null;
+    });
+  return renewing;
+}
+
+/**
+ * The program was told by GitHub that the login is no good, though the app
+ * holds one: it was taken back on GitHub, or ran out early. A login that can
+ * be renewed is, and the windows are shown again; any other is checked, and
+ * dropped when GitHub does not take it.
+ */
+let rechecking: Promise<void> | null = null;
+let recheckedAtMs = 0;
+function recheckLogin(): void {
+  const stored = account.read();
+  // Not again at once: a login that GitHub keeps refusing must not show the windows again and again.
+  if (stored === null || rechecking !== null || Date.now() - recheckedAtMs < RECHECK_APART_MS) return;
+  recheckedAtMs = Date.now();
+  const check = async (): Promise<void> => {
+    if (stored.refreshToken !== null) {
+      await keepLoginFresh(true);
+      if (account.read() !== null && account.read() !== stored) reloadWindows();
+      return;
+    }
+    try {
+      await fetchLogin(githubFetch, stored.token, new AbortController().signal);
+    } catch (error) {
+      if (error instanceof TokenRefused && account.read() === stored) await signOut();
+    }
+  };
+  rechecking = check().finally(() => {
+    rechecking = null;
+  });
+}
+
+/** At the start: a login may have run out, or been taken back on GitHub, since the app last ran. Offline, it is kept. */
 async function checkLogin(): Promise<void> {
+  await keepLoginFresh();
   const stored = account.read();
   if (stored === null) return;
   try {
     const login = await fetchLogin(githubFetch, stored.token, new AbortController().signal);
-    if (login !== stored.login) {
-      await account.save({ token: stored.token, login });
+    if (login !== stored.login && account.read() === stored) {
+      await account.save({ ...stored, login });
       buildMenu();
     }
   } catch (error) {
-    if (error instanceof TokenRefused) await signOut();
+    if (error instanceof TokenRefused && account.read() === stored) recheckLogin();
   }
 }
 
@@ -260,11 +338,12 @@ async function chooseFolder(): Promise<void> {
 }
 
 function buildMenu(): void {
-  const { signedIn, login } = loginState();
+  const { signedIn, login, installAddress } = loginState();
   const isMac = process.platform === "darwin";
   const githubItems: MenuItemConstructorOptions[] = signedIn
     ? [
         { label: `Signed In to GitHub as ${login}`, enabled: false },
+        ...(installAddress === "" ? [] : [{ label: "Choose What wtreef May Read…", click: () => openOutside(installAddress) }]),
         { label: "Sign Out of GitHub", click: () => void signOut() },
       ]
     : [{ label: "Sign In to GitHub…", click: () => void focusedWindow().loadURL(`${PAGE_ORIGIN}/`) }];
@@ -329,7 +408,8 @@ if (!app.requestSingleInstanceLock()) {
     answerPage();
     await account.load();
     buildMenu();
-    await helper.useToken(account.read()?.token ?? "").catch((error: unknown) => console.error(error));
+    helper.useToken(account.read()?.token ?? "");
+    await helper.origin().catch((error: unknown) => console.error(error));
     openWindow();
     void checkLogin();
   });

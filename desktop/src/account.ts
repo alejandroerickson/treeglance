@@ -5,13 +5,7 @@
 import { safeStorage } from "electron";
 import { readFile, rm, writeFile } from "node:fs/promises";
 
-import { isToken } from "./github-login.ts";
-
-export interface Login {
-  readonly token: string;
-  /** The account's name on GitHub. */
-  readonly login: string;
-}
+import { parseLogin, type Login } from "./login.ts";
 
 export class Account {
   readonly #path: string;
@@ -26,8 +20,7 @@ export class Account {
     try {
       if (!(await safeStorage.isAsyncEncryptionAvailable())) return;
       const { result } = await safeStorage.decryptStringAsync(await readFile(this.#path));
-      const { token, login } = JSON.parse(result) as Record<string, unknown>;
-      if (typeof token === "string" && isToken(token) && typeof login === "string") this.#login = { token, login };
+      this.#login = parseLogin(JSON.parse(result));
     } catch {
       // No file yet, or one this account's secrets cannot open: signed out.
     }

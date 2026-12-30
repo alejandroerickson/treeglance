@@ -42,17 +42,34 @@ tests with the others; `make check` checks its types once `desktop/` has its
 ## Signing in to GitHub
 
 The app signs in the way a program without a web server does: GitHub gives a
-short code, and the reader types it on github.com in their own browser. For
-that, the app has to be registered with GitHub once, by whoever publishes it:
+short code, and the reader types it on github.com in their own browser, where
+GitHub shows what wtreef asks for. wtreef is a **GitHub App** there, not an
+OAuth App, because only a GitHub App can ask to read and nothing more:
 
-1. On GitHub: Settings → Developer settings → OAuth Apps → New OAuth App.
-   Any homepage and callback address will do; the callback is never used.
-2. Tick **Enable Device Flow**.
-3. Put its **Client ID** in `desktop/app.config.json`. It is not a secret.
+- It may read code and pull requests. It cannot write anywhere.
+- It sees public repositories, and the private ones the person, or an owner
+  of their organization, let it into on GitHub. When a private repository is
+  not among them, the page links to GitHub's page for choosing them, and the
+  app's menu has the same link.
+- Its login lasts eight hours. The app renews it by itself, with a second
+  token that GitHub gives for that, and nobody notices.
 
-Without one, the app takes a token instead: a personal access token that can
-read the repositories somebody wants to see. That way stays in every build,
-for organizations that let no program sign in by itself.
+The app has to be registered once, by whoever publishes it:
+
+1. On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
+2. A name, which people see when they sign in, and a homepage. Leave the
+   callback address empty; this way of signing in does not use it.
+3. Tick **Enable Device Flow**. Untick **Active** under Webhook.
+4. Repository permissions: **Contents: Read-only** and **Pull requests:
+   Read-only**. Metadata comes with them. Nothing else.
+5. "Where can this GitHub App be installed?": **Any account**.
+6. Put its **Client ID** in `desktop/app.config.json` as `githubClientId`,
+   and the name as its address has it (`github.com/apps/<this>`) as
+   `githubAppSlug`. Neither is a secret, and no client secret is needed.
+
+Without a client ID, the app takes a token instead: a personal access token
+that can read the repositories somebody wants to see. That way stays in every
+build as "Use a token instead", for organizations that let no app in.
 
 ## Before it goes to other people
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type DeviceCode, type Fetch, fetchLogin, isToken, LoginProblem, parseDeviceCode, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
+import { type DeviceCode, type Fetch, fetchLogin, isToken, LoginProblem, parseDeviceCode, parseTokens, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
 
 const CODE: DeviceCode = { deviceCode: "device", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", intervalSeconds: 5, expiresInSeconds: 900 };
 
@@ -19,11 +19,11 @@ function answering(...answers: Array<{ status?: number; json: unknown }>): { fet
 
 const live = (): AbortSignal => new AbortController().signal;
 
-test("a device code is asked for with the client and the scope", async () => {
+test("a device code is asked for with the client alone: what wtreef may do is set on GitHub", async () => {
   const { fetch, asked } = answering({ json: { device_code: "device", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 } });
   assert.deepEqual(await requestDeviceCode(fetch, "client", live()), CODE);
   assert.equal(asked[0]?.url, "https://github.com/login/device/code");
-  assert.equal(asked[0]?.body, "client_id=client&scope=repo");
+  assert.equal(asked[0]?.body, "client_id=client");
 });
 
 test("the page that is opened in the browser is GitHub's own", () => {
@@ -36,10 +36,11 @@ test("the page that is opened in the browser is GitHub's own", () => {
 });
 
 test("waiting goes on while the person types, and slows down when GitHub says so", async () => {
-  const { fetch, asked } = answering({ json: { error: "authorization_pending" } }, { json: { error: "slow_down", interval: 10 } }, { json: { access_token: "gho_0123456789" } });
+  const granted = { access_token: "ghu_0123456789", expires_in: 28800, refresh_token: "ghr_0123456789", refresh_token_expires_in: 15897600, token_type: "bearer", scope: "" };
+  const { fetch, asked } = answering({ json: { error: "authorization_pending" } }, { json: { error: "slow_down", interval: 10 } }, { json: granted });
   const slept: number[] = [];
-  const token = await waitForToken(fetch, (milliseconds) => (slept.push(milliseconds), Promise.resolve()), "client", CODE, live());
-  assert.equal(token, "gho_0123456789");
+  const tokens = await waitForToken(fetch, (milliseconds) => (slept.push(milliseconds), Promise.resolve()), "client", CODE, live());
+  assert.deepEqual(tokens, { accessToken: "ghu_0123456789", refreshToken: "ghr_0123456789", expiresInSeconds: 28800, refreshExpiresInSeconds: 15897600 });
   assert.deepEqual(slept, [5000, 5000, 10000]);
   assert.equal(asked[0]?.url, "https://github.com/login/oauth/access_token");
   assert.match(asked[0]?.body ?? "", /^client_id=client&device_code=device&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code$/);
@@ -78,4 +79,25 @@ test("a token is checked with GitHub before it is kept", async () => {
 test("a token has no spaces or line breaks", () => {
   assert.ok(isToken("github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz"));
   for (const text of ["", "short", "two words", "line\nbreak", "tab\there12", "é".repeat(10)]) assert.ok(!isToken(text), text);
+});
+
+test("a login either lasts, or runs out and can be renewed", () => {
+  assert.deepEqual(parseTokens({ access_token: "ghu_0123456789" }), { accessToken: "ghu_0123456789", refreshToken: null, expiresInSeconds: null, refreshExpiresInSeconds: null });
+  assert.deepEqual(parseTokens({ access_token: "ghu_0123456789", expires_in: 28800, refresh_token: "ghr_0123456789" }), { accessToken: "ghu_0123456789", refreshToken: "ghr_0123456789", expiresInSeconds: 28800, refreshExpiresInSeconds: null });
+  // One that runs out with nothing to renew it would sign the person out in the middle of the day.
+  assert.equal(parseTokens({ access_token: "ghu_0123456789", expires_in: 28800 }), null);
+  assert.equal(parseTokens({ access_token: "ghu_0123456789", refresh_token: "ghr_0123456789" }), null);
+  assert.equal(parseTokens({ access_token: "ghu_0123456789", expires_in: 28800, refresh_token: "two words" }), null);
+  assert.equal(parseTokens({ error: "authorization_pending" }), null);
+});
+
+test("a login is renewed with the token that came with it, which is then used up", async () => {
+  const { fetch, asked } = answering({ json: { access_token: "ghu_new0123456", expires_in: 28800, refresh_token: "ghr_new0123456", refresh_token_expires_in: 15897600 } });
+  assert.deepEqual(await renewTokens(fetch, "client", "ghr_0123456789", live()), { accessToken: "ghu_new0123456", refreshToken: "ghr_new0123456", expiresInSeconds: 28800, refreshExpiresInSeconds: 15897600 });
+  assert.equal(asked[0]?.url, "https://github.com/login/oauth/access_token");
+  assert.equal(asked[0]?.body, "client_id=client&grant_type=refresh_token&refresh_token=ghr_0123456789");
+  // GitHub no longer takes it: the person signs in again. Anything else says nothing about the login.
+  await assert.rejects(renewTokens(answering({ json: { error: "bad_refresh_token" } }).fetch, "client", "ghr_0123456789", live()), TokenRefused);
+  const busy = renewTokens(answering({ status: 503, json: {} }).fetch, "client", "ghr_0123456789", live());
+  await assert.rejects(busy, (error) => error instanceof LoginProblem && !(error instanceof TokenRefused));
 });
