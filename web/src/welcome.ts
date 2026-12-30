@@ -10,14 +10,13 @@
 // box, and a list that cannot be read says where to choose.
 
 import type { AppBridge, AppLogin } from "./app-bridge.ts";
+import { createAskAgain } from "./ask-again.ts";
 import { append, button, element } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { createSignIn } from "./sign-in.ts";
 
 const SEEN_ITEM = "treeglance.welcome";
 const ACCESS_ITEM = "treeglance.access";
-/** How often GitHub is asked whether repositories were chosen, once its page was opened. */
-const LOOK_EVERY_MS = 4000;
 
 /** Storage that cannot be read counts as seen, so that a page never stands in the way twice. */
 function has(item: string): boolean {
@@ -76,8 +75,9 @@ export interface AccessStep {
 
 /**
  * The second step: choosing repositories on GitHub. `onDone` runs when GitHub
- * says that there are some, which is looked for whenever the window comes
- * back to the front and, once GitHub's page was opened, every few seconds.
+ * says that there are some, which it is asked as ask-again.ts says: whenever
+ * the window comes back to the front and, once its page was opened, every few
+ * seconds for a while.
  */
 export function createAccessStep(bridge: AppBridge, login: AppLogin, onDone: () => void, onSkip: () => void): AccessStep {
   const title = element("h1", "welcome-title", "Choose what Tree Glance may read");
@@ -91,26 +91,12 @@ export function createAccessStep(bridge: AppBridge, login: AppLogin, onDone: () 
   waiting.setAttribute("role", "status");
   waiting.hidden = true;
 
-  let timer = 0;
-  let stopped = false;
-  const stop = (): void => {
-    stopped = true;
-    window.clearInterval(timer);
-    window.removeEventListener("focus", look);
-  };
-  function look(): void {
-    void bridge.access().then((access) => {
-      if (stopped || access !== "some") return;
-      stop();
-      onDone();
-    });
-  }
-  window.addEventListener("focus", look);
+  const again = createAskAgain(async () => ((await bridge.access()) === "some" ? true : null), onDone);
   choose.addEventListener("click", () => {
     // The app opens it in the person's browser, where they are signed in to GitHub.
     window.open(login.installAddress, "_blank", "noopener");
     waiting.hidden = false;
-    if (timer === 0) timer = window.setInterval(look, LOOK_EVERY_MS);
+    again.often();
   });
 
   const root = append(
@@ -120,5 +106,5 @@ export function createAccessStep(bridge: AppBridge, login: AppLogin, onDone: () 
     append(element("div", "sign-in"), append(element("div", "sign-in-row"), choose, waiting)),
     without("Not now", "It is also in the Tree Glance menu.", onSkip),
   );
-  return { root, stop };
+  return { root, stop: again.stop };
 }

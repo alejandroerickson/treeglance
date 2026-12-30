@@ -68,7 +68,10 @@ OAuth App, because only a GitHub App can ask to read and nothing more:
 - It sees public repositories, and the private ones the person, or an owner
   of their organization, let it into on GitHub. When a private repository is
   not among them, the page links to GitHub's page for choosing them, and the
-  app's menu has the same link.
+  app's menu has the same link. GitHub tells the app nothing once they are
+  chosen, so the page asks: whenever its window comes back to the front, and
+  every few seconds for five minutes after the link was taken. Then the list
+  shows itself, or the pull request is read, and nobody has to try again.
 - Its login lasts eight hours. The app renews it by itself, with a second
   token that GitHub gives for that, and nobody notices.
 

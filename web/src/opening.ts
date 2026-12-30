@@ -4,7 +4,7 @@
 // repository, this page becomes the picker (picker.ts), around the same box.
 
 import { type FoundFolder, type ChangeKey, type Problem } from "./decode-local.ts";
-import { type Answer, chooseFolder, type DroppedFolder, fetchHome, fetchRepositories, findFolders, openFolder } from "./api-local.ts";
+import { type Answer, chooseFolder, type DroppedFolder, fetchHome, fetchRepositories, fetchRepository, findFolders, openFolder } from "./api-local.ts";
 import { changeAddress, changeName, isFindText, parseTypedChange } from "./address.ts";
 import { appBridge } from "./app-bridge.ts";
 import { append, button, element } from "./dom.ts";
@@ -12,9 +12,10 @@ import { attachDropZone, takeHandedOverDrop } from "./drop-zone.ts";
 import { formatAgo, formatWait } from "./format.ts";
 import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
-import { createNotice, NO_LOGIN } from "./notice.ts";
+import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN } from "./notice.ts";
 import { createPicker, type Picker } from "./picker.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
+import type { RepositoryName } from "./route.ts";
 import { createSteps, type Step } from "./steps.ts";
 import { createAccessStep, createWelcome, hasSeenAccess, hasSeenWelcome, rememberAccess, rememberWelcome } from "./welcome.ts";
 
@@ -83,6 +84,10 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   /** What the button does for as long as the box says the same as when it went wrong. */
   let retry: { readonly text: string; readonly run: () => void } | null = null;
   let waitTimer = 0;
+  /** The change that was last read, whose repository a problem is about. */
+  let asked: ChangeKey | null = null;
+  /** In the app, the notice that waits for GitHub to let a repository be read. */
+  let access: AccessNotice | null = null;
   /** Set once Tree Glance knows a repository, on the page where a change is chosen. */
   let picker: Picker | null = null;
 
@@ -107,6 +112,8 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   const settle = (): void => {
     leaveWelcome();
     window.clearInterval(waitTimer);
+    access?.stop();
+    access = null;
     retry = null;
     input.readOnly = false;
     submit.hidden = false;
@@ -139,20 +146,31 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     list.hidden = true;
   };
 
-  const showProblem = (problem: Problem, retryAfterSeconds: number | null, run: (() => void) | null): void => {
+  /** `repository` is the one that the problem is about, when it is about one on GitHub. */
+  const showProblem = (problem: Problem, retryAfterSeconds: number | null, run: (() => void) | null, repository: RepositoryName | null = null): void => {
     settle();
     if (problem.code === NO_LOGIN && account.childElementCount > 0) {
       // The page says so already, with the way to sign in: that is where to go.
       account.querySelector<HTMLElement>("button, input")?.focus();
       return;
     }
-    showNotice(notice, problem, "alert");
+    let waits = false;
+    if (appBridge !== null && problem.code === NO_ACCESS && run !== null && repository !== null) {
+      // Choosing repositories on GitHub is what ends this, so the page waits for it and then reads the change again by itself.
+      access = createAccessNotice(problem, appBridge, becameReadable(repository), run);
+      notice.replaceChildren(access.root);
+      waits = true;
+    } else {
+      showNotice(notice, problem, "alert");
+    }
     notice.setAttribute("role", "alert");
     field.classList.add("is-wrong");
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", notice.id);
     if (run === null) return;
     retry = { text: input.value, run };
+    // Where the page tries again by itself, the button does not ask the reader to.
+    if (waits) return;
     submit.textContent = "Try again";
     if (retryAfterSeconds !== null && retryAfterSeconds > 0) waitTimer = countDown(submit, Math.min(Math.ceil(retryAfterSeconds), RETRY_WAIT_SECONDS_MAX));
   };
@@ -309,12 +327,13 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
       // Most folders are read before anyone could see this, so it only appears after a moment.
       page.classList.add("is-arriving");
       input.value = changeName(key);
+      asked = key;
       showSteps(current, onCancel);
       return (next) => steps.show(next);
     },
     showProblem: (problem, retryAfterSeconds, run) => {
       page.classList.remove("is-arriving");
-      showProblem(problem, retryAfterSeconds, run);
+      showProblem(problem, retryAfterSeconds, run, asked === null || asked.kind === "folder" ? null : asked.reference);
       start();
     },
     askAboutFolder: (key, problem) => {
@@ -340,6 +359,25 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
 
 function showNotice(notice: HTMLElement, problem: Problem, sign: "alert" | "folder"): void {
   notice.replaceChildren(createNotice(problem, sign));
+}
+
+/**
+ * Asks whether a repository that GitHub did not let Tree Glance read can be
+ * read now. It is asked once at the start: a pull request that is not there,
+ * in a repository that can be read, says the same as one that may not be
+ * read, and then nothing that GitHub's page changes would end it.
+ */
+function becameReadable(repository: RepositoryName): () => Promise<true | null> {
+  const isUnreadable = async (): Promise<boolean> => {
+    const answer = await fetchRepository(repository);
+    return answer.kind === "problem" && answer.problem.code === NO_ACCESS;
+  };
+  const wasUnreadable = isUnreadable();
+  return async () => {
+    if (!(await wasUnreadable)) return null;
+    const answer = await fetchRepository(repository);
+    return answer.kind === "done" ? true : null;
+  };
 }
 
 function whichFolder(name: string, found: readonly FoundFolder[], pick: (folder: string) => void): HTMLElement[] {

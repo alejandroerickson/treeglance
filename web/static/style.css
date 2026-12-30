@@ -1329,13 +1329,19 @@ a.panel-source:hover {
 
 /* Signing in from the desktop app, under the words that say a login is missing. */
 .notice .sign-in,
-.notice-more {
+.notice-access {
   grid-column: 2;
 }
 
-/* The way to GitHub's page where Tree Glance is let in to more repositories. */
+/* The way to GitHub's page where Tree Glance is let in to more repositories, and that the page waits for it. */
+.notice-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
 .notice-more {
-  justify-self: start;
   color: var(--fg);
 }
 

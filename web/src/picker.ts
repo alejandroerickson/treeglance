@@ -18,7 +18,7 @@ import { filesOfTree } from "./files.ts";
 import { formatAdditions, formatAgo, formatCount, formatDeletions, plural } from "./format.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Look } from "./look.ts";
-import { createNotice, NO_LOGIN } from "./notice.ts";
+import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN } from "./notice.ts";
 import {
   isPointList,
   type ListKind,
@@ -405,6 +405,43 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     return [notice, again];
   };
 
+  /**
+   * In the app, the notice that GitHub lets Tree Glance read nothing of a repository. It is kept for
+   * as long as that answer stands, so that drawing the page again does not start its waiting again.
+   */
+  let accessNotice: { readonly answer: Answer<Repository>; readonly notice: AccessNotice } | null = null;
+
+  const dropAccessNotice = (): void => {
+    accessNotice?.notice.stop();
+    accessNotice = null;
+  };
+
+  /** What GitHub said instead of a repository's lists. */
+  const repositoryProblem = (repository: RepositoryName, loaded: Loaded, answer: Extract<Answer<Repository>, { readonly kind: "problem" }>): HTMLElement[] => {
+    if (answer.problem.code !== NO_ACCESS || appBridge === null) {
+      return problemNotice(answer.problem, () => {
+        askGitHub(repository, loaded);
+        draw();
+      });
+    }
+    // Choosing repositories on GitHub is what ends this, so the list waits for it and shows itself: there is nothing to try again.
+    if (accessNotice?.answer !== answer) {
+      dropAccessNotice();
+      const ask = async (): Promise<Answer<Repository> | null> => {
+        const next = await fetchRepository(repository);
+        return next.kind === "done" ? next : null;
+      };
+      const notice = createAccessNotice(answer.problem, appBridge, ask, (next) => {
+        if (loaded.onGitHub !== answer) return;
+        loaded.onGitHub = next;
+        draw();
+      });
+      notice.root.setAttribute("role", "alert");
+      accessNotice = { answer, notice };
+    }
+    return [accessNotice.notice.root];
+  };
+
   const drawRecent = (): void => {
     const title = createTitle("Recent");
     const head = append(element("div", "list-head"), title);
@@ -546,11 +583,7 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     } else if (loaded.onGitHub === null || loaded.onGitHub === undefined) {
       parts.push(waiting("Asking GitHub"));
     } else if (loaded.onGitHub.kind === "problem") {
-      const retry = (): void => {
-        askGitHub(repository, loaded);
-        draw();
-      };
-      parts.push(...problemNotice(loaded.onGitHub.problem, retry));
+      parts.push(...repositoryProblem(repository, loaded, loaded.onGitHub));
     } else if (subject !== null) {
       parts.push(...drawTargets(repository, loaded.onGitHub.value, subject, title));
     } else {
@@ -576,6 +609,8 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     if (repository !== null) drawRepository(repository);
     else if (subject?.kind === "folder") void findRepositoryOf(subject);
     else drawRecent();
+    // What is no longer on the page waits for nothing.
+    if (accessNotice !== null && !accessNotice.notice.root.isConnected) dropAccessNotice();
   };
 
   column.classList.add("picker-column");

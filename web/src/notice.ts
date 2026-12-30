@@ -2,6 +2,7 @@
 // that says what happened, and one more that says what to do.
 
 import { type AppBridge, appBridge } from "./app-bridge.ts";
+import { createAskAgain } from "./ask-again.ts";
 import type { Problem } from "./decode-local.ts";
 import { append, element } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -29,25 +30,63 @@ function withMono(text: string): Array<HTMLElement | string> {
  */
 export const NO_ACCESS = "no_access";
 
-async function offerAccess(box: HTMLElement, bridge: AppBridge): Promise<void> {
+/** The way to GitHub's page. `onOpened` runs when it is taken, and then the notice says that it waits. */
+async function offerAccess(box: HTMLElement, bridge: AppBridge, onOpened: (() => void) | null): Promise<void> {
   const { installAddress } = await bridge.login();
   if (installAddress === "") return;
   const more = element("a", "notice-more", "Choose what Tree Glance may read");
   more.href = installAddress;
   more.target = "_blank";
   more.rel = "noopener";
-  box.append(more);
+  const row = append(element("div", "notice-access"), more);
+  if (onOpened !== null) {
+    const waiting = element("span", "sign-in-waiting", "Waiting for GitHub");
+    waiting.setAttribute("role", "status");
+    waiting.hidden = true;
+    row.append(waiting);
+    more.addEventListener("click", () => {
+      waiting.hidden = false;
+      onOpened();
+    });
+  }
+  box.append(row);
+}
+
+/** The icon and the words. `signIn` is the app, where the notice is also the way to sign in. */
+function createBox(problem: Problem, sign: "alert" | "folder", signIn: AppBridge | null): HTMLElement {
+  const text = append(element("p", "notice-text"), element("b", "", problem.message));
+  if (problem.advice !== "") text.append(" ", ...withMono(problem.advice));
+  const box = element("div", "notice");
+  // A missing login is not something that went wrong.
+  box.append(icon(signIn === null ? sign : "account"), text);
+  if (signIn !== null) box.append(createSignIn(signIn));
+  return box;
 }
 
 /** `offersSignIn` is false where the page already has the way to sign in, so that it is there once. */
 export function createNotice(problem: Problem, sign: "alert" | "folder", offersSignIn: boolean = true): HTMLElement {
-  const text = append(element("p", "notice-text"), element("b", "", problem.message));
-  if (problem.advice !== "") text.append(" ", ...withMono(problem.advice));
-  const box = element("div", "notice");
-  const bridge = offersSignIn && problem.code === NO_LOGIN ? appBridge : null;
-  // A missing login is not something that went wrong.
-  box.append(icon(bridge === null ? sign : "account"), text);
-  if (bridge !== null) box.append(createSignIn(bridge));
-  if (appBridge !== null && problem.code === NO_ACCESS) void offerAccess(box, appBridge);
+  const box = createBox(problem, sign, offersSignIn && problem.code === NO_LOGIN ? appBridge : null);
+  if (appBridge !== null && problem.code === NO_ACCESS) void offerAccess(box, appBridge, null);
   return box;
+}
+
+export interface AccessNotice {
+  readonly root: HTMLElement;
+  /** Stops asking GitHub. */
+  readonly stop: () => void;
+}
+
+/**
+ * The app's notice for NO_ACCESS that also waits for it to end. Choosing
+ * repositories on GitHub's page is what ends it, and GitHub tells the app
+ * nothing, so the notice asks: `ask` gives what there is to show once GitHub
+ * lets it be read, and `done` shows it. Nobody is left to find a "Try again"
+ * after they chose.
+ */
+export function createAccessNotice<T>(problem: Problem, bridge: AppBridge, ask: () => Promise<T | null>, done: (value: T) => void): AccessNotice {
+  const box = createBox(problem, "alert", null);
+  // A notice that is no longer on the page has nobody to show anything to.
+  const again = createAskAgain(() => (box.isConnected ? ask() : Promise.resolve(null)), done);
+  void offerAccess(box, bridge, again.often);
+  return { root: box, stop: again.stop };
 }
