@@ -1,6 +1,8 @@
 // Signing in to GitHub from the desktop app, which leans on no other program
-// for it. GitHub gives a short code; the reader types it on github.com in
-// their own browser, where they are signed in already. A token is the other
+// for it. GitHub gives a short code; one click copies it and opens github.com
+// in the reader's own browser, where they are signed in already and paste it.
+// It is the way GitHub tells desktop apps to sign in: the other one needs a
+// secret that an app on somebody's computer cannot keep. A token is the other
 // way in, for an organization that lets no program sign in by itself.
 //
 // It sits where the page says a login is missing, and never over the page.
@@ -39,8 +41,13 @@ export function createSignIn(bridge: AppBridge): HTMLElement {
       start.disabled = true;
       start.textContent = "Asking GitHub";
       void bridge.startSignIn().then((answer) => {
-        if (answer.kind === "problem") fail(answer.message);
-        else showCode(answer.userCode);
+        if (answer.kind === "problem") {
+          fail(answer.message);
+          return;
+        }
+        // The same click goes on to GitHub, with the code copied for its page.
+        bridge.openSignInPage();
+        showCode(answer.userCode);
       });
     });
     other.addEventListener("click", showToken);
@@ -50,16 +57,12 @@ export function createSignIn(bridge: AppBridge): HTMLElement {
   const showCode = (userCode: string): void => {
     problem.textContent = "";
     const code = element("b", "sign-in-code mono", userCode);
-    const say = append(element("p", "sign-in-say"), "Type this code on GitHub: ", code);
-    const open = button("button is-primary", "Copy the code and open GitHub");
+    const say = append(element("p", "sign-in-say"), "Paste this code on GitHub: ", code);
+    const open = button("button", "Open GitHub again");
     const cancel = button("button", "Cancel");
     const waiting = element("span", "sign-in-waiting", "Waiting for GitHub");
     waiting.setAttribute("role", "status");
-    waiting.hidden = true;
-    open.addEventListener("click", () => {
-      bridge.openSignInPage();
-      waiting.hidden = false;
-    });
+    open.addEventListener("click", () => bridge.openSignInPage());
     cancel.addEventListener("click", () => bridge.cancelSignIn());
     show(say, append(element("div", "sign-in-row"), open, cancel, waiting));
     open.focus();

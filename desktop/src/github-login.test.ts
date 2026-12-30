@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type DeviceCode, type Fetch, fetchLogin, isToken, LoginProblem, parseDeviceCode, parseTokens, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
+import { type DeviceCode, type Fetch, fetchLogin, isToken, LoginProblem, parseDeviceCode, parseTokens, renewTokens, requestDeviceCode, TokenRefused, Unreachable, waitForToken } from "./github-login.ts";
 
 const CODE: DeviceCode = { deviceCode: "device", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", intervalSeconds: 5, expiresInSeconds: 900 };
 
@@ -18,10 +18,21 @@ function answering(...answers: Array<{ status?: number; json: unknown }>): { fet
 }
 
 const live = (): AbortSignal => new AbortController().signal;
+const noSleep = (): Promise<void> => Promise.resolve();
+
+/** Cannot reach GitHub as often as `failures` says, then answers with `json`. */
+function unreachable(failures: number, json: unknown): { fetch: Fetch; asked: () => number } {
+  let asked = 0;
+  const fetch: Fetch = () => {
+    asked += 1;
+    return asked <= failures ? Promise.reject(new TypeError("net::ERR_NETWORK_CHANGED")) : Promise.resolve(new Response(JSON.stringify(json)));
+  };
+  return { fetch, asked: () => asked };
+}
 
 test("a device code is asked for with the client alone: what Tree Glance may do is set on GitHub", async () => {
   const { fetch, asked } = answering({ json: { device_code: "device", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 } });
-  assert.deepEqual(await requestDeviceCode(fetch, "client", live()), CODE);
+  assert.deepEqual(await requestDeviceCode(fetch, noSleep, "client", live()), CODE);
   assert.equal(asked[0]?.url, "https://github.com/login/device/code");
   assert.equal(asked[0]?.body, "client_id=client");
 });
@@ -46,8 +57,33 @@ test("waiting goes on while the person types, and slows down when GitHub says so
   assert.match(asked[0]?.body ?? "", /^client_id=client&device_code=device&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code$/);
 });
 
+// Methodology: the first sign-in on a real computer failed once with "GitHub
+// did not answer" and worked on the second click. Nothing recorded why. A
+// request that cannot reach GitHub is the kind that mends itself, so these
+// check that one such failure is not shown to the person, and two are.
+test("GitHub is asked for a code twice before the person is told that it cannot be reached", async () => {
+  const answer = { device_code: "device", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 };
+  const once = unreachable(1, answer);
+  assert.deepEqual(await requestDeviceCode(once.fetch, noSleep, "client", live()), CODE);
+  assert.equal(once.asked(), 2);
+  const twice = unreachable(2, answer);
+  await assert.rejects(requestDeviceCode(twice.fetch, noSleep, "client", live()), (error) => error instanceof Unreachable && /could not reach GitHub/.test(error.message));
+  assert.equal(twice.asked(), 2);
+  // An answer that GitHub did give is not asked for again.
+  const refused = answering({ json: { error: "device_flow_disabled" } });
+  await assert.rejects(requestDeviceCode(refused.fetch, noSleep, "client", live()), /cannot sign in through the browser/);
+  assert.equal(refused.asked.length, 1);
+});
+
+test("a connection that drops while the person is on GitHub's page does not end the sign-in", async () => {
+  const granted = { access_token: "ghu_0123456789", expires_in: 28800, refresh_token: "ghr_0123456789", refresh_token_expires_in: 15897600 };
+  const dropped = unreachable(2, granted);
+  const tokens = await waitForToken(dropped.fetch, noSleep, "client", CODE, live());
+  assert.equal(tokens.accessToken, "ghu_0123456789");
+  assert.equal(dropped.asked(), 3);
+});
+
 test("waiting ends when the person says no, the code runs out, or the answer makes no sense", async () => {
-  const noSleep = (): Promise<void> => Promise.resolve();
   await assert.rejects(waitForToken(answering({ json: { error: "access_denied" } }).fetch, noSleep, "client", CODE, live()), /not to let Tree Glance in/);
   await assert.rejects(waitForToken(answering({ json: { error: "expired_token" } }).fetch, noSleep, "client", CODE, live()), /ran out/);
   await assert.rejects(waitForToken(answering({ json: { error: "something_new" } }).fetch, noSleep, "client", CODE, live()), LoginProblem);

@@ -16,6 +16,7 @@ import { createNotice, NO_LOGIN } from "./notice.ts";
 import { createPicker, type Picker } from "./picker.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
 import { createSteps, type Step } from "./steps.ts";
+import { createWelcome, hasSeenWelcome, rememberWelcome } from "./welcome.ts";
 
 /** A retry countdown never runs longer than this, whatever the server says. */
 const RETRY_WAIT_SECONDS_MAX = 6 * 60 * 60;
@@ -85,7 +86,22 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   /** Set once Tree Glance knows a repository, on the page where a change is chosen. */
   let picker: Picker | null = null;
 
+  /** The app's first page for somebody who is not signed in, and what the page does once that is left. */
+  let welcome: { readonly root: HTMLElement; readonly begin: () => void } | null = null;
+
+  /** Whatever the page does next takes the welcome's place, and it does not come back. */
+  const leaveWelcome = (): void => {
+    if (welcome === null) return;
+    const { root, begin } = welcome;
+    welcome = null;
+    root.remove();
+    page.classList.remove("is-welcome");
+    rememberWelcome();
+    begin();
+  };
+
   const settle = (): void => {
+    leaveWelcome();
     window.clearInterval(waitTimer);
     retry = null;
     input.readOnly = false;
@@ -236,15 +252,29 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   const startChoosing = async (): Promise<void> => {
     // Until the server says which of the two it is, neither is shown.
     page.classList.add("is-waiting");
-    const answer = await fetchRepositories();
+    const [answer, login] = await Promise.all([fetchRepositories(), appBridge === null ? null : appBridge.login()]);
     page.classList.remove("is-waiting");
     const known = answer.kind === "done" ? answer.value : [];
-    void showAccount(account);
-    if (known.length === 0) start();
-    else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
-    input.focus({ preventScroll: true });
+    const begin = (): void => {
+      void showAccount(account);
+      if (known.length === 0) start();
+      else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
+      input.focus({ preventScroll: true });
+    };
+    if (appBridge !== null && login !== null && !login.signedIn && !hasSeenWelcome()) {
+      // In the app, somebody who is not signed in meets the way to sign in first, and not after a click that needed it.
+      const root = createWelcome(appBridge, leaveWelcome);
+      welcome = { root, begin };
+      page.classList.add("is-welcome");
+      page.append(root);
+    } else {
+      begin();
+    }
     const dropped = takeHandedOverDrop();
-    if (dropped !== null) find(dropped);
+    if (dropped !== null) {
+      leaveWelcome();
+      find(dropped);
+    }
   };
 
   const start = (): void => {
@@ -255,7 +285,12 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     }
   };
 
-  if (hasFolders) attachDropZone(page, find);
+  if (hasFolders) {
+    attachDropZone(page, (dropped) => {
+      leaveWelcome();
+      find(dropped);
+    });
+  }
 
   return {
     showLoading: (key, current, onCancel) => {

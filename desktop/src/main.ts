@@ -14,6 +14,7 @@ import { Account } from "./account.ts";
 import { type DeviceCode, fetchLogin, type Fetch, isToken, LoginProblem, renewTokens, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
 import { Helper } from "./helper.ts";
 import { isDueForRenewal, type Login, loginFromPastedToken, loginFromTokens } from "./login.ts";
+import { createLog } from "./log.ts";
 import { forwardedHeaders, isOwnPage, isWebPage, PAGE_ORIGIN, PAGE_SCHEME, problemAnswer } from "./pages.ts";
 import { isGround, isThemeChoice, Settings } from "./settings.ts";
 
@@ -40,15 +41,31 @@ protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { stand
 // keeps its list there, so the app's files go one level down.
 if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", join(app.getPath("appData"), "treeglance", "app"));
 
+/** What went wrong, for afterwards: an app opened from the Dock has nowhere else to say it. Help > Show Log finds it. */
+const LOG_FILE = join(app.getPath("userData"), "app.log");
+const log = createLog(LOG_FILE);
+const report = (error: unknown): void => log(error instanceof Error ? (error.stack ?? error.message) : String(error));
+
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, "..", "vendor", `${process.platform}-${process.arch}`);
 const helper = new Helper(
   { program: join(resources, "helper", process.platform === "win32" ? "treeglance.exe" : "treeglance"), git: join(resources, "git") },
-  (line) => console.error(line),
+  log,
 );
 const account = new Account(join(app.getPath("userData"), "github-login"));
 const settings = new Settings(join(app.getPath("userData"), "window.json"));
 
-const githubFetch: Fetch = (url, init) => net.fetch(url, { ...init, headers: { ...init.headers, "User-Agent": USER_AGENT }, credentials: "omit", cache: "no-store" });
+/** Says in the log when GitHub cannot be reached or refuses, with the address and never what was sent. */
+const githubFetch: Fetch = async (url, init) => {
+  const where = new URL(url).pathname;
+  try {
+    const response = await net.fetch(url, { ...init, headers: { ...init.headers, "User-Agent": USER_AGENT }, credentials: "omit", cache: "no-store" });
+    if (!response.ok) log(`GitHub answered ${response.status} at ${where}`);
+    return response;
+  } catch (error) {
+    if (init.signal?.aborted !== true) log(`GitHub could not be reached at ${where}: ${error instanceof Error ? error.message : String(error)}`);
+    throw error;
+  }
+};
 const sleep = (milliseconds: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, milliseconds);
@@ -134,7 +151,7 @@ function servePages(): void {
       return answer;
     } catch (error) {
       if (request.signal.aborted) throw error;
-      console.error(error);
+      report(error);
       return problemAnswer(isAPI, 502, "unreachable", "Tree Glance could not start its own program.", "Quit Tree Glance and open it again.");
     }
   });
@@ -164,8 +181,11 @@ function loginState(): AppLogin {
 
 function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "cancelled" | "problem" } {
   if (cancel.aborted) return { kind: "cancelled" };
-  if (error instanceof LoginProblem) return { kind: "problem", message: error.message };
-  console.error(error);
+  if (error instanceof LoginProblem) {
+    log(`Sign-in stopped: ${error.message}`);
+    return { kind: "problem", message: error.message };
+  }
+  report(error);
   return { kind: "problem", message: "Tree Glance could not sign in. Try again." };
 }
 
@@ -184,7 +204,7 @@ async function startSignIn(): Promise<SignInStart> {
   if (GITHUB_CLIENT_ID === "") return { kind: "problem", message: "This build of Tree Glance cannot sign in through the browser. Use a token instead." };
   const cancel = new AbortController();
   try {
-    const code = await requestDeviceCode(githubFetch, GITHUB_CLIENT_ID, cancel.signal);
+    const code = await requestDeviceCode(githubFetch, sleep, GITHUB_CLIENT_ID, cancel.signal);
     const end = waitForToken(githubFetch, sleep, GITHUB_CLIENT_ID, code, cancel.signal)
       .then(async (tokens) => signInAs(loginFromTokens(tokens, await fetchLogin(githubFetch, tokens.accessToken, cancel.signal), Date.now())))
       .catch((error: unknown) => describe(error, cancel.signal));
@@ -239,7 +259,7 @@ function keepLoginFresh(force = false): Promise<void> {
     })
     .catch(async (error: unknown) => {
       if (error instanceof TokenRefused && account.read() === stored) await signOut();
-      else if (!(error instanceof LoginProblem)) console.error(error);
+      else if (!(error instanceof LoginProblem)) report(error);
     })
     .finally(() => {
       renewing = null;
@@ -400,6 +420,7 @@ function buildMenu(): void {
       { label: "Tree Glance on GitHub", click: () => openOutside(HOMEPAGE) },
       // The license, where Tree Glance came from and what the app carries: NOTICE.md, as the program serves it.
       { label: "Licenses", click: () => void openWindow(LICENSES_PATH) },
+      { label: "Show Log", click: () => shell.showItemInFolder(LOG_FILE) },
     ],
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([...(isMac ? [appMenu] : []), fileMenu, { role: "editMenu" }, viewMenu, { role: "windowMenu" }, helpMenu]));
@@ -422,7 +443,7 @@ if (!app.requestSingleInstanceLock()) {
     await account.load();
     buildMenu();
     helper.useToken(account.read()?.token ?? "");
-    await helper.origin().catch((error: unknown) => console.error(error));
+    await helper.origin().catch((error: unknown) => report(error));
     openWindow();
     void checkLogin();
   });

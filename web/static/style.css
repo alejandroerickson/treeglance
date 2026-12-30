@@ -1377,6 +1377,67 @@ a.panel-source:hover {
   display: none;
 }
 
+.sign-in-waiting {
+  color: var(--fg2);
+}
+
+/* A list in the picker asks for the login itself, so the box above does not ask as well. */
+.is-asking-login .opening-account {
+  display: none;
+}
+
+/* ---- the app's first page for somebody who is not signed in ---- */
+
+.opening.is-welcome .opening-column {
+  display: none;
+}
+
+/* In the upper third, where a window's first page is read from. */
+.welcome {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 16vh 24px 48px;
+}
+
+.welcome-title {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.welcome-say {
+  max-width: 44ch;
+  margin-top: 8px;
+  color: var(--fg2);
+}
+
+.welcome .sign-in {
+  margin-top: 24px;
+}
+
+/* The size of the opening page's own button: it is this page's one thing to do. */
+.welcome .sign-in .button {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+
+.welcome .sign-in-field {
+  height: 44px;
+  max-width: 360px;
+}
+
+.welcome-without {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 40px;
+  color: var(--fg2);
+}
+
 .choices {
   margin-top: 12px;
   border-top: 1px solid var(--line);

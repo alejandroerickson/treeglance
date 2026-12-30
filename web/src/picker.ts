@@ -7,6 +7,7 @@
 // Where the reader is lives in the address (picker-place.ts), so the rail's
 // items are links and Back works. What the lists say is in picker-rows.ts.
 
+import { appBridge } from "./app-bridge.ts";
 import { changeAddress } from "./address.ts";
 import { type Answer, fetchHome, fetchRepository, fetchRepositoryFolders } from "./api-local.ts";
 import type { ChangeKey, Home, Problem } from "./decode-local.ts";
@@ -17,7 +18,7 @@ import { filesOfTree } from "./files.ts";
 import { formatAdditions, formatAgo, formatCount, formatDeletions, plural } from "./format.ts";
 import { icon, type IconName } from "./icons.ts";
 import type { Look } from "./look.ts";
-import { createNotice } from "./notice.ts";
+import { createNotice, NO_LOGIN } from "./notice.ts";
 import {
   isPointList,
   type ListKind,
@@ -386,8 +387,16 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     return steps.root;
   };
 
+  /** In the app, the way to sign in where a list would be. One for the page, so that a code it shows outlives a redraw. */
+  let loginNotice: HTMLElement | null = null;
+
   const problemNotice = (problem: Problem, retry: (() => void) | null): HTMLElement[] => {
-    // The opening page, which this is, offers to sign in under its box.
+    if (problem.code === NO_LOGIN && appBridge !== null) {
+      // A missing login is asked for here, once: the box above stops asking while this does. Signing in shows the page again, so there is nothing to try again.
+      page.classList.add("is-asking-login");
+      loginNotice ??= createNotice(problem, "alert");
+      return [loginNotice];
+    }
     const notice = createNotice(problem, "alert", false);
     notice.setAttribute("role", "alert");
     if (retry === null) return [notice];
@@ -553,6 +562,7 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
 
   const draw = (): void => {
     const { repository, subject } = place;
+    page.classList.remove("is-asking-login");
     drawRail();
     const isListing = repository !== null || subject !== null;
     // The hint is about folders, which a list of a repository's own has no use for.

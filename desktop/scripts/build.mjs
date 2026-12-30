@@ -9,7 +9,7 @@
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fetchGit } from "./fetch-git.mjs";
@@ -66,4 +66,6 @@ await esbuild.build({
 });
 if (what === "parts") process.exit(0);
 
-run(join(DESKTOP, "node_modules", ".bin", "electron-builder"), ["--mac", what === "package" ? "dmg" : "dir", what === "package" ? "zip" : "", `--${chip}`, "--publish", "never"].filter(Boolean), { cwd: DESKTOP });
+// TREEGLANCE_APP_OUT names another folder than out/: building replaces the app in it, which must not be one that is open.
+const elsewhere = process.env.TREEGLANCE_APP_OUT ? [`--config.directories.output=${resolve(process.env.TREEGLANCE_APP_OUT)}`] : [];
+run(join(DESKTOP, "node_modules", ".bin", "electron-builder"), ["--mac", what === "package" ? "dmg" : "dir", what === "package" ? "zip" : "", `--${chip}`, "--publish", "never", ...elsewhere].filter(Boolean), { cwd: DESKTOP });

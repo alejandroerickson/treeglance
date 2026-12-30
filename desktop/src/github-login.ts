@@ -54,7 +54,13 @@ export class LoginProblem extends Error {}
 /** GitHub does not take the token, now or ever again. */
 export class TokenRefused extends LoginProblem {}
 
-const NO_ANSWER = "GitHub did not answer. Check the connection, then try again.";
+/** GitHub could not be reached at all, which a second try often mends. */
+export class Unreachable extends LoginProblem {}
+
+const UNREACHABLE = "Tree Glance could not reach GitHub. Check the connection, then try again.";
+const NO_ANSWER = "GitHub gave an answer that Tree Glance cannot read. Try again in a moment.";
+/** How long to wait before asking for a code a second time. */
+const RETRY_PAUSE_MS = 800;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -82,7 +88,7 @@ async function ask(fetch: Fetch, url: string, form: Record<string, string>, sign
     });
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new LoginProblem(NO_ANSWER);
+    throw new Unreachable(UNREACHABLE);
   }
   return readJSON(response);
 }
@@ -111,8 +117,19 @@ export function parseDeviceCode(json: Record<string, unknown>): DeviceCode {
   };
 }
 
-export async function requestDeviceCode(fetch: Fetch, clientId: string, signal: AbortSignal): Promise<DeviceCode> {
-  return parseDeviceCode(await ask(fetch, DEVICE_CODE_URL, { client_id: clientId }, signal));
+/**
+ * The first request after the app starts is the one that most often fails on
+ * its own, so GitHub is asked twice before the person is told.
+ */
+export async function requestDeviceCode(fetch: Fetch, sleep: Sleep, clientId: string, signal: AbortSignal): Promise<DeviceCode> {
+  const request = async (): Promise<DeviceCode> => parseDeviceCode(await ask(fetch, DEVICE_CODE_URL, { client_id: clientId }, signal));
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof Unreachable)) throw error;
+    await sleep(RETRY_PAUSE_MS, signal);
+    return request();
+  }
 }
 
 /**
@@ -125,7 +142,14 @@ export async function waitForToken(fetch: Fetch, sleep: Sleep, clientId: string,
   while (waitedSeconds < code.expiresInSeconds) {
     await sleep(intervalSeconds * 1000, signal);
     waitedSeconds += intervalSeconds;
-    const json = await ask(fetch, TOKEN_URL, { client_id: clientId, device_code: code.deviceCode, grant_type: GRANT_TYPE }, signal);
+    let json: Record<string, unknown>;
+    try {
+      json = await ask(fetch, TOKEN_URL, { client_id: clientId, device_code: code.deviceCode, grant_type: GRANT_TYPE }, signal);
+    } catch (error) {
+      // The connection may drop while the person is on GitHub's page. The code is still good, so keep asking.
+      if (error instanceof Unreachable) continue;
+      throw error;
+    }
     const tokens = parseTokens(json);
     if (tokens !== null) return tokens;
     switch (json["error"]) {

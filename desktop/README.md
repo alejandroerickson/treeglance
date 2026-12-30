@@ -35,15 +35,26 @@ make app                # desktop/out/mac-arm64/Tree Glance.app, to try it
 make app-package        # desktop/out/TreeGlance-<version>-arm64.dmg and .zip
 ```
 
+Building replaces the app in `desktop/out`, so quit it first. To build while
+it is open, `TREEGLANCE_APP_OUT=<folder> make app` builds into another folder.
+
 `GOARCH=amd64 make app` builds for an Intel Mac. `make test` runs the app's
 tests with the others; `make check` checks its types once `desktop/` has its
 `npm ci`.
 
 ## Signing in to GitHub
 
-The app signs in the way a program without a web server does: GitHub gives a
-short code, and the reader types it on github.com in their own browser, where
-GitHub shows what Tree Glance asks for. Tree Glance is a **GitHub App** there, not an
+The app signs in the way GitHub tells desktop apps to: GitHub gives a short
+code, and one click copies it and opens github.com in the reader's own browser,
+where they paste it and GitHub shows what Tree Glance asks for. The other way,
+without a code, needs a secret that an app on somebody's computer cannot keep.
+
+Somebody who is not signed in meets this first, on a page of its own, and
+"Not now" goes on without: folders on the computer need no login. When GitHub
+cannot be reached, the app tries once more before it says so, and writes what
+happened to a log that **Help > Show Log** finds.
+
+ Tree Glance is a **GitHub App** there, not an
 OAuth App, because only a GitHub App can ask to read and nothing more:
 
 - It may read code and pull requests. It cannot write anywhere.
