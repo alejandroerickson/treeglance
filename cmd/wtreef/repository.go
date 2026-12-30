@@ -32,7 +32,7 @@ func (reader repositories) Contents(ctx context.Context, repository pullrequest.
 	if errors.Is(err, github.ErrNotFound) {
 		return github.RepositoryContents{}, &server.Problem{
 			Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't read " + repository.String() + ".",
-			Advice: "It is private, or its name is wrong. " + otherLoginAdvice,
+			Advice: "It is private, or its name is wrong. " + reader.source.otherLoginAdvice(),
 		}
 	}
 	return contents, err
@@ -53,7 +53,7 @@ func (reader repositories) Compare(
 	}
 	headCommit, err := client.FetchCommit(ctx, repository, head)
 	if errors.Is(err, github.ErrNotFound) {
-		return fail(describeMissingRef(ctx, client, repository, head))
+		return fail(reader.describeMissingRef(ctx, client, repository, head))
 	}
 	if err != nil {
 		return fail(err)
@@ -70,7 +70,7 @@ func (reader repositories) Compare(
 	}
 	compared, err := client.FetchComparison(ctx, repository, baseRef, headCommit.SHA)
 	if errors.Is(err, github.ErrNotFound) {
-		return fail(describeMissingRef(ctx, client, repository, baseRef))
+		return fail(reader.describeMissingRef(ctx, client, repository, baseRef))
 	}
 	if err != nil {
 		return fail(err)
@@ -147,9 +147,9 @@ func comparisonStoreName(base string, head string) string {
 // describeMissingRef covers both reasons GitHub has for finding nothing: it
 // does not tell a repository the account cannot read from a name that is not
 // in it.
-func describeMissingRef(ctx context.Context, client *github.Client, repository pullrequest.Repository, ref string) error {
+func (reader repositories) describeMissingRef(ctx context.Context, client *github.Client, repository pullrequest.Repository, ref string) error {
 	return &server.Problem{
 		Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't find " + ref + " in " + repository.String() + ".",
-		Advice: "The repository has no branch, tag or commit of that name, or it is private. Check the name. " + otherLoginAdvice,
+		Advice: "The repository has no branch, tag or commit of that name, or it is private. Check the name. " + reader.source.otherLoginAdvice(),
 	}
 }

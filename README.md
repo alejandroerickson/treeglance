@@ -203,6 +203,9 @@ API, which stops at 3,000 files; the page says so when that happens.
   the page.
 - **npm** (`npm/`): a launcher plus one optional package per platform holding
   the binary, as esbuild does it.
+- **App** (`desktop/`): wtreef as one download for the Mac, with the program
+  and git inside it and its own GitHub sign-in. It is new, and not signed
+  yet: [`desktop/README.md`](desktop/README.md).
 
 ```sh
 npm ci            # build-time tools only (esbuild, tsc)

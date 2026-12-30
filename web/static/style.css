@@ -1326,6 +1326,46 @@ a.panel-source:hover {
   color: var(--fg);
 }
 
+/* Signing in from the desktop app, under the words that say a login is missing. */
+.notice .sign-in {
+  grid-column: 2;
+}
+
+.sign-in-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.sign-in-say {
+  margin-bottom: 8px;
+}
+
+.sign-in-code {
+  margin-left: 4px;
+  color: var(--fg);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.sign-in-field {
+  flex: 1;
+  min-width: 200px;
+  max-width: 320px;
+  height: 28px;
+}
+
+.sign-in-problem {
+  margin-top: 8px;
+  color: var(--fg);
+}
+
+.sign-in-problem:empty {
+  display: none;
+}
+
 .choices {
   margin-top: 12px;
   border-top: 1px solid var(--line);

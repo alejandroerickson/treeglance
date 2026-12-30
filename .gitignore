@@ -5,3 +5,7 @@
 .DS_Store
 /.claude/
 /deploy/
+/desktop/node_modules/
+/desktop/dist/
+/desktop/out/
+/desktop/vendor/

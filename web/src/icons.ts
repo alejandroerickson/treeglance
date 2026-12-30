@@ -33,6 +33,7 @@ const SHAPES = {
   moon: [path("M13 9.6A5.4 5.4 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6Z")],
   auto: [circle("8", "8", "5.5"), ["path", { d: "M8 2.5a5.5 5.5 0 0 1 0 11Z", fill: "currentColor" }]],
   alert: [path("M8 2.5 14 13H2L8 2.5Z"), path("M8 6.5v3M8 11.2h.01")],
+  account: [circle("8", "5.5", "2.5"), path("M3 13.5a5 5 0 0 1 10 0")],
   folder: [path("M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-7.5Z")],
   back: [path("M13 8H3.5M7 4 3 8l4 4")],
   up: [path("m4.5 9.5 3.5-3.5 3.5 3.5")],

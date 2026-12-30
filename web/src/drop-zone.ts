@@ -1,8 +1,10 @@
 // A folder can be dropped anywhere on any page. A browser passes on its name
 // and what is in it, but not where it is, so the server looks for it; that
 // is the opening page's work, and other pages hand the folder over to it.
+// The desktop app is told where it is, and also takes one from its menu.
 
 import type { DroppedFolder } from "./api-local.ts";
+import { appBridge } from "./app-bridge.ts";
 import { append, element } from "./dom.ts";
 
 /** dragover fires about every 50 ms while something is over the page, and nothing says that it left the window. */
@@ -42,8 +44,15 @@ export function attachDropZone(host: HTMLElement, onDrop: (dropped: DroppedFolde
       return;
     }
     cover.hidden = true;
+    const file = event.dataTransfer?.files[0];
+    const path = appBridge !== null && file !== undefined ? appBridge.pathOf(file) : "";
+    if (path !== "") {
+      onDrop({ name: entry.name, entries: [], path });
+      return;
+    }
     void readEntries(entry as FileSystemDirectoryEntry).then((entries) => onDrop({ name: entry.name, entries }));
   });
+  appBridge?.onOpenFolder((folder) => onDrop({ name: folder, entries: [], path: folder }));
 }
 
 function carriesFiles(event: DragEvent): boolean {

@@ -24,7 +24,7 @@ import { createMap, type MapPoint, type MapView, ZOOM_STEP } from "./map.ts";
 import type { Mode } from "./opening.ts";
 import { createPanel, type Panel, type WayBack } from "./panel.ts";
 import { currentPlatform, isApplePlatform } from "./platform.ts";
-import { readPair, readThemeChoice, savePair, saveThemeChoice, themeOf, watchComputerTheme } from "./preferences.ts";
+import { readPair, readThemeChoice, savePair, saveThemeChoice, tellApp, themeOf, watchComputerTheme } from "./preferences.ts";
 import { type FileOrder, parseViewQuery, serializeViewQuery } from "./query.ts";
 import type { RepositoryName } from "./route.ts";
 import { describeChange } from "./summary.ts";
@@ -502,6 +502,7 @@ function setLook(view: View, theme: ThemeChoice, pair: PairKey): void {
   view.pair = pair;
   view.look = resolveLook(themeOf(theme), pair);
   applyLook(document.documentElement, view.look);
+  tellApp(view.look);
   view.map.setLook(view.look);
   view.listKey = "";
   showPanel(view);

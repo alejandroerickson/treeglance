@@ -288,7 +288,7 @@ they are. Words between backquotes are something to type.
 | status | code                 | when                                                    |
 |--------|----------------------|---------------------------------------------------------|
 | 400    | `bad_request`        | the body or a path in it makes no sense                 |
-| 401    | `no_login`           | there is no GitHub login to use                         |
+| 401    | `no_login`           | there is no GitHub login to use; in the app, the page offers to sign in |
 | 403    | `forbidden`          | see [Who is answered](#who-is-answered)                 |
 | 403    | `another_account`    | it is another account's wtreef                          |
 | 403    | `folder_not_opened`  | the folder has to be opened first; the page asks        |

@@ -33,19 +33,23 @@ type pullRequests struct {
 	restBaseURL string
 	// remote is where git fetches a repository's commits from.
 	remote func(repository pullrequest.Repository) string
+	// inApp is set inside the desktop app, which signs in to GitHub itself
+	// and hands the token over in GH_TOKEN. gh is then never asked: the app
+	// leans on nothing that somebody would have to install.
+	inApp bool
 
 	mutex  sync.Mutex
 	client *github.Client
 	token  string
 }
 
-func newPullRequests(logger *slog.Logger) (*pullRequests, error) {
+func newPullRequests(logger *slog.Logger, inApp bool) (*pullRequests, error) {
 	userCache, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
 	}
 	return &pullRequests{
-		cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger,
+		cacheDirectory: filepath.Join(userCache, "wtreef", "pull-requests"), logger: logger, inApp: inApp,
 		graphqlURL: github.DefaultGraphQLURL, restBaseURL: github.DefaultRESTBaseURL,
 		remote: func(repository pullrequest.Repository) string {
 			return "https://github.com/" + repository.String() + ".git"
@@ -55,7 +59,7 @@ func newPullRequests(logger *slog.Logger) (*pullRequests, error) {
 
 // login asks for the token every time, so that `gh auth login` counts at once.
 func (source *pullRequests) login(ctx context.Context) (*github.Client, string, error) {
-	token, err := githubToken(ctx)
+	token, err := githubToken(ctx, source.inApp)
 	if err != nil {
 		return nil, "", err
 	}
@@ -91,7 +95,7 @@ func (source *pullRequests) Load(
 	}
 	pull, err := client.FetchPullRequestMetadata(ctx, id)
 	if errors.Is(err, github.ErrNotFound) {
-		return fail(describeNoAccess(ctx, client))
+		return fail(source.describeNoAccess(ctx, client))
 	}
 	if err != nil {
 		return fail(err)
@@ -139,14 +143,20 @@ func storeName(id pullrequest.ID) string { return strconv.Itoa(int(id.Number()))
 
 // describeNoAccess names the account, since the usual cause is being logged
 // in with another one.
-func describeNoAccess(ctx context.Context, client *github.Client) error {
+func (source *pullRequests) describeNoAccess(ctx context.Context, client *github.Client) error {
 	return &server.Problem{
 		Code: "not_found", Status: http.StatusNotFound, Title: loginName(ctx, client) + " can't read that pull request.",
-		Advice: "It is private, or the link is wrong. " + otherLoginAdvice,
+		Advice: "It is private, or the link is wrong. " + source.otherLoginAdvice(),
 	}
 }
 
-const otherLoginAdvice = "To use another GitHub login, run `gh auth login`, then try again."
+// otherLoginAdvice says how to become somebody else on GitHub.
+func (source *pullRequests) otherLoginAdvice() string {
+	if source.inApp {
+		return "To use another GitHub login, choose Sign Out in the wtreef menu, then sign in again."
+	}
+	return "To use another GitHub login, run `gh auth login`, then try again."
+}
 
 // loginName is whose token wtreef has, in words that start a sentence.
 func loginName(ctx context.Context, client *github.Client) string {
@@ -157,8 +167,10 @@ func loginName(ctx context.Context, client *github.Client) string {
 	return login
 }
 
-// githubToken prefers the variables gh itself reads over gh's login.
-func githubToken(ctx context.Context) (string, error) {
+// githubToken prefers the variables gh itself reads over gh's login. The
+// desktop app has only the variables; its page offers to sign in when the
+// problem's code is no_login.
+func githubToken(ctx context.Context, inApp bool) (string, error) {
 	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
 		token := os.Getenv(name)
 		if strings.ContainsFunc(token, isInvalidTokenCharacter) {
@@ -169,6 +181,12 @@ func githubToken(ctx context.Context) (string, error) {
 		}
 		if token != "" {
 			return token, nil
+		}
+	}
+	if inApp {
+		return "", &server.Problem{
+			Code: "no_login", Status: http.StatusUnauthorized, Title: "wtreef is not signed in to GitHub.",
+			Advice: "Sign in to see pull requests, branches and private repositories.",
 		}
 	}
 	output, err := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", "github.com").Output()

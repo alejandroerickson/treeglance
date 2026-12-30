@@ -10,7 +10,7 @@ import type { ChangeKey } from "./decode-local.ts";
 import { describeFailure } from "./failure.ts";
 import { applyLook, resolveLook } from "./look.ts";
 import { createOpening, type Mode, type Opening } from "./opening.ts";
-import { readPair, readThemeChoice, themeOf, watchComputerTheme } from "./preferences.ts";
+import { readPair, readThemeChoice, tellApp, themeOf, watchComputerTheme } from "./preferences.ts";
 import type { PullRequestReference } from "./route.ts";
 import { folderSteps, localPullRequestSteps, webSteps } from "./steps.ts";
 import { mountView } from "./view.ts";
@@ -31,7 +31,12 @@ function main(): void {
   assert(root !== null, "index.html must contain #app");
   const look = currentLook();
   applyLook(document.documentElement, look);
-  watchComputerTheme(() => applyLook(document.documentElement, currentLook()));
+  tellApp(look);
+  watchComputerTheme(() => {
+    const changed = currentLook();
+    applyLook(document.documentElement, changed);
+    tellApp(changed);
+  });
   const mode = readMode();
   const page = parsePage(window.location.pathname, window.location.search, mode === "local");
   const opening = createOpening(root, mode, look);

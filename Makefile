@@ -3,7 +3,7 @@
 
 PREFIX ?= /usr/local
 
-.PHONY: build web server install linux npm npm-publish test check dev dev-local clean
+.PHONY: build web server install linux npm npm-publish app app-package test check dev dev-local clean
 
 build:
 	node build.mjs
@@ -34,14 +34,25 @@ npm-publish:
 	for package in bin/npm/*-*; do npm publish --access public "$$package" || exit 1; done
 	npm publish bin/npm/wtreef
 
+# The desktop app, with the page, the program and git inside it: see
+# desktop/README.md. `npm ci` in desktop/ comes first; it brings Electron.
+app:
+	node desktop/scripts/build.mjs
+
+# What people download: a .dmg and a .zip in desktop/out.
+app-package:
+	node desktop/scripts/build.mjs package
+
 test:
 	go test ./...
-	node --test 'web/src/**/*.test.ts' 'npm/**/*.test.cjs'
+	node --test 'web/src/**/*.test.ts' 'npm/**/*.test.cjs' 'desktop/src/**/*.test.ts'
 
+# The app's code is checked where Electron is installed, which its types come from.
 check:
 	gofmt -l . | (! grep .)
 	go vet ./...
 	npx tsc -p .
+	test ! -d desktop/node_modules || npx tsc -p desktop
 
 # Serves assets from disk so `esbuild --watch` output is picked up without rebuilding Go.
 dev: web

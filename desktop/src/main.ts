@@ -1,0 +1,336 @@
+// wtreef as an app. It shows wtreef's page in a window of its own, starts
+// wtreef's program as a part of itself (helper.ts), and holds the GitHub
+// login (account.ts). Nothing has to be installed first, and nothing is left
+// running once the last window is closed.
+//
+// The page has the address wtreef://app/… whatever port the program got, so
+// that what a reader chose for every map is still there the next time.
+
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, shell } from "electron";
+import { join } from "node:path";
+
+import type { AppLogin, SignInEnd, SignInStart } from "../../web/src/app-bridge.ts";
+import { Account } from "./account.ts";
+import { type DeviceCode, fetchLogin, type Fetch, isToken, LoginProblem, requestDeviceCode, TokenRefused, waitForToken } from "./github-login.ts";
+import { Helper } from "./helper.ts";
+import { forwardedHeaders, isOwnPage, isWebPage, PAGE_ORIGIN, PAGE_SCHEME, problemAnswer } from "./pages.ts";
+import { isGround, isThemeChoice, Settings } from "./settings.ts";
+
+/** Set when the app is built; "" in a build that can only take a token. See desktop/app.config.json. */
+declare const GITHUB_CLIENT_ID: string;
+const HOMEPAGE = "https://github.com/alejandroerickson/wtreef";
+const USER_AGENT = "wtreef";
+
+protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+
+// Everything of wtreef's is in one folder of the person's own. The program
+// keeps its list there, so the app's files go one level down.
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", join(app.getPath("appData"), "wtreef", "app"));
+
+const resources = app.isPackaged ? process.resourcesPath : join(__dirname, "..", "vendor", `${process.platform}-${process.arch}`);
+const helper = new Helper(
+  { program: join(resources, "helper", process.platform === "win32" ? "wtreef.exe" : "wtreef"), git: join(resources, "git") },
+  (line) => console.error(line),
+);
+const account = new Account(join(app.getPath("userData"), "github-login"));
+const settings = new Settings(join(app.getPath("userData"), "window.json"));
+
+const githubFetch: Fetch = (url, init) => net.fetch(url, { ...init, headers: { ...init.headers, "User-Agent": USER_AGENT }, credentials: "omit", cache: "no-store" });
+const sleep = (milliseconds: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, milliseconds);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new Error("cancelled"));
+      },
+      { once: true },
+    );
+  });
+
+/* ---- windows ---- */
+
+function openWindow(path = "/"): BrowserWindow {
+  const saved = settings.read();
+  const window = new BrowserWindow({
+    ...settings.placeNewWindow((BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.getNormalBounds() ?? null),
+    minWidth: 640,
+    minHeight: 420,
+    show: false,
+    backgroundColor: saved.ground,
+    webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  window.once("ready-to-show", () => window.show());
+  window.on("close", () => settings.saveBounds(window.getNormalBounds()));
+  const contents = window.webContents;
+  // The window only ever shows wtreef's own pages. A link to GitHub opens in the person's browser.
+  contents.on("will-navigate", (event, address) => {
+    if (isOwnPage(address)) return;
+    event.preventDefault();
+    openOutside(address);
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isOwnPage(url)) openWindow(url.slice(PAGE_ORIGIN.length));
+    else openOutside(url);
+    return { action: "deny" };
+  });
+  void window.loadURL(PAGE_ORIGIN + path);
+  return window;
+}
+
+function openOutside(address: string): void {
+  // Never a file or another program's scheme: a repository's file names are a stranger's.
+  if (isWebPage(address)) void shell.openExternal(address);
+}
+
+function focusedWindow(): BrowserWindow {
+  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? openWindow();
+  if (window.isMinimized()) window.restore();
+  window.focus();
+  return window;
+}
+
+function reloadWindows(): void {
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.reload();
+}
+
+/* ---- the page ---- */
+
+function servePages(): void {
+  protocol.handle(PAGE_SCHEME, async (request) => {
+    const address = new URL(request.url);
+    const isAPI = address.pathname.startsWith("/api/");
+    if (!isOwnPage(request.url)) return problemAnswer(isAPI, 404, "not_found", "This page does not exist.", "");
+    try {
+      const origin = await helper.origin();
+      const hasBody = request.method !== "GET" && request.method !== "HEAD";
+      return await net.fetch(origin + address.pathname + address.search, {
+        method: request.method,
+        headers: forwardedHeaders(request.headers),
+        body: hasBody ? await request.arrayBuffer() : null,
+        signal: request.signal,
+        bypassCustomProtocolHandlers: true,
+        credentials: "omit",
+        cache: "no-store",
+      });
+    } catch (error) {
+      if (request.signal.aborted) throw error;
+      console.error(error);
+      return problemAnswer(isAPI, 502, "unreachable", "wtreef could not start its own program.", "Quit wtreef and open it again.");
+    }
+  });
+}
+
+/* ---- GitHub ---- */
+
+interface SignIn {
+  readonly code: DeviceCode;
+  readonly cancel: AbortController;
+  readonly end: Promise<SignInEnd>;
+}
+
+let signIn: SignIn | null = null;
+
+function loginState(): AppLogin {
+  const stored = account.read();
+  return { signedIn: stored !== null, login: stored?.login ?? "", canUseBrowser: GITHUB_CLIENT_ID !== "" };
+}
+
+function describe(error: unknown, cancel: AbortSignal): SignInEnd & { kind: "cancelled" | "problem" } {
+  if (cancel.aborted) return { kind: "cancelled" };
+  if (error instanceof LoginProblem) return { kind: "problem", message: error.message };
+  console.error(error);
+  return { kind: "problem", message: "wtreef could not sign in. Try again." };
+}
+
+/** Keeps the login, gives it to the program, and shows every window again as that person sees it. */
+async function signInWith(token: string, cancel: AbortSignal): Promise<SignInEnd> {
+  const login = await fetchLogin(githubFetch, token, cancel);
+  await account.save({ token, login });
+  await helper.useToken(token);
+  buildMenu();
+  reloadWindows();
+  return { kind: "signedIn" };
+}
+
+async function startSignIn(): Promise<SignInStart> {
+  signIn?.cancel.abort();
+  signIn = null;
+  if (GITHUB_CLIENT_ID === "") return { kind: "problem", message: "This build of wtreef cannot sign in through the browser. Use a token instead." };
+  const cancel = new AbortController();
+  try {
+    const code = await requestDeviceCode(githubFetch, GITHUB_CLIENT_ID, cancel.signal);
+    const end = waitForToken(githubFetch, sleep, GITHUB_CLIENT_ID, code, cancel.signal)
+      .then((token) => signInWith(token, cancel.signal))
+      .catch((error: unknown) => describe(error, cancel.signal));
+    signIn = { code, cancel, end };
+    return { kind: "code", userCode: code.userCode };
+  } catch (error) {
+    const end = describe(error, cancel.signal);
+    return { kind: "problem", message: end.kind === "problem" ? end.message : "Cancelled." };
+  }
+}
+
+async function useToken(token: unknown): Promise<SignInEnd> {
+  const text = typeof token === "string" ? token.trim() : "";
+  if (!isToken(text)) return { kind: "problem", message: "That is not a GitHub token." };
+  signIn?.cancel.abort();
+  signIn = null;
+  const cancel = new AbortController();
+  try {
+    return await signInWith(text, cancel.signal);
+  } catch (error) {
+    return describe(error, cancel.signal);
+  }
+}
+
+async function signOut(): Promise<void> {
+  signIn?.cancel.abort();
+  signIn = null;
+  await account.clear();
+  await helper.useToken("");
+  buildMenu();
+  reloadWindows();
+}
+
+/** The login may have been taken back on GitHub since the app last ran. Offline, it is kept. */
+async function checkLogin(): Promise<void> {
+  const stored = account.read();
+  if (stored === null) return;
+  try {
+    const login = await fetchLogin(githubFetch, stored.token, new AbortController().signal);
+    if (login !== stored.login) {
+      await account.save({ token: stored.token, login });
+      buildMenu();
+    }
+  } catch (error) {
+    if (error instanceof TokenRefused) await signOut();
+  }
+}
+
+/* ---- what the page may ask ---- */
+
+/** Only wtreef's own page, in the window's own frame, is answered. */
+function isFromPage(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame;
+  return frame !== null && frame === event.sender.mainFrame && isOwnPage(frame.url);
+}
+
+function answerPage(): void {
+  const handle = <T>(channel: string, answer: (...values: unknown[]) => T | Promise<T>): void => {
+    ipcMain.handle(channel, (event, ...values: unknown[]) => {
+      if (!isFromPage(event)) throw new Error("not wtreef's page");
+      return answer(...values);
+    });
+  };
+  const hear = (channel: string, act: (event: IpcMainEvent, ...values: unknown[]) => void): void => {
+    ipcMain.on(channel, (event, ...values: unknown[]) => {
+      if (isFromPage(event)) act(event, ...values);
+    });
+  };
+  handle("login", loginState);
+  handle("sign-in:start", startSignIn);
+  handle("sign-in:finish", async (): Promise<SignInEnd> => (signIn === null ? { kind: "cancelled" } : signIn.end));
+  handle("sign-in:token", useToken);
+  hear("sign-in:open-page", () => {
+    if (signIn === null) return;
+    clipboard.writeText(signIn.code.userCode);
+    openOutside(signIn.code.verificationUri);
+  });
+  hear("sign-in:cancel", () => {
+    signIn?.cancel.abort();
+    signIn = null;
+  });
+  hear("look", (event, choice, ground) => {
+    if (!isThemeChoice(choice) || !isGround(ground)) return;
+    nativeTheme.themeSource = choice === "auto" ? "system" : choice;
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(ground);
+    settings.saveLook(choice, ground);
+  });
+}
+
+/* ---- the menu ---- */
+
+async function chooseFolder(): Promise<void> {
+  const window = focusedWindow();
+  const chosen = await dialog.showOpenDialog(window, { title: "Choose a folder with a git repository", properties: ["openDirectory"] });
+  const [folder] = chosen.filePaths;
+  if (!chosen.canceled && folder !== undefined) window.webContents.send("open-folder", folder);
+}
+
+function buildMenu(): void {
+  const { signedIn, login } = loginState();
+  const isMac = process.platform === "darwin";
+  const githubItems: MenuItemConstructorOptions[] = signedIn
+    ? [
+        { label: `Signed In to GitHub as ${login}`, enabled: false },
+        { label: "Sign Out of GitHub", click: () => void signOut() },
+      ]
+    : [{ label: "Sign In to GitHub…", click: () => void focusedWindow().loadURL(`${PAGE_ORIGIN}/`) }];
+  const appMenu: MenuItemConstructorOptions = {
+    label: app.name,
+    submenu: [
+      { role: "about" },
+      { type: "separator" },
+      ...githubItems,
+      { type: "separator" },
+      { role: "services" },
+      { type: "separator" },
+      { role: "hide" },
+      { role: "hideOthers" },
+      { role: "unhide" },
+      { type: "separator" },
+      { role: "quit" },
+    ],
+  };
+  const fileMenu: MenuItemConstructorOptions = {
+    label: "File",
+    submenu: [
+      { label: "New Window", accelerator: "CmdOrCtrl+N", click: () => void openWindow() },
+      { label: "Open Folder…", accelerator: "CmdOrCtrl+O", click: () => void chooseFolder() },
+      { type: "separator" },
+      ...(isMac ? [] : [...githubItems, { type: "separator" } as const]),
+      isMac ? { role: "close" } : { role: "quit" },
+    ],
+  };
+  const viewMenu: MenuItemConstructorOptions = {
+    label: "View",
+    submenu: [
+      { label: "Back", accelerator: isMac ? "Cmd+[" : "Alt+Left", click: () => BrowserWindow.getFocusedWindow()?.webContents.navigationHistory.goBack() },
+      { label: "Forward", accelerator: isMac ? "Cmd+]" : "Alt+Right", click: () => BrowserWindow.getFocusedWindow()?.webContents.navigationHistory.goForward() },
+      { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => BrowserWindow.getFocusedWindow()?.webContents.reload() },
+      { type: "separator" },
+      { role: "resetZoom" },
+      { role: "zoomIn" },
+      { role: "zoomOut" },
+      { type: "separator" },
+      { role: "togglefullscreen" },
+      { role: "toggleDevTools" },
+    ],
+  };
+  const helpMenu: MenuItemConstructorOptions = { role: "help", submenu: [{ label: "wtreef on GitHub", click: () => openOutside(HOMEPAGE) }] };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([...(isMac ? [appMenu] : []), fileMenu, { role: "editMenu" }, viewMenu, { role: "windowMenu" }, helpMenu]));
+}
+
+/* ---- starting and stopping ---- */
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => focusedWindow());
+  app.on("window-all-closed", () => app.quit());
+  app.on("will-quit", () => helper.stop());
+  void app.whenReady().then(async () => {
+    const saved = settings.read();
+    nativeTheme.themeSource = saved.theme === "auto" ? "system" : saved.theme;
+    app.setAboutPanelOptions({ applicationName: "wtreef", applicationVersion: app.getVersion(), copyright: "A change drawn as one map of its files.", website: HOMEPAGE });
+    servePages();
+    answerPage();
+    await account.load();
+    buildMenu();
+    await helper.useToken(account.read()?.token ?? "").catch((error: unknown) => console.error(error));
+    openWindow();
+    void checkLogin();
+  });
+}

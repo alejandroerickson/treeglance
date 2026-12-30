@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"os/signal"
 	"runtime/debug"
 	"strconv"
+	"syscall"
 	"time"
 
 	"wtreef/internal/desktop"
@@ -55,6 +57,9 @@ type localOptions struct {
 	webDirectory string
 	// version asks for the build's version instead of a page.
 	version bool
+	// app is set by the desktop app, which starts wtreef as a part of itself:
+	// see -app.
+	app bool
 }
 
 // runLocal shows a folder's branch, a pull request, or the opening page in a
@@ -111,7 +116,7 @@ func showLocal(parsed localOptions) error {
 	if err != nil {
 		return err
 	}
-	config, err := localConfig(screen, logger)
+	config, err := localConfig(screen, logger, parsed.app)
 	if err != nil {
 		return err
 	}
@@ -131,13 +136,27 @@ func showLocal(parsed localOptions) error {
 	if warning := exposureWarning(listener.Addr()); warning != "" {
 		fmt.Fprintln(os.Stderr, "wtreef:", warning)
 	}
+	stop, stopWaiting := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopWaiting()
+	if parsed.app {
+		go func() {
+			waitForApp(os.Stdin)
+			stopWaiting()
+		}()
+	}
 	// Nothing to drain: the only client is the page, and it can be reloaded.
-	code := serveUntilSignal(listener, handler, server.LocalHeaderBytesMax, localConnectionsMax, 0, logger)
+	code := serveUntil(stop, listener, handler, server.LocalHeaderBytesMax, localConnectionsMax, 0, logger)
 	handler.Close()
 	if code != 0 {
 		return errors.New("the server stopped")
 	}
 	return nil
+}
+
+// waitForApp returns when the desktop app is gone, however it went: the app
+// holds the other end of input for as long as it lives, and never writes.
+func waitForApp(input io.Reader) {
+	_, _ = io.Copy(io.Discard, input)
 }
 
 // chooseChange says what to show, nil for the opening page. A folder is read
@@ -173,8 +192,8 @@ func chooseChange(parsed localOptions) (*recent.Key, string, error) {
 	return &recent.Key{Folder: repository.Root(), Base: parsed.base}, description, nil
 }
 
-func localConfig(screen *desktop.Desktop, logger *slog.Logger) (server.LocalConfig, error) {
-	source, err := newPullRequests(logger)
+func localConfig(screen *desktop.Desktop, logger *slog.Logger, inApp bool) (server.LocalConfig, error) {
+	source, err := newPullRequests(logger, inApp)
 	if err != nil {
 		return server.LocalConfig{}, err
 	}
@@ -241,6 +260,9 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	flags.BoolVar(&parsed.open, "open", true, "open the page in the browser")
 	flags.StringVar(&parsed.webDirectory, "web-dir", "", "serve the frontend from this directory instead of the embedded build")
 	flags.BoolVar(&parsed.version, "version", false, "print the version and exit")
+	if home {
+		flags.BoolVar(&parsed.app, "app", false, "run as a part of the desktop app: on a port of its own, with the GitHub login the app gives in GH_TOKEN, until the app closes this program's input")
+	}
 	if err := flags.Parse(arguments); err != nil {
 		return localOptions{}, err
 	}
@@ -276,6 +298,14 @@ func parseLocalOptions(arguments []string, home bool, output io.Writer) (localOp
 	}
 	if listenGiven && parsed.listenAddress == "" {
 		return localOptions{}, errors.New("-listen must not be empty")
+	}
+	if parsed.app {
+		// The app shows the page in its own window, and must not be handed
+		// the wtreef that a terminal or the service started.
+		parsed.open = false
+		if parsed.listenAddress == "" {
+			parsed.listenAddress = fallbackLocalListenAddress
+		}
 	}
 	return parsed, nil
 }

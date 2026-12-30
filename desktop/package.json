@@ -1,0 +1,57 @@
+{
+  "name": "wtreef-desktop",
+  "productName": "wtreef",
+  "version": "0.1.0",
+  "private": true,
+  "description": "wtreef as an app: its own window, with wtreef's program and git inside it.",
+  "homepage": "https://github.com/alejandroerickson/wtreef",
+  "author": "wtreef contributors",
+  "license": "MIT",
+  "main": "dist/main.cjs",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.alejandroerickson.wtreef",
+    "productName": "wtreef",
+    "copyright": "wtreef contributors",
+    "directories": {
+      "output": "out",
+      "buildResources": "art"
+    },
+    "files": [
+      "dist/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/${platform}-${arch}",
+        "to": "."
+      },
+      {
+        "from": "THIRD-PARTY.md",
+        "to": "THIRD-PARTY.md"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      }
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "art/app.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "title": "wtreef ${version}"
+    }
+  }
+}

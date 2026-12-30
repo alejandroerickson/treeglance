@@ -387,7 +387,8 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
   };
 
   const problemNotice = (problem: Problem, retry: (() => void) | null): HTMLElement[] => {
-    const notice = createNotice(problem, "alert");
+    // The opening page, which this is, offers to sign in under its box.
+    const notice = createNotice(problem, "alert", false);
     notice.setAttribute("role", "alert");
     if (retry === null) return [notice];
     const again = button("button list-again", "Try again");

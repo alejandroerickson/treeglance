@@ -6,12 +6,13 @@
 import { type FoundFolder, type ChangeKey, type Problem } from "./decode-local.ts";
 import { type Answer, chooseFolder, type DroppedFolder, fetchHome, fetchRepositories, findFolders, openFolder } from "./api-local.ts";
 import { changeAddress, changeName, isFindText, parseTypedChange } from "./address.ts";
+import { appBridge } from "./app-bridge.ts";
 import { append, button, element } from "./dom.ts";
 import { attachDropZone, takeHandedOverDrop } from "./drop-zone.ts";
 import { formatAgo, formatWait } from "./format.ts";
 import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
-import { createNotice } from "./notice.ts";
+import { createNotice, NO_LOGIN } from "./notice.ts";
 import { createPicker, type Picker } from "./picker.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
 import { createSteps, type Step } from "./steps.ts";
@@ -68,11 +69,13 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
   const notice = element("div", "opening-notice");
   notice.id = "change-notice";
   notice.tabIndex = -1;
+  // In the desktop app: that it has no GitHub login, and the way to one.
+  const account = element("div", "opening-account");
   const steps = createSteps();
   steps.root.hidden = true;
   const hint = element("p", "opening-hint");
   const list = element("section", "opening-list");
-  const column = append(element("main", "opening-column"), heading, form, notice, steps.root, hint, list);
+  const column = append(element("main", "opening-column"), heading, form, notice, account, steps.root, hint, list);
   append(page, brand, column);
   root.replaceChildren(page);
 
@@ -97,6 +100,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     input.removeAttribute("aria-describedby");
     notice.replaceChildren();
     notice.removeAttribute("role");
+    account.hidden = false;
     hint.hidden = false;
     list.hidden = false;
   };
@@ -110,12 +114,18 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     steps.root.hidden = false;
     steps.show(current);
     page.setAttribute("aria-busy", "true");
+    account.hidden = true;
     hint.hidden = true;
     list.hidden = true;
   };
 
   const showProblem = (problem: Problem, retryAfterSeconds: number | null, run: (() => void) | null): void => {
     settle();
+    if (problem.code === NO_LOGIN && account.childElementCount > 0) {
+      // The page says so already, with the way to sign in: that is where to go.
+      account.querySelector<HTMLElement>("button, input")?.focus();
+      return;
+    }
     showNotice(notice, problem, "alert");
     notice.setAttribute("role", "alert");
     field.classList.add("is-wrong");
@@ -162,6 +172,10 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
 
   const find = (dropped: DroppedFolder): void => {
     input.value = "";
+    if (dropped.path !== undefined) {
+      goToFolder(dropped.path, "");
+      return;
+    }
     const work = showWork(`Finding ${dropped.name} on this computer`);
     void findFolders(dropped).then((answer) =>
       take(work, answer, null, (found) => {
@@ -225,6 +239,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     const answer = await fetchRepositories();
     page.classList.remove("is-waiting");
     const known = answer.kind === "done" ? answer.value : [];
+    void showAccount(account);
     if (known.length === 0) start();
     else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
     input.focus({ preventScroll: true });
@@ -316,6 +331,14 @@ function countDown(submit: HTMLButtonElement, seconds: number): number {
 }
 
 /* ---- below the box ---- */
+
+const SIGNED_OUT: Problem = { code: NO_LOGIN, message: "wtreef is not signed in to GitHub.", advice: "Sign in to see pull requests, branches and private repositories." };
+
+async function showAccount(account: HTMLElement): Promise<void> {
+  if (appBridge === null) return;
+  const login = await appBridge.login();
+  if (!login.signedIn) account.replaceChildren(createNotice(SIGNED_OUT, "alert"));
+}
 
 async function showRecent(list: HTMLElement, hint: HTMLElement, look: Look, choose: () => void): Promise<void> {
   const answer = await fetchHome();

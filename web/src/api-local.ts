@@ -1,6 +1,7 @@
 // The local server's network calls. Each gives what was asked for, or the
 // problem as the page tells it; see "Local mode" in docs/wire-format.md.
 
+import { appBridge } from "./app-bridge.ts";
 import {
   type ChangeKey,
   decodeFolder,
@@ -25,9 +26,15 @@ export interface DroppedFolder {
   readonly name: string;
   /** Some of the names in it, to tell it from another folder of the same name. */
   readonly entries: readonly string[];
+  /** Where it is, which only the desktop app is told. Then there is nothing to look for. */
+  readonly path?: string;
 }
 
-const NOT_RUNNING: Problem = { code: "unreachable", message: "wtreef is not running.", advice: "Start it again with `wtreef home`, then try again." };
+const NOT_RUNNING: Problem = {
+  code: "unreachable",
+  message: "wtreef is not running.",
+  advice: appBridge === null ? "Start it again with `wtreef home`, then try again." : "Quit wtreef and open it again.",
+};
 const NOT_UNDERSTOOD: Problem = { code: "not_understood", message: "wtreef gave an answer that this page can't read.", advice: "Reload the page: wtreef may have been updated." };
 
 const HTTP_ACCEPTED = 202;

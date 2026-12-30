@@ -1,7 +1,8 @@
 // What a reader chose for every map, kept by the browser. A link carries a
 // view of one change; these are about the reader, so they stay out of it.
 
-import { isPairKey, isThemeChoice, type PairKey, type Theme, type ThemeChoice } from "./look.ts";
+import { appBridge } from "./app-bridge.ts";
+import { isPairKey, isThemeChoice, type Look, type PairKey, type Theme, type ThemeChoice } from "./look.ts";
 
 const THEME_ITEM = "wtreef.theme";
 const PAIR_ITEM = "wtreef.colors";
@@ -42,6 +43,11 @@ export function readPair(): PairKey {
 
 export function savePair(pair: PairKey): void {
   write(PAIR_ITEM, pair);
+}
+
+/** In the desktop app, the window's own frame takes the page's look. */
+export function tellApp(look: Look): void {
+  appBridge?.setLook(readThemeChoice(), look.ground);
 }
 
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
