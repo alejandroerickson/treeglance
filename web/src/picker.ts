@@ -59,8 +59,10 @@ export interface PickerHost {
 export interface Picker {
   /** What the reader typed in the box to find in the list, "" for nothing. */
   readonly find: (text: string) => void;
-  /** Goes to the first row that the box's words find. False when there is no list for them, and the box means something else. */
-  readonly openFirst: () => boolean;
+  /** Goes to the first row that the box's words find. "nothing" when the list has no such row, "no list" where the words have nothing to find in. */
+  readonly openFirst: () => "opened" | "nothing" | "no list";
+  /** Goes to a place in the picker, as a click in the rail does. */
+  readonly show: (place: PickerPlace) => void;
   /** The page is shown again as it was left, and what was opened may be something else by now. */
   readonly refresh: () => void;
 }
@@ -108,7 +110,7 @@ function isOwnClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-export function createPicker(host: PickerHost, known: readonly KnownRepository[]): Picker {
+export function createPicker(host: PickerHost, opened: readonly KnownRepository[]): Picker {
   const { page, column, input, look } = host;
   const content = host.list;
   const rail = element("nav", "rail");
@@ -123,6 +125,8 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
   // What is typed here may be words to find, which are no link and no path.
   input.classList.remove("mono");
 
+  /** The repositories in the rail: the ones Tree Glance knew when the page was shown, then the ones that GitHub answered for since. */
+  const known: KnownRepository[] = [...opened];
   const loads = new Map<string, Loaded>();
   let place = parsePickerPlace(window.location.search);
   let home: Home | null = null;
@@ -153,8 +157,15 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
     loaded.onGitHub = null;
     void fetchRepository(name).then((answer) => {
       loaded.onGitHub = answer;
+      if (answer.kind === "done") learn(answer.value);
       draw();
     });
+  };
+
+  /** A repository that GitHub answered for stays in the rail, wherever the reader goes next. Tree Glance remembers it too. */
+  const learn = (repository: RepositoryName): void => {
+    if (known.some((one) => repositoryId(one) === repositoryId(repository))) return;
+    known.push({ owner: repository.owner, repo: repository.repo, folders: 0 });
   };
 
   const askFolders = (name: RepositoryName, loaded: Loaded): Promise<void> => {
@@ -624,11 +635,12 @@ export function createPicker(host: PickerHost, known: readonly KnownRepository[]
       if (place.repository !== null) draw();
     },
     openFirst: () => {
-      if (place.repository === null) return false;
+      if (place.repository === null) return "no list";
       const first = content.querySelector<HTMLElement>(".changes .change");
       first?.click();
-      return true;
+      return first === null ? "nothing" : "opened";
     },
+    show: (next) => goTo(next, true),
     refresh: () => {
       left = readClickedList();
       askHome();

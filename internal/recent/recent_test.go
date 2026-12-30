@@ -230,3 +230,63 @@ func TestStoreKeepsComparisonsBesideWhatItHadBefore(t *testing.T) {
 		t.Fatalf("entries = %+v, error %v", entries, err)
 	}
 }
+
+func TestStoreRemembersTheRepositoriesThatWereLookedAt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "treeglance", "recent.json")
+	store := NewStore(path)
+	at := func(minute int) time.Time { return time.Date(2026, 12, 29, 10, minute, 0, 0, time.UTC) }
+	if repositories, err := store.Repositories(); err != nil || len(repositories) != 0 {
+		t.Fatalf("a new store has %v, error %v", repositories, err)
+	}
+	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", AddedAt: at(1)}))
+	check(t, store.AddRepository(Repository{Owner: "withastro", Repo: "astro", AddedAt: at(2)}))
+	// Looked at again, spelled another way: it stays where it was, with the time it had.
+	check(t, store.AddRepository(Repository{Owner: "CLI", Repo: "Cli", AddedAt: at(3)}))
+	// Changes come and go beside them.
+	_, err := store.Add(folderEntry("/code/app"))
+	check(t, err)
+	check(t, store.Remove(Key{Folder: "/code/app"}))
+	_, err = store.Add(folderEntry("/code/kept"))
+	check(t, err)
+
+	// Another process reads the same list.
+	repositories, err := NewStore(path).Repositories()
+	check(t, err)
+	if len(repositories) != 2 || repositories[0].Owner != "withastro" || repositories[1].Owner != "cli" || repositories[1].Repo != "cli" ||
+		!repositories[0].AddedAt.Equal(at(2)) || !repositories[1].AddedAt.Equal(at(1)) {
+		t.Fatalf("repositories = %+v", repositories)
+	}
+	if entries, err := store.List(); err != nil || len(entries) != 1 || entries[0].Folder != "/code/kept" {
+		t.Fatalf("entries = %+v, error %v", entries, err)
+	}
+	if err := store.AddRepository(Repository{Owner: "not a name", Repo: "x", AddedAt: at(4)}); err == nil {
+		t.Fatal("a name that GitHub cannot have was taken")
+	}
+
+	// The oldest make room.
+	for index := range RepositoriesMax {
+		check(t, store.AddRepository(Repository{Owner: "octo", Repo: fmt.Sprintf("r%d", index), AddedAt: at(5)}))
+	}
+	repositories, err = store.Repositories()
+	check(t, err)
+	if len(repositories) != RepositoriesMax || repositories[0].Repo != fmt.Sprintf("r%d", RepositoriesMax-1) || repositories[RepositoriesMax-1].Repo != "r0" {
+		t.Fatalf("%d repositories, first %+v, last %+v", len(repositories), repositories[0], repositories[len(repositories)-1])
+	}
+}
+
+func TestStoreReadsAListFromBeforeRepositoriesWereKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recent.json")
+	check(t, os.WriteFile(path, []byte(`{"version":1,"entries":[],"repositories":[{"owner":"cli","repo":"cli","addedAt":"2026-12-29T10:00:00Z"},{"owner":"","repo":"x"}]}`), 0o600))
+	if repositories, err := NewStore(path).Repositories(); err != nil || len(repositories) != 1 || repositories[0].Owner != "cli" {
+		t.Fatalf("repositories = %+v, error %v: one that is no repository is left out", repositories, err)
+	}
+	check(t, os.WriteFile(path, []byte(`{"version":1,"entries":[]}`), 0o600))
+	store := NewStore(path)
+	if repositories, err := store.Repositories(); err != nil || len(repositories) != 0 {
+		t.Fatalf("repositories = %+v, error %v", repositories, err)
+	}
+	check(t, store.AddRepository(Repository{Owner: "cli", Repo: "cli", AddedAt: time.Unix(1, 0).UTC()}))
+	if repositories, err := store.Repositories(); err != nil || len(repositories) != 1 {
+		t.Fatalf("repositories = %+v, error %v", repositories, err)
+	}
+}

@@ -14,8 +14,9 @@ import { icon, mark } from "./icons.ts";
 import type { Look } from "./look.ts";
 import { type AccessNotice, createAccessNotice, createNotice, NO_ACCESS, NO_LOGIN } from "./notice.ts";
 import { createPicker, type Picker } from "./picker.ts";
+import { parsePickerPlace, pickerAddress, type PickerPlace } from "./picker-place.ts";
 import { createRecentRows, showFolderHint } from "./recent.ts";
-import type { RepositoryName } from "./route.ts";
+import type { RepositoryLink, RepositoryName } from "./route.ts";
 import { createSteps, type Step } from "./steps.ts";
 import { createAccessStep, createWelcome, hasSeenAccess, hasSeenWelcome, rememberAccess, rememberWelcome } from "./welcome.ts";
 
@@ -50,7 +51,7 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
 
   const form = element("form", "opening-form");
   form.noValidate = true;
-  const label = element("label", "opening-label", hasFolders ? "Pull request link, or a folder's path" : "Pull request link");
+  const label = element("label", "opening-label", hasFolders ? "Link from GitHub, or a folder's path" : "Pull request link");
   const input = element("input", "field-input mono");
   input.id = "change";
   input.name = "change";
@@ -229,6 +230,17 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     );
   };
 
+  /** A repository is not a change: the picker lists what it holds, on the page GitHub's link named. */
+  const goToRepository = (link: RepositoryLink): void => {
+    const place: PickerPlace = { repository: { owner: link.owner, repo: link.repo }, list: link.page === "" ? "pulls" : link.page, show: "all", subject: null };
+    if (picker === null) {
+      window.location.assign(pickerAddress(place));
+      return;
+    }
+    settle();
+    picker.show(place);
+  };
+
   const choose = (): void => {
     const work = showWork("Waiting for the folder window");
     void chooseFolder().then((answer) =>
@@ -246,11 +258,17 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
       retry.run();
       return;
     }
-    // Words that are not a link or a path are for the picker's list: Show opens the first row they find.
-    if (picker !== null && isFindText(input.value, window.location.host) && picker.openFirst()) return;
     const typed = parseTypedChange(input.value, window.location.host, hasFolders);
+    // Words that are not a link or a path are for the picker's list: Show opens the first row they find.
+    if (picker !== null && isFindText(input.value, window.location.host)) {
+      const found = picker.openFirst();
+      // `owner/repo` that the list has nothing by the name of is a repository to go to.
+      if (found === "opened" || (found === "nothing" && typed.kind !== "repository")) return;
+    }
     if (typed.kind === "pullRequest") {
       window.location.assign(changeAddress(typed.key));
+    } else if (typed.kind === "repository") {
+      goToRepository(typed.repository);
     } else if (typed.kind === "folder") {
       goToFolder(typed.text, "");
     } else {
@@ -281,7 +299,8 @@ export function createOpening(root: HTMLElement, mode: Mode, look: Look): Openin
     const known = answer.kind === "done" ? answer.value : [];
     const begin = (): void => {
       void showAccount(account);
-      if (known.length === 0) start();
+      // The picker is the page of somebody who has a repository: one that was opened, or the one the address names.
+      if (known.length === 0 && parsePickerPlace(window.location.search).repository === null) start();
       else picker = createPicker({ page, brand, column, heading, label, input, hint, list, look, chooseFolder: choose }, known);
       input.focus({ preventScroll: true });
     };

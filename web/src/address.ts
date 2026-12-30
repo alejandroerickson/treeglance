@@ -1,7 +1,7 @@
 // The address of each page, and what a reader can type to get to one. Pure.
 
 import type { ChangeKey, Problem } from "./decode-local.ts";
-import { comparisonPath, parseComparisonInput, parsePullRequestInput, parseRoute, pullRequestPath } from "./route.ts";
+import { comparisonPath, parseComparisonInput, parsePullRequestInput, parseRepositoryInput, parseRoute, pullRequestPath, type RepositoryLink } from "./route.ts";
 
 export const HOME_PATH = "/";
 const FOLDER_PATH = "/folder";
@@ -51,6 +51,8 @@ export function changeName(key: ChangeKey): string {
 export type TypedChange =
   /** A pull request or, on the reader's own computer, a comparison: something on GitHub. */
   | { readonly kind: "pullRequest"; readonly key: ChangeKey }
+  /** On the reader's own computer, a repository on GitHub: the picker lists what it holds. */
+  | { readonly kind: "repository"; readonly repository: RepositoryLink }
   /** As it was typed: the server knows the computer's folders. */
   | { readonly kind: "folder"; readonly text: string }
   | { readonly kind: "wrong"; readonly problem: Problem };
@@ -58,6 +60,7 @@ export type TypedChange =
 const ISSUE_PATTERN = /^(?:https?:\/\/)?(?:www\.)?github\.com\/[^/\s]+\/[^/\s]+\/issues(?:\/|$)/i;
 const LINK_PATTERN = /^(?:https?:\/\/|(?:www\.)?github\.com(?:\/|$))/i;
 const LINK_ADVICE = "A pull request link ends in `/pull/` and a number.";
+const LOCAL_LINK_ADVICE = "A repository's link looks like `https://github.com/owner/repo`, and a pull request's ends in `/pull/` and a number.";
 
 function wrong(message: string, advice: string): TypedChange {
   return { kind: "wrong", problem: { code: "bad_request", message, advice } };
@@ -69,9 +72,12 @@ export function parseTypedChange(input: string, ownHost: string, hasFolders: boo
   if (reference !== null) return { kind: "pullRequest", key: { kind: "pullRequest", reference } };
   const comparison = hasFolders ? parseComparisonInput(text, ownHost) : null;
   if (comparison !== null) return { kind: "pullRequest", key: { kind: "comparison", reference: comparison } };
-  if (text === "") return wrong("There is nothing in the box yet.", hasFolders ? "Paste a pull request link, or a folder's path." : "Paste a pull request link.");
+  if (text === "") return wrong("There is nothing in the box yet.", hasFolders ? "Paste a link from GitHub, or a folder's path." : "Paste a pull request link.");
   if (ISSUE_PATTERN.test(text)) return wrong("That link is to an issue.", LINK_ADVICE);
-  if (LINK_PATTERN.test(text)) return wrong("That link is not to a pull request.", LINK_ADVICE);
+  // The website reads pull requests only. Here, a repository is somewhere to go: the picker lists what it holds.
+  const repository = hasFolders ? parseRepositoryInput(text) : null;
+  if (repository !== null) return { kind: "repository", repository };
+  if (LINK_PATTERN.test(text)) return hasFolders ? wrong("That link is not to a repository or a pull request.", LOCAL_LINK_ADVICE) : wrong("That link is not to a pull request.", LINK_ADVICE);
   if (hasFolders) return { kind: "folder", text };
   return wrong("That is not a pull request link.", "Try `owner/repo/pull/123` or `owner/repo#123`.");
 }
@@ -82,8 +88,13 @@ const PLACE_PATTERN = /^(?:[~/\\.]|[A-Za-z]:[\\/]|file:)/i;
 /**
  * Whether what is in the box is words to find in a list, not somewhere to go:
  * a link, a pull request's name and a folder's path go where they always went.
+ * `owner/repo` is both: a branch is written the same way, so it is looked for
+ * in the list first, and is a repository when the list has nothing by that name.
  */
 export function isFindText(input: string, ownHost: string): boolean {
   const text = input.trim();
-  return text !== "" && parseTypedChange(text, ownHost, true).kind === "folder" && !PLACE_PATTERN.test(text);
+  if (text === "") return false;
+  const typed = parseTypedChange(text, ownHost, true);
+  if (typed.kind === "repository") return typed.repository.isBare;
+  return typed.kind === "folder" && !PLACE_PATTERN.test(text);
 }

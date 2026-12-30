@@ -160,3 +160,47 @@ function pastedSegments(text: string, ownHost: string): string[] {
 export function parseComparisonInput(input: string, ownHost = ""): ComparisonReference | null {
   return parseComparisonSegments(pastedSegments(input.trim(), ownHost));
 }
+
+/** The pages of a repository on GitHub that are a list of what can be compared; "" for the repository itself and every other page of it. */
+export type RepositoryPage = "" | "pulls" | "branches" | "tags" | "commits";
+
+export interface RepositoryLink extends RepositoryName {
+  readonly page: RepositoryPage;
+  /** Written as `owner/repo` and nothing more, which is also how a branch with a `/` in its name is written. */
+  readonly isBare: boolean;
+}
+
+/** What `git remote -v` shows for a clone over SSH. */
+const SSH_REMOTE_PATTERN = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)\/?$/i;
+const BARE_PATTERN = /^[^/#?\s]+\/[^/#?\s]+$/;
+const GIT_SUFFIX = ".git";
+const PAGE_OF_SEGMENT: Readonly<Record<string, RepositoryPage>> = { pulls: "pulls", branches: "branches", tags: "tags", releases: "tags", commits: "commits" };
+
+function repositoryLink(owner: string | undefined, named: string | undefined, segment: string, isBare: boolean): RepositoryLink | null {
+  if (owner === undefined || named === undefined) return null;
+  const repo = named.toLowerCase().endsWith(GIT_SUFFIX) ? named.slice(0, -GIT_SUFFIX.length) : named;
+  if (!isOwnerName(owner) || !isRepoName(repo)) return null;
+  // Own keys only: a segment named like something every object has is no page.
+  const page = Object.hasOwn(PAGE_OF_SEGMENT, segment) ? (PAGE_OF_SEGMENT[segment] ?? "") : "";
+  return { owner, repo, page, isBare };
+}
+
+/**
+ * Accepts a repository as people paste or type it: its link on GitHub, or the
+ * link of any page of it (`…/o/r`, `…/o/r/pulls`, `…/o/r/tree/main`), what
+ * `git remote` shows (`https://github.com/o/r.git`, `git@github.com:o/r.git`),
+ * and `o/r`. Returns null for anything else, a link to another website included.
+ */
+export function parseRepositoryInput(input: string): RepositoryLink | null {
+  const text = input.trim();
+  const remote = SSH_REMOTE_PATTERN.exec(text);
+  if (remote !== null) return repositoryLink(remote[1], remote[2], "", false);
+  const withoutScheme = text.replace(SCHEME_PREFIX_PATTERN, "");
+  if (!withoutScheme.toLowerCase().startsWith(`${GITHUB_HOST}/`)) {
+    const [owner, repo] = text.split("/");
+    return BARE_PATTERN.test(text) ? repositoryLink(owner, repo, "", true) : null;
+  }
+  const path = withoutScheme.slice(GITHUB_HOST.length + 1).split(/[?#]/, 1)[0] ?? "";
+  const [owner, repo, segment] = path.split("/");
+  return repositoryLink(owner, repo, segment ?? "", false);
+}

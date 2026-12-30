@@ -43,7 +43,14 @@ test("what a reader types", () => {
   for (const text of ["https://github.com/a/b/pull/7/files?w=1#x", " a/b#7 ", "a/b/pull/7", "localhost:3753/a/b/pull/7"]) assert.equal(kinds(text), "pullRequest", text);
   for (const text of ["~/code", "/code/app", "C:\\code", "\\\\wsl.localhost\\Ubuntu\\home", "code"]) assert.equal(kinds(text), "folder", text);
   assert.equal(kinds("https://github.com/a/b/issues/7"), "That link is to an issue.");
-  assert.equal(kinds("https://example.com/a/b/pull/7"), "That link is not to a pull request.");
+  assert.equal(kinds("https://example.com/a/b/pull/7"), "That link is not to a repository or a pull request.");
+  assert.equal(kinds("https://github.com/a"), "That link is not to a repository or a pull request.");
+  for (const text of ["https://github.com/a/b", "github.com/a/b/pulls", "git@github.com:a/b.git", "a/b", "feature/x"]) assert.equal(kinds(text), "repository", text);
+  assert.deepEqual(parseTypedChange("https://github.com/a/b/branches", "localhost:3753", true), { kind: "repository", repository: { owner: "a", repo: "b", page: "branches", isBare: false } });
+  // The website has no picker, so there a repository is nowhere to go.
+  const onWebsite = parseTypedChange("https://github.com/a/b", "maps.example.com", false);
+  assert.equal(onWebsite.kind === "wrong" ? onWebsite.problem.message : onWebsite.kind, "That link is not to a pull request.");
+  assert.equal(parseTypedChange("a/b", "maps.example.com", false).kind, "wrong");
   assert.equal(kinds("  "), "There is nothing in the box yet.");
   assert.equal(parseTypedChange("~/code", "maps.example.com", false).kind, "wrong");
   const compared = parseTypedChange("https://github.com/a/b/compare/main...x", "localhost:3753", true);
@@ -55,6 +62,8 @@ test("what a reader types", () => {
 
 test("words in the box find in the picker's list, and everything else goes where it went", () => {
   for (const text of ["blobs", "fix login", "v1.2", "feature/x"]) assert.equal(isFindText(text, "localhost:3753"), true, text);
-  const elsewhere = ["", "  ", "~/code", "/code/app", "./app", "C:\\code", "\\\\wsl.localhost\\Ubuntu", "file:///code", "a/b#7", "a/b/pull/7", "https://github.com/a/b/pull/7", "https://github.com/a/b", "a/b/compare/main...x"];
+  // A branch is written like `owner/repo`, so that is looked for in the list before it is taken for a repository.
+  assert.equal(isFindText("withastro/astro", "localhost:3753"), true);
+  const elsewhere = ["", "  ", "~/code", "/code/app", "./app", "C:\\code", "\\\\wsl.localhost\\Ubuntu", "file:///code", "a/b#7", "a/b/pull/7", "https://github.com/a/b/pull/7", "https://github.com/a/b", "git@github.com:a/b.git", "a/b/compare/main...x"];
   for (const text of elsewhere) assert.equal(isFindText(text, "localhost:3753"), false, text);
 });

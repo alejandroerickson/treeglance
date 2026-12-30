@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comparisonPath, isRefName, parseComparisonInput, parsePullRequestInput, parseRoute, pullRequestPath } from "./route.ts";
+import { comparisonPath, isRefName, parseComparisonInput, parsePullRequestInput, parseRepositoryInput, parseRoute, pullRequestPath } from "./route.ts";
 
 test("routes the landing page and pull request pages", () => {
   assert.deepEqual(parseRoute("/"), { kind: "landing" });
@@ -126,4 +126,51 @@ test("accepts pasted compare and commit links", () => {
   for (const input of ["https://github.com/l2beat/l2beat/compare", "https://github.com/l2beat/l2beat/compare/main..blobs-page", "https://gitlab.com/l2beat/l2beat/commit/81f6d0e", "~/code/compare/a...b"]) {
     assert.equal(parseComparisonInput(input), null, input);
   }
+});
+
+test("accepts a repository as people paste or type it", () => {
+  const link = (page: string, isBare = false): unknown => ({ owner: "withastro", repo: "astro", page, isBare });
+  const cases: ReadonlyArray<readonly [string, unknown]> = [
+    ["https://github.com/withastro/astro", link("")],
+    ["  http://www.github.com/withastro/astro/  ", link("")],
+    ["github.com/withastro/astro?tab=readme-ov-file#install", link("")],
+    ["https://github.com/withastro/astro.git", link("")],
+    ["git@github.com:withastro/astro.git", link("")],
+    ["ssh://git@github.com/withastro/astro.git", link("")],
+    ["https://github.com/withastro/astro/pulls", link("pulls")],
+    ["https://github.com/withastro/astro/pulls?q=is%3Aopen", link("pulls")],
+    ["https://github.com/withastro/astro/branches/all", link("branches")],
+    ["https://github.com/withastro/astro/tags", link("tags")],
+    ["https://github.com/withastro/astro/releases/tag/v1", link("tags")],
+    ["https://github.com/withastro/astro/commits/main", link("commits")],
+    // Every other page of a repository is the repository.
+    ["https://github.com/withastro/astro/tree/main/packages", link("")],
+    ["https://github.com/withastro/astro/actions", link("")],
+    ["https://github.com/withastro/astro/constructor", link("")],
+    ["withastro/astro", link("", true)],
+    ["https://github.com/a/b.c", { owner: "a", repo: "b.c", page: "", isBare: false }],
+  ];
+  for (const [input, expected] of cases) assert.deepEqual(parseRepositoryInput(input), expected, input);
+});
+
+test("rejects what is not a repository", () => {
+  const inputs = [
+    "",
+    "astro",
+    "https://github.com",
+    "https://github.com/",
+    "https://github.com/withastro",
+    "https://gitlab.com/withastro/astro",
+    "https://example.com/github.com/withastro/astro",
+    "git@gitlab.com:withastro/astro.git",
+    "withastro/astro/pulls",
+    "withastro/astro#x",
+    "with astro/astro",
+    "-withastro/astro",
+    "~/code",
+    "./app",
+    "/code/app",
+    "C:/code",
+  ];
+  for (const input of inputs) assert.equal(parseRepositoryInput(input), null, input);
 });

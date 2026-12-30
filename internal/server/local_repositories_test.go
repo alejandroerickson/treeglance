@@ -308,6 +308,51 @@ func TestLocalListsTheRepositoriesItKnows(t *testing.T) {
 	}
 }
 
+func TestLocalKeepsARepositoryThatWasLookedAt(t *testing.T) {
+	world := newLocalWorld(t, nil)
+	type listing struct {
+		Repositories []knownRepository `json:"repositories"`
+	}
+	list := func() []knownRepository {
+		t.Helper()
+		return answer[listing](t, world.ask("GET", "/api/repositories", nil), http.StatusOK).Repositories
+	}
+	astro, err := pullrequest.ParseRepository("withastro", "astro")
+	check(t, err)
+
+	// One that GitHub does not answer for is not kept: a name with a slip in it stays off the list.
+	world.repositories.err = github.ErrNotFound
+	world.ask("GET", "/api/repositories/withastr/astro", nil)
+	if listed := list(); len(listed) != 0 {
+		t.Fatalf("repositories = %+v, want none", listed)
+	}
+
+	// One that it answers for is kept, as GitHub spells it, though no change of it was opened.
+	world.repositories.err = nil
+	world.repositories.contents = github.RepositoryContents{Repository: astro}
+	answer[map[string]any](t, world.ask("GET", "/api/repositories/WithAstro/ASTRO", nil), http.StatusOK)
+	answer[map[string]any](t, world.ask("GET", "/api/repositories/withastro/astro", nil), http.StatusOK)
+	if listed := list(); !reflect.DeepEqual(listed, []knownRepository{{Owner: "withastro", Repo: "astro"}}) {
+		t.Fatalf("repositories = %+v", listed)
+	}
+
+	// The one used last is first. What was opened long ago comes after what was looked at now,
+	// and a change of the same repository does not list it twice.
+	world.remembered(t, recent.Key{PullRequest: &recent.PullRequest{Owner: "cli", Repo: "cli", Number: 7}})
+	world.remembered(t, recent.Key{PullRequest: &recent.PullRequest{Owner: "withastro", Repo: "astro", Number: 9}})
+	if listed := list(); !reflect.DeepEqual(listed, []knownRepository{{Owner: "withastro", Repo: "astro"}, {Owner: "cli", Repo: "cli"}}) {
+		t.Fatalf("repositories = %+v", listed)
+	}
+	_, err = world.config.Recent.Add(recent.Entry{
+		Key: recent.Key{PullRequest: &recent.PullRequest{Owner: "cli", Repo: "cli", Number: 8}}, OpenedAt: time.Now().Add(time.Hour),
+		Preview: recent.NewPreview(pullrequest.Tree{}, nil),
+	})
+	check(t, err)
+	if listed := list(); !reflect.DeepEqual(listed, []knownRepository{{Owner: "cli", Repo: "cli"}, {Owner: "withastro", Repo: "astro"}}) {
+		t.Fatalf("repositories = %+v", listed)
+	}
+}
+
 func TestLocalSaysWhatARepositoryHolds(t *testing.T) {
 	world := newLocalWorld(t, nil)
 	repository, err := pullrequest.ParseRepository("L2Beat", "l2beat")

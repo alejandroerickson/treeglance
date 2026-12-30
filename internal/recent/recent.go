@@ -1,6 +1,8 @@
 // Package recent remembers the changes that were shown, newest first, in one
 // file of the person's own configuration. It holds what the opening page
 // lists: names, totals, and enough of the repository to draw a small map.
+// It also remembers the repositories that the person looked at, so that one
+// they went to by its link is still there when no change of it was opened.
 package recent
 
 import (
@@ -11,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +24,8 @@ import (
 const (
 	// EntriesMax is more than anybody scrolls through.
 	EntriesMax = 30
+	// RepositoriesMax is more than a list beside the page holds.
+	RepositoriesMax = 50
 	// PreviewFilesMax is more files than a map the size of a stamp can show.
 	PreviewFilesMax = 300
 	fileVersion     = 1
@@ -153,9 +158,29 @@ type Store struct {
 	mutex sync.Mutex
 }
 
+// Repository is one on GitHub that the person looked at.
+type Repository struct {
+	Owner string `json:"owner"`
+	Repo  string `json:"repo"`
+	// AddedAt is when it was first looked at. Looking again does not change it,
+	// so a list in this order does not move under the person.
+	AddedAt time.Time `json:"addedAt"`
+}
+
+func (repository Repository) isValid() bool {
+	_, err := pullrequest.ParseRepository(repository.Owner, repository.Repo)
+	return err == nil
+}
+
+func (repository Repository) isSameAs(other Repository) bool {
+	return strings.EqualFold(repository.Owner, other.Owner) && strings.EqualFold(repository.Repo, other.Repo)
+}
+
 type file struct {
 	Version int     `json:"version"`
 	Entries []Entry `json:"entries"`
+	// Repositories is newest first. A file from before they were kept has none.
+	Repositories []Repository `json:"repositories,omitempty"`
 }
 
 // NewStore keeps the list at path, which need not exist yet.
@@ -165,7 +190,36 @@ func NewStore(path string) *Store { return &Store{path: path} }
 func (store *Store) List() ([]Entry, error) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
-	return store.read()
+	saved, err := store.read()
+	return saved.Entries, err
+}
+
+// Repositories returns the repositories that were looked at, newest first.
+func (store *Store) Repositories() ([]Repository, error) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	saved, err := store.read()
+	return saved.Repositories, err
+}
+
+// AddRepository puts repository first, unless it is there already: then
+// nothing is written. The oldest make room for it.
+func (store *Store) AddRepository(repository Repository) error {
+	if !repository.isValid() {
+		return errors.New("recent: not a repository on GitHub")
+	}
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	saved, err := store.read()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(saved.Repositories, repository.isSameAs) {
+		return nil
+	}
+	saved.Repositories = append([]Repository{repository}, saved.Repositories...)
+	saved.Repositories = saved.Repositories[:min(len(saved.Repositories), RepositoriesMax)]
+	return store.write(saved)
 }
 
 // Add puts entry first, in place of an older one with the same key, and
@@ -191,38 +245,43 @@ func without(entries []Entry, key Key) []Entry {
 	return slices.DeleteFunc(slices.Clone(entries), func(entry Entry) bool { return entry.Key.Equal(key) })
 }
 
+// change edits the entries and leaves the repositories as they are.
 func (store *Store) change(edit func(entries []Entry) []Entry) error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
-	entries, err := store.read()
+	saved, err := store.read()
 	if err != nil {
 		return err
 	}
-	return store.write(edit(entries))
+	saved.Entries = edit(saved.Entries)
+	return store.write(saved)
 }
 
 // read treats a file it cannot make sense of as empty: the list is a
 // convenience, and the next change replaces it.
-func (store *Store) read() ([]Entry, error) {
+func (store *Store) read() (file, error) {
+	empty := file{Version: fileVersion}
 	info, err := os.Stat(store.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return empty, nil
 	}
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	if info.Size() > fileBytesMax {
-		return nil, nil
+		return empty, nil
 	}
 	content, err := os.ReadFile(store.path)
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	saved := file{}
 	if err := json.Unmarshal(content, &saved); err != nil || saved.Version != fileVersion {
-		return nil, nil
+		return empty, nil
 	}
-	return slices.DeleteFunc(saved.Entries, func(entry Entry) bool { return !entry.isValid() }), nil
+	saved.Entries = slices.DeleteFunc(saved.Entries, func(entry Entry) bool { return !entry.isValid() })
+	saved.Repositories = slices.DeleteFunc(saved.Repositories, func(repository Repository) bool { return !repository.isValid() })
+	return saved, nil
 }
 
 func (entry Entry) isValid() bool {
@@ -238,8 +297,9 @@ func (entry Entry) isValid() bool {
 
 // write replaces the file in one step, readable by its owner only: it names
 // private repositories and their files.
-func (store *Store) write(entries []Entry) error {
-	content, err := json.Marshal(file{Version: fileVersion, Entries: entries})
+func (store *Store) write(saved file) error {
+	saved.Version = fileVersion
+	content, err := json.Marshal(saved)
 	if err != nil {
 		return err
 	}

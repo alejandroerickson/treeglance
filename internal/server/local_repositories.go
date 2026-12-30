@@ -283,19 +283,27 @@ type knownRepository struct {
 	Folders int `json:"folders"`
 }
 
-// listRepositories answers with the repositories on the list of what was
-// opened, the one opened last first.
+// usedRepository is one time a repository was used: a change of it was
+// opened, or its lists were read.
+type usedRepository struct {
+	repository pullrequest.Repository
+	// isFromGitHub is false for the origin of a folder, which is spelled as
+	// somebody typed it. Everything else has GitHub's casing.
+	isFromGitHub bool
+	// folder is the checkout that was opened, "" for anything else.
+	folder string
+	at     time.Time
+}
+
+// listRepositories answers with the repositories that a change was opened
+// of, and the ones whose lists were read, the one used last first.
 func (server *LocalServer) listRepositories(request *http.Request) (any, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), requestTimeout)
 	defer cancel()
 	entries := server.recentEntries()
 	_, folderRepositories := server.recentFolders(ctx, entries)
-	listed := make([]knownRepository, 0, len(entries))
-	// hasGitHubCasing is set once a pull request or a comparison named the
-	// repository: those have GitHub's casing, and an origin has what somebody typed.
-	hasGitHubCasing := make([]bool, 0, len(entries))
-	indexByName := make(map[string]int, len(entries))
-	countedFolders := make(map[string]struct{}, len(entries))
+	lookedAt := server.lookedAtRepositories()
+	used := make([]usedRepository, 0, len(entries)+len(lookedAt))
 	for _, entry := range entries {
 		var repository pullrequest.Repository
 		var err error
@@ -315,24 +323,52 @@ func (server *LocalServer) listRepositories(request *http.Request) (any, error) 
 		if err != nil {
 			continue
 		}
-		name := strings.ToLower(repository.String())
+		used = append(used, usedRepository{repository: repository, isFromGitHub: isFromGitHub, folder: entry.Folder, at: entry.OpenedAt})
+	}
+	for _, looked := range lookedAt {
+		repository, err := pullrequest.ParseRepository(looked.Owner, looked.Repo)
+		if err != nil {
+			continue
+		}
+		used = append(used, usedRepository{repository: repository, isFromGitHub: true, at: looked.AddedAt})
+	}
+	// Each of the two lists is newest first already: this weaves them.
+	slices.SortStableFunc(used, func(left usedRepository, right usedRepository) int { return right.at.Compare(left.at) })
+
+	listed := make([]knownRepository, 0, len(used))
+	// hasGitHubCasing is set once something other than a folder named the repository.
+	hasGitHubCasing := make([]bool, 0, len(used))
+	indexByName := make(map[string]int, len(used))
+	countedFolders := make(map[string]struct{}, len(used))
+	for _, one := range used {
+		name := strings.ToLower(one.repository.String())
 		index, isListed := indexByName[name]
 		if !isListed {
 			index = len(listed)
 			indexByName[name] = index
-			listed = append(listed, knownRepository{Owner: repository.Owner(), Repo: repository.Name()})
-			hasGitHubCasing = append(hasGitHubCasing, isFromGitHub)
-		} else if isFromGitHub && !hasGitHubCasing[index] {
-			listed[index].Owner, listed[index].Repo, hasGitHubCasing[index] = repository.Owner(), repository.Name(), true
+			listed = append(listed, knownRepository{Owner: one.repository.Owner(), Repo: one.repository.Name()})
+			hasGitHubCasing = append(hasGitHubCasing, one.isFromGitHub)
+		} else if one.isFromGitHub && !hasGitHubCasing[index] {
+			listed[index].Owner, listed[index].Repo, hasGitHubCasing[index] = one.repository.Owner(), one.repository.Name(), true
 		}
-		if _, isCounted := countedFolders[entry.Folder]; entry.Folder != "" && !isCounted {
-			countedFolders[entry.Folder] = struct{}{}
+		if _, isCounted := countedFolders[one.folder]; one.folder != "" && !isCounted {
+			countedFolders[one.folder] = struct{}{}
 			listed[index].Folders++
 		}
 	}
 	return struct {
 		Repositories []knownRepository `json:"repositories"`
 	}{listed}, nil
+}
+
+// lookedAtRepositories is the list of repositories whose lists were read,
+// empty when it cannot be read: the picker is of use without it.
+func (server *LocalServer) lookedAtRepositories() []recent.Repository {
+	repositories, err := server.config.Recent.Repositories()
+	if err != nil {
+		server.logger.Warn("reading the repositories that were looked at failed", "error", err)
+	}
+	return repositories
 }
 
 // recentEntries is the list, empty when it cannot be read: the picker is of
@@ -428,6 +464,12 @@ func (server *LocalServer) repositoryContents(request *http.Request, repository 
 	contents, err := server.config.Repositories.Contents(ctx, repository)
 	if err != nil {
 		return nil, describeGitHubFailure(ctx, err)
+	}
+	// A repository that somebody went to by its link is on the list the next
+	// time, whether or not they opened a change of it.
+	looked := recent.Repository{Owner: contents.Repository.Owner(), Repo: contents.Repository.Name(), AddedAt: time.Now()}
+	if err := server.config.Recent.AddRepository(looked); err != nil {
+		server.logger.Warn("remembering a repository failed", "repository", repository.String(), "error", err)
 	}
 	return newRepositoryResponse(contents), nil
 }

@@ -411,8 +411,9 @@ the pull request's head and merge base and fetches them if they are new.
 The picker lists what a repository holds, so that the reader can choose what
 to compare. A repository here is one on GitHub.com, named `owner/repo`.
 
-`GET /api/repositories` answers with the repositories on the list of what was
-opened before, the one opened last first, each once whatever the casing:
+`GET /api/repositories` answers with the repositories that a change was
+opened of, and the ones that somebody looked at, the one used last first, each
+once whatever the casing:
 
 ```jsonc
 { "repositories": [ { "owner": "l2beat", "repo": "l2beat", "folders": 2 } ] }
@@ -424,6 +425,12 @@ repository that its `origin` remote points at, when that is on github.com
 `ssh://git@github.com/o/r(.git)`). `folders` counts the folders on the list
 that belong to it. A folder whose `origin` is elsewhere, or that has none, is in
 no repository and stays on the list of what was opened.
+
+A repository is looked at when `GET /api/repositories/{owner}/{repo}` answers
+with what it holds. From then on it is on this list, with the time of that
+first answer, so one that somebody went to by its link is there the next time
+though no change of it was opened. Fifty are kept, and the oldest make room.
+One that GitHub does not answer for is not kept.
 
 `GET /api/repositories/{owner}/{repo}` asks GitHub, with one request, and
 answers:
