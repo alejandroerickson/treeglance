@@ -24,7 +24,7 @@ import { isGround, isThemeChoice, Settings } from "./settings.ts";
  */
 declare const GITHUB_CLIENT_ID: string;
 declare const GITHUB_APP_SLUG: string;
-const HOMEPAGE = "https://github.com/alejandroerickson/wtreef";
+const HOMEPAGE = "https://github.com/alejandroerickson/treeglance";
 const USER_AGENT = "treeglance";
 /** Where the program serves the license and the notices (NOTICE.md). */
 const LICENSES_PATH = "/licenses.txt";

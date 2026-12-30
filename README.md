@@ -4,7 +4,7 @@ See a whole change at a glance: every file of a pull request or a branch on
 one map, as large as the lines it changed, with the rest of the repository
 around it.
 
-![A pull request to Astro in Tree Glance: a map of the repository with the 118 files that changed in it. New files are green and glossy, deleted ones red and striped, and edited ones shade from green through gray to red. Untouched files are dark gray around them. A panel on the right lists the changed files.](https://raw.githubusercontent.com/alejandroerickson/wtreef/main/docs/screenshot.png)
+![A pull request to Astro in Tree Glance: a map of the repository with the 118 files that changed in it. New files are green and glossy, deleted ones red and striped, and edited ones shade from green through gray to red. Untouched files are dark gray around them. A panel on the right lists the changed files.](https://raw.githubusercontent.com/alejandroerickson/treeglance/main/docs/screenshot.png)
 
 Tree Glance runs on your own computer, and stays running. You paste a pull
 request's link, or drop a folder on the page, and fly over the map. git
@@ -25,8 +25,8 @@ later; Node is only used to build.
 ### macOS, Linux and WSL
 
 ```sh
-git clone https://github.com/alejandroerickson/wtreef.git
-cd wtreef
+git clone https://github.com/alejandroerickson/treeglance.git
+cd treeglance
 npm ci
 node build.mjs
 sudo make install          # copies bin/treeglance to /usr/local/bin
@@ -48,8 +48,8 @@ gets their own Tree Glance, with their own GitHub login, at an address of its ow
 In PowerShell:
 
 ```powershell
-git clone https://github.com/alejandroerickson/wtreef.git
-cd wtreef
+git clone https://github.com/alejandroerickson/treeglance.git
+cd treeglance
 npm ci
 node build.mjs
 $folder = "$env:LOCALAPPDATA\Programs\treeglance"

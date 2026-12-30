@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Tree Glance as an app: its own window, with Tree Glance's program and git inside it.",
-  "homepage": "https://github.com/alejandroerickson/wtreef",
+  "homepage": "https://github.com/alejandroerickson/treeglance",
   "author": "Alejandro Erickson",
   "license": "MIT",
   "main": "dist/main.cjs",
