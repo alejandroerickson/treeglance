@@ -57,6 +57,6 @@
     "dmg": {
       "title": "Tree Glance ${version}"
     },
-    "artifactName": "TreeGlance-${version}-${arch}.${ext}"
+    "artifactName": "TreeGlance-${arch}.${ext}"
   }
 }

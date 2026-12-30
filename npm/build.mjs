@@ -22,7 +22,10 @@ const TARGETS = [
 const SCOPE = "@treeglance";
 const OUTPUT = "bin/npm";
 const LICENSE = "MIT";
-const DESCRIPTION = "See where your branch changes a codebase: a treemap of the repository with the changed files lit up.";
+const DESCRIPTION = "See a whole change at a glance: every file of a pull request or a branch on one map of the repository.";
+/** Where the code is. npmjs.com also reads the README's pictures from there. */
+const REPOSITORY = "https://github.com/alejandroerickson/treeglance";
+const WHERE = { repository: { type: "git", url: `git+${REPOSITORY}.git` }, homepage: `${REPOSITORY}#readme`, bugs: { url: `${REPOSITORY}/issues` } };
 
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
@@ -50,6 +53,7 @@ for (const target of TARGETS) {
     version,
     description: `The ${target.os} ${target.cpu} binary of Tree Glance.`,
     license: LICENSE,
+    ...WHERE,
     os: [target.os],
     cpu: [target.cpu],
     preferUnplugged: true,
@@ -69,6 +73,7 @@ writeJson(join(main, "package.json"), {
   version,
   description: DESCRIPTION,
   license: LICENSE,
+  ...WHERE,
   bin: { treeglance: "bin/treeglance.cjs" },
   engines: { node: ">=18" },
   optionalDependencies: Object.fromEntries(TARGETS.map((target) => [`${SCOPE}/${target.os}-${target.cpu}`, version])),

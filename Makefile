@@ -3,7 +3,7 @@
 
 PREFIX ?= /usr/local
 
-.PHONY: build web server install linux npm npm-publish app app-package test check dev dev-local clean
+.PHONY: build web server install linux npm npm-publish downloads app app-package app-certificate test check dev dev-local clean
 
 build:
 	node build.mjs
@@ -26,6 +26,9 @@ linux: web
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 node build.mjs server bin/treeglance-linux-amd64
 
 # npm packages for `npx treeglance`: see npm/build.mjs. Publishing is manual.
+# Publish exactly what one `make npm` staged: checksums.json in the main
+# package pins that build's programs. Nobody has published under these names
+# yet, so check that they are free before the first time.
 npm: web
 	@test -n "$(VERSION)" || (echo "usage: make npm VERSION=x.y.z" >&2; exit 2)
 	node npm/build.mjs $(VERSION)
@@ -33,6 +36,16 @@ npm: web
 npm-publish:
 	for package in bin/npm/*-*; do npm publish --access public "$$package" || exit 1; done
 	npm publish bin/npm/treeglance
+
+# What people download from GitHub's release page, in bin/downloads: the
+# program for each system, the Mac app, install.sh and their checksums. See
+# downloads.mjs. It needs a Mac, for the app, and `npm ci` in desktop/.
+# Pushing a tag like v0.1.0 runs this on GitHub and publishes the release:
+# .github/workflows/release.yml. The app is built in bin/app, not where
+# `make app` builds, so that an app that is open is left alone.
+downloads: npm
+	TREEGLANCE_VERSION=$(VERSION) TREEGLANCE_APP_OUT="$(CURDIR)/bin/app" node desktop/scripts/build.mjs package
+	node downloads.mjs bin/app/TreeGlance-arm64.dmg
 
 # The desktop app, with the page, the program and git inside it: see
 # desktop/README.md. `npm ci` in desktop/ comes first; it brings Electron.
@@ -43,9 +56,15 @@ app:
 app-package:
 	node desktop/scripts/build.mjs package
 
+# A certificate of this Mac's own, made once. `make app` signs with it from
+# then on, and the Keychain stops asking after every build: see
+# desktop/scripts/signing.mjs.
+app-certificate:
+	node desktop/scripts/signing.mjs
+
 test:
 	go test ./...
-	node --test 'web/src/**/*.test.ts' 'npm/**/*.test.cjs' 'desktop/src/**/*.test.ts'
+	node --test 'web/src/**/*.test.ts' 'npm/**/*.test.cjs' 'desktop/src/**/*.test.ts' 'desktop/scripts/*.test.mjs'
 
 # The app's code is checked where Electron is installed, which its types come from.
 check:

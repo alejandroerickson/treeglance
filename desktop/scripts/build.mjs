@@ -6,6 +6,8 @@
 //   node desktop/scripts/build.mjs parts      only the parts, for `npx electron .` in desktop/
 //
 // GOARCH builds for the other chip (amd64 for an Intel Mac).
+// TREEGLANCE_VERSION names the release a build is for, as 0.1.0: the app and
+// the program inside it then both say so.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -13,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fetchGit } from "./fetch-git.mjs";
+import { CERTIFICATE, hasCertificate, signApp } from "./signing.mjs";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(DESKTOP, "..");
@@ -67,5 +70,14 @@ await esbuild.build({
 if (what === "parts") process.exit(0);
 
 // TREEGLANCE_APP_OUT names another folder than out/: building replaces the app in it, which must not be one that is open.
-const elsewhere = process.env.TREEGLANCE_APP_OUT ? [`--config.directories.output=${resolve(process.env.TREEGLANCE_APP_OUT)}`] : [];
-run(join(DESKTOP, "node_modules", ".bin", "electron-builder"), ["--mac", what === "package" ? "dmg" : "dir", what === "package" ? "zip" : "", `--${chip}`, "--publish", "never", ...elsewhere].filter(Boolean), { cwd: DESKTOP });
+const out = process.env.TREEGLANCE_APP_OUT ? resolve(process.env.TREEGLANCE_APP_OUT) : join(DESKTOP, "out");
+const version = process.env.TREEGLANCE_VERSION ? [`--config.extraMetadata.version=${process.env.TREEGLANCE_VERSION}`] : [];
+run(join(DESKTOP, "node_modules", ".bin", "electron-builder"), ["--mac", what === "package" ? "dmg" : "dir", what === "package" ? "zip" : "", `--${chip}`, "--publish", "never", `--config.directories.output=${out}`, ...version].filter(Boolean), { cwd: DESKTOP });
+
+// The app that stays on this Mac is signed with the Mac's own certificate, if
+// it has one, so that the Keychain takes each build for the same program: see
+// signing.mjs. What people download is not: no other Mac knows that certificate.
+if (what === "folder" && hasCertificate()) {
+  signApp(join(out, chip === "arm64" ? "mac-arm64" : "mac", "Tree Glance.app"));
+  console.log(`signed with "${CERTIFICATE}"`);
+}

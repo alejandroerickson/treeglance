@@ -5,6 +5,8 @@ program, git and Chrome's engine inside it. Nothing is installed first, no
 terminal is opened, and nothing keeps running after the last window closes.
 
 It is built for the Mac so far. Windows and Linux are next.
+[`INSTALL.md`](../INSTALL.md#the-mac-app) says how to download and open it.
+This page is about how it is made.
 
 ## What is inside
 
@@ -32,7 +34,7 @@ npm ci                  # at the top of the repository
 cd desktop && npm ci    # brings Electron, about 250 MB
 cd ..
 make app                # desktop/out/mac-arm64/Tree Glance.app, to try it
-make app-package        # desktop/out/TreeGlance-<version>-arm64.dmg and .zip
+make app-package        # desktop/out/TreeGlance-arm64.dmg and .zip
 ```
 
 Building replaces the app in `desktop/out`, so quit it first. To build while
@@ -41,6 +43,36 @@ it is open, `TREEGLANCE_APP_OUT=<folder> make app` builds into another folder.
 `GOARCH=amd64 make app` builds for an Intel Mac. `make test` runs the app's
 tests with the others; `make check` checks its types once `desktop/` has its
 `npm ci`.
+
+### So that the Keychain does not ask after every build
+
+A build is signed by nobody, so every build is another program to macOS, and
+the Keychain asks again before the app may read its own GitHub login ("Tree
+Glance wants to use your confidential information stored in Tree Glance Safe
+Storage"). The Keychain lets in the program that stored the key, and tells
+programs apart by their signature.
+
+```sh
+make app-certificate    # once
+```
+
+makes a certificate of this Mac's own, and `make app` signs with it from then
+on. Every build is then the same program to the Keychain: it asks once more,
+and **Always Allow** holds after that.
+
+The certificate vouches for nothing. No other Mac knows it and macOS does not
+trust it, so `make app-package` and the releases do not use it. It is kept in
+a keychain of its own, `~/Library/Keychains/treeglance-signing.keychain-db`,
+whose password is in your login keychain as "Tree Glance signing keychain".
+`node desktop/scripts/signing.mjs remove` takes both away.
+
+### Releases
+
+Pushing a tag like `v0.1.0` builds what people download and publishes it:
+`.github/workflows/release.yml` runs `make downloads` on a Mac, tries each
+program on the system it is for, and puts them on the release's page with the
+app's `.dmg`. `make downloads VERSION=0.1.0` does the building here, into
+`bin/downloads`.
 
 ## Signing in to GitHub
 
@@ -99,16 +131,12 @@ build as "Use a token instead", for organizations that let no app in.
 
 ## Before it goes to other people
 
-- **Signing.** The build is signed for this computer only. For macOS to open
-  it elsewhere without a warning it needs an Apple developer certificate and
-  Apple's check (notarization); `electron-builder` does both once the
-  certificate is there. Until then, each new build asks for the Keychain
-  again ("Tree Glance wants to use your confidential information stored in
-  Tree Glance Safe Storage"), because macOS takes it for another program:
-  the Keychain lets in the program that stored the key, and tells programs
-  apart by their signature. "Always Allow" lasts until the next build. A
-  build signed with the same certificate as the one before is the same
-  program to the Keychain, and is not asked again.
+- **Signing.** The download is signed by nobody. macOS refuses to open it
+  the first time, and [`INSTALL.md`](../INSTALL.md#the-mac-app) says how to
+  let it. For macOS to open it without that, it needs an Apple developer
+  certificate and Apple's check (notarization); `electron-builder` does both
+  once the certificate is there. Until then the Keychain also asks once after
+  each new version, because macOS takes each for another program.
 - **Updates.** The app does not update itself yet. On a Mac that also needs
   the signature.
 

@@ -7,8 +7,9 @@ import (
 	"strings"
 )
 
-// version is the npm release this binary was built for. npm/build.mjs sets
-// it through the linker; other builds leave it empty.
+// version is the release this binary was built for. A release's build sets
+// it through the linker (npm/build.mjs, and build.mjs with TREEGLANCE_VERSION);
+// other builds leave it empty.
 var version = ""
 
 const shortRevisionLength = 12

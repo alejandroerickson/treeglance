@@ -5,13 +5,20 @@
 //   node build.mjs server [file]      the program only, with web/dist inside it
 //
 // GOOS and GOARCH build for another system, as they do for Go.
+// TREEGLANCE_VERSION names the release a build is for, as 0.1.0. Without it
+// the program says it is a development build.
 
 import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+const version = process.env.TREEGLANCE_VERSION ?? "";
+if (version !== "" && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
+  console.error(`build.mjs: TREEGLANCE_VERSION must be semver like 0.1.0, got "${version}"`);
+  process.exit(2);
+}
 /** The GitHub client speaks HTTP/1.1, so leave out net/http's HTTP/2 (~550 KB). */
-const GO_FLAGS = ["-trimpath", "-tags=nethttpomithttp2", "-ldflags=-s -w"];
+const GO_FLAGS = ["-trimpath", "-tags=nethttpomithttp2", `-ldflags=-s -w${version === "" ? "" : ` -X main.version=${version}`}`];
 const DIST = "web/dist";
 /** Minifying drops comments, so the notice that goes with every copy of the page is put back on top. */
 const NOTICE = "/*! Tree Glance. MIT License. Copyright (c) 2026 Mateusz Radomski, Copyright (c) 2026 Alejandro Erickson. The whole license and the notices: /licenses.txt */";
