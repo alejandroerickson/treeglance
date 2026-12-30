@@ -66,9 +66,19 @@ func TestFetchLogin(t *testing.T) {
 	if login, err := client.FetchLogin(context.Background()); err != nil || login != "octocat" || fake.treePath != "/user" {
 		t.Fatalf("login %q from %s, error %v", login, fake.treePath, err)
 	}
+	// The name does not change while the token is the same, so GitHub is asked for it once.
+	if login, err := client.FetchLogin(context.Background()); err != nil || login != "octocat" || fake.treeRequests.Load() != 1 {
+		t.Fatalf("asked again: login %q, error %v, %d requests", login, err, fake.treeRequests.Load())
+	}
 	body = `{}`
-	if _, err := client.FetchLogin(context.Background()); !errors.Is(err, ErrUpstream) {
+	other, _ := newTestClient(t, fake, 4)
+	if _, err := other.FetchLogin(context.Background()); !errors.Is(err, ErrUpstream) {
 		t.Fatalf("no login: error = %v, want ErrUpstream", err)
+	}
+	// A name that did not come is asked for again.
+	body = `{"login":"octocat","id":1}`
+	if login, err := other.FetchLogin(context.Background()); err != nil || login != "octocat" {
+		t.Fatalf("after a failure: login %q, error %v", login, err)
 	}
 }
 

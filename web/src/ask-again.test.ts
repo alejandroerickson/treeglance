@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ASK_EVERY_MS, ASK_OFTEN_FOR_MS, type AskAgainClock, createAskAgain } from "./ask-again.ts";
+import { ASK_APART_MS, ASK_EVERY_MS, ASK_OFTEN_FOR_MS, type AskAgainClock, createAskAgain, FAILURES_MAX } from "./ask-again.ts";
 
 interface Stand {
   readonly clock: AskAgainClock;
@@ -78,6 +78,7 @@ test("coming back to the window asks, and goes on once there is something", asyn
   assert.deepEqual([hub.asked, went], [1, []]);
 
   hub.answer = "the list";
+  window.pass(ASK_APART_MS);
   window.front();
   await settle();
   assert.deepEqual([hub.asked, went], [2, ["the list"]]);
@@ -111,6 +112,7 @@ test("once GitHub's page was opened it asks every few seconds, for a while", asy
   }
   const asked = hub.asked;
   assert.ok(asked < ASK_OFTEN_FOR_MS / ASK_EVERY_MS + 1, `it stops after a while: ${asked}`);
+  assert.ok(asked <= 36, `one opening of GitHub's page costs it at most 36 requests: ${asked}`);
   window.pass(ASK_OFTEN_FOR_MS);
   await settle();
   assert.equal(hub.asked, asked);
@@ -153,6 +155,12 @@ test("it asks once at a time", async () => {
   assert.equal(asked, 1, "the answer that is on its way says the same");
   answer(null);
   await settle();
+  // A window that says three times in a row that it came to the front is answered once.
+  window.front();
+  window.front();
+  assert.equal(asked, 1, "and so does one that just came");
+  window.pass(ASK_APART_MS);
+  window.front();
   window.front();
   assert.equal(asked, 2);
 });
@@ -189,7 +197,47 @@ test("an answer that did not come is no answer yet", async () => {
   window.front();
   await settle();
   assert.deepEqual(went, []);
+  window.pass(ASK_APART_MS);
   window.front();
   await settle();
   assert.deepEqual(went, ["the list"]);
+});
+
+test("it stops asking often once asking has failed twice in a row", async () => {
+  const window = stand();
+  let asked = 0;
+  let isFailing = true;
+  const went: string[] = [];
+  const ask = (): Promise<string | null> => {
+    asked += 1;
+    return isFailing ? Promise.reject(new Error("GitHub says to wait")) : Promise.resolve(null);
+  };
+  const again = createAskAgain(ask, (value) => went.push(value), window.clock);
+  again.often();
+  for (let tick = 0; tick < 10; tick++) {
+    window.pass(ASK_EVERY_MS);
+    await settle();
+  }
+  assert.equal(asked, FAILURES_MAX, "GitHub is not asked on while it cannot answer");
+
+  // Coming back to the window still asks, once each time.
+  window.front();
+  await settle();
+  assert.equal(asked, FAILURES_MAX + 1);
+
+  // Opening GitHub's page again starts over, and one failure among answers does not end it.
+  isFailing = false;
+  again.often();
+  window.pass(ASK_EVERY_MS);
+  await settle();
+  isFailing = true;
+  window.pass(ASK_EVERY_MS);
+  await settle();
+  isFailing = false;
+  for (let tick = 0; tick < 3; tick++) {
+    window.pass(ASK_EVERY_MS);
+    await settle();
+  }
+  assert.equal(asked, FAILURES_MAX + 1 + 5);
+  assert.deepEqual(went, []);
 });

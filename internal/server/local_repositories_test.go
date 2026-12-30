@@ -476,6 +476,7 @@ func TestLocalSaysWhatARepositoryHolds(t *testing.T) {
 		"no login":     {&Problem{Code: "no_login", Status: http.StatusUnauthorized, Title: "Tree Glance has no GitHub login to use.", Advice: "Run `gh auth login`."}, http.StatusUnauthorized, "no_login"},
 		"no access":    {&Problem{Code: "not_found", Status: http.StatusNotFound, Title: "octocat can't read l2beat/l2beat.", Advice: "It is private."}, http.StatusNotFound, "not_found"},
 		"rate limited": {&github.RateLimitError{RetryAfterSeconds: 300}, http.StatusBadGateway, "github_error"},
+		"held back":    {&github.RateLimitError{RetryAfterSeconds: 30, HeldBack: true}, http.StatusBadGateway, "github_error"},
 		"GitHub fails": {github.ErrUpstream, http.StatusBadGateway, "github_error"},
 		"anything":     {errors.New("exec: gh: not found"), http.StatusInternalServerError, "local_error"},
 	}

@@ -396,7 +396,10 @@ function becameReadable(repository: RepositoryName): () => Promise<true | null> 
   return async () => {
     if (!(await wasUnreadable)) return null;
     const answer = await fetchRepository(repository);
-    return answer.kind === "done" ? true : null;
+    if (answer.kind === "done") return true;
+    // Anything but "not yet" is not finding out, which ends the asking.
+    if (answer.problem.code !== NO_ACCESS) throw new Error(answer.problem.code);
+    return null;
   };
 }
 

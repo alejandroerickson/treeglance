@@ -356,7 +356,7 @@ func (client *Client) fetchRepositoryPage(
 	if !client.allowPrivate && repository != nil && repository.IsPrivate != nil && *repository.IsPrivate {
 		return nil, ErrNotFound
 	}
-	if err := classifyGraphQLErrors(decoded.Errors, header, time.Now()); err != nil {
+	if err := client.classifyGraphQL(decoded.Errors, header); err != nil {
 		client.logGraphQLErrors(id, decoded.Errors, err)
 		return nil, err
 	}
@@ -390,8 +390,7 @@ func (client *Client) postGraphQLInto(ctx context.Context, request graphqlReques
 	httpRequest.Header.Set("Accept", "application/json")
 	response, err := client.send(httpRequest)
 	if err != nil {
-		client.logger.Warn("github request failed", "operation", graphqlOperationName, "error", err)
-		return nil, upstreamError(graphqlOperationName, "transport: "+err.Error())
+		return nil, client.notSent(graphqlOperationName, err)
 	}
 	defer client.finish(response)
 	if err := client.checkStatus(response, graphqlOperationName); err != nil {

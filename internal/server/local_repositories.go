@@ -602,6 +602,8 @@ func describeGitHubFailure(ctx context.Context, err error) error {
 func describeGitHubError(err error) *Problem {
 	rateLimit := &github.RateLimitError{}
 	switch {
+	case errors.As(err, &rateLimit) && rateLimit.HeldBack:
+		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "Tree Glance asked GitHub a lot in the last minute, and holds back.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
 	case errors.As(err, &rateLimit):
 		return &Problem{Code: "github_error", Status: http.StatusBadGateway, Title: "GitHub asks Tree Glance to wait.", Advice: "Try again in " + minutes(rateLimit.RetryAfterSeconds) + "."}
 	case errors.Is(err, github.ErrUpstream):

@@ -48,8 +48,7 @@ func (client *Client) FetchTree(
 	request.Header.Set("X-GitHub-Api-Version", restAPIVersion)
 	response, err := client.send(request)
 	if err != nil {
-		client.logger.Warn("github request failed", "operation", treeOperationName, "error", err)
-		return pullrequest.Tree{}, upstreamError(treeOperationName, "transport: "+err.Error())
+		return pullrequest.Tree{}, client.notSent(treeOperationName, err)
 	}
 	defer client.finish(response)
 	if err := client.checkStatus(response, treeOperationName); err != nil {

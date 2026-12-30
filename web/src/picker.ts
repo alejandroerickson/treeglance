@@ -466,7 +466,10 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
       dropAccessNotice();
       const ask = async (): Promise<Answer<Repository> | null> => {
         const next = await fetchRepository(repository);
-        return next.kind === "done" ? next : null;
+        if (next.kind === "done") return next;
+        // Anything but "not yet" is not finding out, which ends the asking.
+        if (next.problem.code !== NO_ACCESS) throw new Error(next.problem.code);
+        return null;
       };
       const notice = createAccessNotice(answer.problem, appBridge, ask, (next) => {
         if (loaded.onGitHub !== answer) return;
@@ -498,8 +501,9 @@ export function createPicker(host: PickerHost, opened: readonly KnownRepository[
     const ask = async (): Promise<Answer<Account> | null> => {
       if (!place.account) return null;
       const next = await fetchAccount();
+      if (next.kind === "problem") throw new Error(next.problem.code);
       // The order follows what was pushed last, which is no reason to draw the list again.
-      return next.kind === "done" && names(next.value) !== names(shown.value) ? next : null;
+      return names(next.value) !== names(shown.value) ? next : null;
     };
     const again = createAskAgain(ask, (next) => {
       if (account !== shown) return;

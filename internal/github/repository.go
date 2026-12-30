@@ -202,7 +202,7 @@ func (client *Client) FetchRepositoryContents(ctx context.Context, repository pu
 	if !client.allowPrivate && found != nil && found.IsPrivate != nil && *found.IsPrivate {
 		return RepositoryContents{}, ErrNotFound
 	}
-	if err := classifyGraphQLErrors(decoded.Errors, header, time.Now()); err != nil {
+	if err := client.classifyGraphQL(decoded.Errors, header); err != nil {
 		if !errors.Is(err, ErrNotFound) {
 			for _, graphqlErr := range decoded.Errors[:min(len(decoded.Errors), graphqlErrorsLoggedMax)] {
 				client.logger.Warn("github GraphQL error", "repository", repository.String(), "type", graphqlErr.Type, "message", graphqlErr.Message)

@@ -91,7 +91,12 @@ export function createAccessStep(bridge: AppBridge, login: AppLogin, onDone: () 
   waiting.setAttribute("role", "status");
   waiting.hidden = true;
 
-  const again = createAskAgain(async () => ((await bridge.access()) === "some" ? true : null), onDone);
+  const again = createAskAgain(async () => {
+    const access = await bridge.access();
+    // Not finding out ends the asking: GitHub may have said to wait.
+    if (access === "unknown") throw new Error("GitHub did not say");
+    return access === "some" ? true : null;
+  }, onDone);
   choose.addEventListener("click", () => {
     // The app opens it in the person's browser, where they are signed in to GitHub.
     window.open(login.installAddress, "_blank", "noopener");

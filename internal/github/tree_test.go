@@ -122,8 +122,10 @@ func TestFetchTreeStatusMapping(t *testing.T) {
 	if _, err := client.FetchTree(context.Background(), repository, sha, nil); !errors.As(err, &rateLimit) {
 		t.Fatalf("403 error = %v, want RateLimitError", err)
 	}
+	// Another client: this one sends nothing for the minute that GitHub named.
 	status.Store(http.StatusBadGateway)
-	if _, err := client.FetchTree(context.Background(), repository, sha, nil); !errors.Is(err, ErrUpstream) {
+	other, _ := newTestClient(t, fake, 4)
+	if _, err := other.FetchTree(context.Background(), repository, sha, nil); !errors.Is(err, ErrUpstream) {
 		t.Fatalf("502 error = %v, want ErrUpstream", err)
 	}
 }

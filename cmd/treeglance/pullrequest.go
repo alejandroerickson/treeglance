@@ -19,7 +19,14 @@ import (
 	"treeglance/internal/server"
 )
 
-const localGitHubConcurrency = 4
+const (
+	localGitHubConcurrency = 4
+	// localGitHubPerMinuteMax is far above what one person does (a list is one
+	// request, a pull request two) and, kept up for an hour, still under the
+	// 5,000 requests that GitHub gives a login. Whatever goes wrong in Tree
+	// Glance or in a page that asks it, GitHub gets no more than this.
+	localGitHubPerMinuteMax = 60
+)
 
 // pullRequests reads them: what and where each is from GitHub, and its files
 // with git. GitHub's own file list stops at 3000 files, and its tree at
@@ -74,6 +81,7 @@ func (source *pullRequests) login(ctx context.Context) (*github.Client, string, 
 			ConcurrencyMax: localGitHubConcurrency,
 			RequestTimeout: githubRequestTimeout,
 			AllowPrivate:   true,
+			PerMinuteMax:   localGitHubPerMinuteMax,
 			Logger:         source.logger,
 		})
 	}

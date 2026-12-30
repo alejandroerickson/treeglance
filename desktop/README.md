@@ -70,8 +70,11 @@ OAuth App, because only a GitHub App can ask to read and nothing more:
   not among them, the page links to GitHub's page for choosing them, and the
   app's menu has the same link. GitHub tells the app nothing once they are
   chosen, so the page asks: whenever its window comes back to the front, and
-  every few seconds for five minutes after the link was taken. Then the list
+  every five seconds for three minutes after the link was taken. Then the list
   shows itself, or the pull request is read, and nobody has to try again.
+  GitHub asks programs not to poll, so this is all the asking there is: 36
+  requests at most for one opening of GitHub's page, and none once asking has
+  failed twice in a row.
 - Its login lasts eight hours. The app renews it by itself, with a second
   token that GitHub gives for that, and nobody notices.
 
@@ -100,7 +103,12 @@ build as "Use a token instead", for organizations that let no app in.
   it elsewhere without a warning it needs an Apple developer certificate and
   Apple's check (notarization); `electron-builder` does both once the
   certificate is there. Until then, each new build asks for the Keychain
-  again, because macOS takes it for another program.
+  again ("Tree Glance wants to use your confidential information stored in
+  Tree Glance Safe Storage"), because macOS takes it for another program:
+  the Keychain lets in the program that stored the key, and tells programs
+  apart by their signature. "Always Allow" lasts until the next build. A
+  build signed with the same certificate as the one before is the same
+  program to the Keychain, and is not asked again.
 - **Updates.** The app does not update itself yet. On a Mac that also needs
   the signature.
 

@@ -714,3 +714,121 @@ func TestFetchPullRequestRejectsPrefetchedPage(t *testing.T) {
 		})
 	}
 }
+
+// stopped is a clock that a test moves.
+type stopped struct{ at time.Time }
+
+func (clock *stopped) now() time.Time { return clock.at }
+
+func TestClientSendsNothingWhileGitHubSaysToWait(t *testing.T) {
+	repository, err := pullrequest.ParseRepository("withastro", "astro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits := map[string]func(writer http.ResponseWriter){
+		"a second limit, with how long": func(writer http.ResponseWriter) {
+			writer.Header().Set("Retry-After", "120")
+			writer.WriteHeader(http.StatusForbidden)
+		},
+		"the hour's budget is spent": func(writer http.ResponseWriter) {
+			writer.Header().Set("X-RateLimit-Remaining", "0")
+			writer.Header().Set("X-RateLimit-Reset", "1767096120")
+			writer.WriteHeader(http.StatusForbidden)
+		},
+		"GraphQL says so in its answer": func(writer http.ResponseWriter) {
+			writer.Header().Set("X-RateLimit-Reset", "1767096120")
+			fmt.Fprint(writer, `{"data":null,"errors":[{"type":"RATE_LIMITED","message":"wait"}]}`)
+		},
+	}
+	for name, limit := range limits {
+		fake := newFakeGitHub(t)
+		isLimited := true
+		fake.graphql = func(writer http.ResponseWriter, index int, request graphqlRequest) {
+			if isLimited {
+				limit(writer)
+				return
+			}
+			fmt.Fprint(writer, testRepositoryContents)
+		}
+		client, _ := newTestClient(t, fake, 4)
+		clock := &stopped{at: time.Unix(1767096000, 0)}
+		client.now = clock.now
+		var rateLimit *RateLimitError
+		if _, err := client.FetchRepositoryContents(context.Background(), repository); !errors.As(err, &rateLimit) || rateLimit.RetryAfterSeconds != 120 || rateLimit.HeldBack {
+			t.Fatalf("%s: error = %v", name, err)
+		}
+		// Asked again a minute later, and of another kind of request: GitHub hears nothing.
+		isLimited = false
+		clock.at = clock.at.Add(time.Minute)
+		if _, err := client.FetchRepositoryContents(context.Background(), repository); !errors.As(err, &rateLimit) || rateLimit.RetryAfterSeconds != 60 {
+			t.Fatalf("%s: a minute later, error = %v", name, err)
+		}
+		if _, err := client.FetchLogin(context.Background()); !errors.As(err, &rateLimit) {
+			t.Fatalf("%s: another request, error = %v", name, err)
+		}
+		if asked := fake.graphqlRequests.Load() + fake.treeRequests.Load(); asked != 1 {
+			t.Fatalf("%s: GitHub was asked %d times while it said to wait", name, asked)
+		}
+		// Once the time is up, it is asked again.
+		clock.at = clock.at.Add(time.Minute)
+		if _, err := client.FetchRepositoryContents(context.Background(), repository); err != nil || fake.graphqlRequests.Load() != 2 {
+			t.Fatalf("%s: after the wait, error = %v in %d requests", name, err, fake.graphqlRequests.Load())
+		}
+	}
+}
+
+func TestClientHoldsBackWhenAMinuteIsFull(t *testing.T) {
+	fake := newFakeGitHub(t)
+	fake.tree = func(writer http.ResponseWriter) {
+		fmt.Fprint(writer, `{"status":"diverged","merge_base_commit":{"sha":"0123456789abcdef0123456789abcdef01234567"},"commits":[]}`)
+	}
+	repository, err := pullrequest.ParseRepository("withastro", "astro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := pullrequest.ParseCommitSHA(testBaseSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := pullrequest.ParseCommitSHA(testHeadSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &bytes.Buffer{}
+	client := NewClient(Config{
+		Token: testToken, GraphQLURL: fake.server.URL + "/graphql", RESTBaseURL: fake.server.URL, ConcurrencyMax: 4, RequestTimeout: 5 * time.Second,
+		PerMinuteMax: 3, Logger: slog.New(slog.NewTextHandler(&lockedWriter{target: logs}, nil)),
+	})
+	clock := &stopped{at: time.Unix(1767096000, 0)}
+	client.now = clock.now
+	ask := func() error {
+		_, err := client.FetchMergeBase(context.Background(), repository, base, head)
+		return err
+	}
+	for index := range 3 {
+		if err := ask(); err != nil {
+			t.Fatalf("request %d: %v", index, err)
+		}
+		clock.at = clock.at.Add(10 * time.Second)
+	}
+	// The fourth of the minute is not sent, and says that it was this program that held back.
+	var rateLimit *RateLimitError
+	if err := ask(); !errors.As(err, &rateLimit) || !rateLimit.HeldBack || rateLimit.RetryAfterSeconds != 30 {
+		t.Fatalf("the fourth: error = %v", err)
+	}
+	if fake.treeRequests.Load() != 3 || !strings.Contains(logs.String(), "github requests held back") {
+		t.Fatalf("GitHub was asked %d times; logs: %s", fake.treeRequests.Load(), logs)
+	}
+	// Holding back is not GitHub saying to wait: the next minute starts as any other.
+	clock.at = clock.at.Add(30 * time.Second)
+	if err := ask(); err != nil || fake.treeRequests.Load() != 4 {
+		t.Fatalf("the next minute: error = %v in %d requests", err, fake.treeRequests.Load())
+	}
+	// A client without a ceiling, as the website's is, sends them all.
+	open, _ := newTestClient(t, fake, 4)
+	for index := range 10 {
+		if _, err := open.FetchMergeBase(context.Background(), repository, base, head); err != nil {
+			t.Fatalf("without a ceiling, request %d: %v", index, err)
+		}
+	}
+}

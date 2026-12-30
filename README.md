@@ -175,9 +175,44 @@ same computer can open the page too, and see through it what your GitHub login
 can read. With `-listen` on an address that other computers can reach, they
 can open the one change you named on the command line, and nothing else.
 
-Tree Glance keeps the pull requests on the list in your cache folder, under
-`treeglance/pull-requests`. Taking one off the list frees its room, and the whole
-folder is safe to delete.
+### What it asks of GitHub
+
+Tree Glance asks GitHub when you do something, and not otherwise:
+
+| What you do                                   | Requests                         |
+| --------------------------------------------- | -------------------------------- |
+| open a repository's lists                     | 1, for all four lists            |
+| open **Add a repository**                     | 1                                |
+| open a pull request, a comparison or a commit | 2, and git fetches what is new   |
+| leave a page open, or the program running     | none                             |
+
+The one thing it asks about again by itself is in the desktop app, after you
+opened GitHub's page to let it read more repositories: every five seconds for
+three minutes, 36 times at most, and once whenever its window comes back to the
+front. It stops asking often as soon as asking fails twice in a row.
+
+The program holds itself to 60 requests a minute, whatever goes wrong: kept up
+for an hour that is still under the 5,000 that GitHub gives a login. When
+GitHub says to wait, it sends nothing until the time GitHub named. Signing in,
+in the desktop app, asks at the pace that GitHub sets for it.
+
+### Where it keeps things
+
+Everything is in your own account's folders, where each system has programs
+put theirs. Nothing is written beside the program or into your repositories.
+
+| What                                                    | macOS                                       | Linux and WSL                    | Windows                     |
+| ------------------------------------------------------- | ------------------------------------------- | -------------------------------- | --------------------------- |
+| the list of what you opened, and your port              | `~/Library/Application Support/treeglance`  | `~/.config/treeglance`           | `%AppData%\treeglance`      |
+| the desktop app's own files, in `app` inside that       | the same                                    | the same                         | the same                    |
+| the commits of the pull requests on the list            | `~/Library/Caches/treeglance`               | `~/.cache/treeglance`            | `%LocalAppData%\treeglance` |
+| what keeps it running (`treeglance service install`)    | `~/Library/LaunchAgents/treeglance.plist`   | `~/.config/systemd/user`         | your startup programs       |
+
+The cache holds the pull requests and comparisons on the list. Taking one off
+the list frees its room, and the whole folder is safe to delete. The desktop
+app's folder has its window's place, its log, and its GitHub login, which is
+encrypted with a key that the system's keeper of secrets holds (the Keychain
+on a Mac). On a Mac the service also writes `~/Library/Logs/treeglance.log`.
 
 ### As a website
 

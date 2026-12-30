@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -43,9 +45,13 @@ var (
 	ErrBadCredentials = fmt.Errorf("%w: bad credentials", ErrUpstream)
 )
 
-// RateLimitError means the server's token is out of budget.
+// RateLimitError means GitHub is not to be asked now: the token is out of
+// budget, GitHub said to wait, or this client holds back by itself.
 type RateLimitError struct {
 	RetryAfterSeconds int
+	// HeldBack is true when it was not GitHub that said so: the client sent
+	// as many requests in a minute as it lets itself, and sent no more.
+	HeldBack bool
 }
 
 func (rateLimit *RateLimitError) Error() string {
@@ -61,6 +67,11 @@ type Config struct {
 	// AllowPrivate reads private repositories too. Only for a client that
 	// answers to the token's owner alone: the website must never set it.
 	AllowPrivate bool
+	// PerMinuteMax is how many requests the client sends in a minute before
+	// it holds back by itself, 0 for no such ceiling. It is for a client that
+	// one person uses: whatever goes wrong there, in this program or in what
+	// asks it, GitHub does not get more than this.
+	PerMinuteMax int
 	Logger       *slog.Logger
 }
 
@@ -74,6 +85,39 @@ type Client struct {
 	semaphore    chan struct{}
 	allowPrivate bool
 	logger       *slog.Logger
+	// now is time.Now, except in tests.
+	now func() time.Time
+	// waitUntil is when GitHub may be asked again, in Unix nanoseconds. It is
+	// zero until GitHub says to wait.
+	waitUntil atomic.Int64
+	// pace is nil for a client without a ceiling.
+	pace *pace
+	// login is the account's name, once GitHub gave it: it does not change
+	// for as long as the token is the same.
+	login atomic.Pointer[string]
+}
+
+// pace counts the requests of the minute that is running.
+type pace struct {
+	mutex sync.Mutex
+	max   int
+	start time.Time
+	count int
+}
+
+// take counts one request, or says how long it is until the next minute
+// starts when this one is full.
+func (pace *pace) take(now time.Time) time.Duration {
+	pace.mutex.Lock()
+	defer pace.mutex.Unlock()
+	if now.Sub(pace.start) >= time.Minute {
+		pace.start, pace.count = now, 0
+	}
+	if pace.count >= pace.max {
+		return pace.start.Add(time.Minute).Sub(now)
+	}
+	pace.count++
+	return 0
 }
 
 func NewClient(config Config) *Client {
@@ -82,6 +126,7 @@ func NewClient(config Config) *Client {
 	assert(config.RESTBaseURL != "", "REST base URL is required")
 	assert(config.ConcurrencyMax >= 1, "concurrency is at least 1")
 	assert(config.RequestTimeout > 0, "request timeout is positive")
+	assert(config.PerMinuteMax >= 0, "a ceiling is not negative")
 	assert(config.Logger != nil, "logger is required")
 
 	transport := &http.Transport{
@@ -103,7 +148,13 @@ func NewClient(config Config) *Client {
 		// Transparent gzip shrinks a 4 MB tree listing roughly tenfold.
 		DisableCompression: false,
 	}
+	var ceiling *pace
+	if config.PerMinuteMax > 0 {
+		ceiling = &pace{max: config.PerMinuteMax}
+	}
 	return &Client{
+		now:  time.Now,
+		pace: ceiling,
 		httpClient: &http.Client{
 			Transport: transport,
 			Timeout:   config.RequestTimeout,
@@ -119,8 +170,52 @@ func NewClient(config Config) *Client {
 	}
 }
 
-// send holds a semaphore slot until finish is called on the response.
+// mayAsk is a RateLimitError while GitHub is not to be asked. Once it says
+// to wait, nothing is sent until then: GitHub's rule is that a client which
+// keeps asking while it is limited may be banned. A client with a ceiling
+// also stops by itself when a minute is full.
+func (client *Client) mayAsk() error {
+	now := client.now()
+	if until := time.Unix(0, client.waitUntil.Load()); now.Before(until) {
+		return &RateLimitError{RetryAfterSeconds: wholeSeconds(until.Sub(now))}
+	}
+	if client.pace == nil {
+		return nil
+	}
+	wait := client.pace.take(now)
+	if wait <= 0 {
+		return nil
+	}
+	client.logger.Warn("github requests held back", "per_minute_max", client.pace.max, "retry_after_seconds", wholeSeconds(wait))
+	return &RateLimitError{RetryAfterSeconds: wholeSeconds(wait), HeldBack: true}
+}
+
+// waitFor remembers that GitHub said to wait.
+func (client *Client) waitFor(seconds int) {
+	client.waitUntil.Store(client.now().Add(time.Duration(seconds) * time.Second).UnixNano())
+}
+
+func wholeSeconds(wait time.Duration) int {
+	return int(clampRetryAfterSeconds(int64((wait + time.Second - 1) / time.Second)))
+}
+
+// notSent says why a request got no answer: this client did not send it, or
+// it was lost on the way.
+func (client *Client) notSent(operation string, err error) error {
+	rateLimit := &RateLimitError{}
+	if errors.As(err, &rateLimit) {
+		return err
+	}
+	client.logger.Warn("github request failed", "operation", operation, "error", err)
+	return upstreamError(operation, "transport: "+err.Error())
+}
+
+// send holds a semaphore slot until finish is called on the response. It
+// sends nothing while mayAsk says not to.
 func (client *Client) send(request *http.Request) (*http.Response, error) {
+	if err := client.mayAsk(); err != nil {
+		return nil, err
+	}
 	select {
 	case client.semaphore <- struct{}{}:
 	case <-request.Context().Done():
@@ -152,10 +247,11 @@ func (client *Client) checkStatus(response *http.Response, operation string) err
 	if response.StatusCode == http.StatusOK {
 		return nil
 	}
-	retryAfterSeconds, limited := rateLimitRetryAfterSeconds(response.StatusCode, response.Header, time.Now())
+	retryAfterSeconds, limited := rateLimitRetryAfterSeconds(response.StatusCode, response.Header, client.now())
 	if limited {
 		client.logger.Warn("github rate limited", "operation", operation,
 			"status", response.StatusCode, "retry_after_seconds", retryAfterSeconds)
+		client.waitFor(retryAfterSeconds)
 		return &RateLimitError{RetryAfterSeconds: retryAfterSeconds}
 	}
 	client.logger.Warn("github unexpected status", "operation", operation,
@@ -194,6 +290,17 @@ func retryAfterSeconds(header http.Header, now time.Time) int {
 		return clampRetryAfterSeconds(resetUnixSeconds - now.Unix())
 	}
 	return retryAfterDefaultSeconds
+}
+
+// classifyGraphQL is classifyGraphQLErrors for an answer of this client's,
+// which remembers that GitHub said to wait.
+func (client *Client) classifyGraphQL(graphqlErrors []graphqlError, header http.Header) error {
+	err := classifyGraphQLErrors(graphqlErrors, header, client.now())
+	rateLimit := &RateLimitError{}
+	if errors.As(err, &rateLimit) {
+		client.waitFor(rateLimit.RetryAfterSeconds)
+	}
+	return err
 }
 
 func clampRetryAfterSeconds(seconds int64) int {

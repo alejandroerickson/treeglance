@@ -200,6 +200,10 @@ func firstLine(message string) string {
 // FetchLogin returns whose token the client has, to name in an answer about
 // what that account cannot see.
 func (client *Client) FetchLogin(ctx context.Context) (string, error) {
+	// Asked once: the name goes into every "… can't read …", and that is no reason to ask GitHub again.
+	if known := client.login.Load(); known != nil {
+		return *known, nil
+	}
 	var user struct {
 		Login string `json:"login"`
 	}
@@ -209,6 +213,7 @@ func (client *Client) FetchLogin(ctx context.Context) (string, error) {
 	if user.Login == "" {
 		return "", upstreamError(userOperationName, "no login")
 	}
+	client.login.Store(&user.Login)
 	return user.Login, nil
 }
 
@@ -223,7 +228,7 @@ func (client *Client) getJSON(ctx context.Context, operation string, path string
 	request.Header.Set("X-GitHub-Api-Version", restAPIVersion)
 	response, err := client.send(request)
 	if err != nil {
-		return upstreamError(operation, "transport: "+err.Error())
+		return client.notSent(operation, err)
 	}
 	defer client.finish(response)
 	if slices.Contains(notFound, response.StatusCode) {

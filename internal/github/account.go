@@ -81,7 +81,7 @@ func (client *Client) FetchAccountRepositories(ctx context.Context) (AccountRepo
 	if err != nil {
 		return AccountRepositories{}, err
 	}
-	if err := classifyGraphQLErrors(decoded.Errors, header, time.Now()); err != nil {
+	if err := client.classifyGraphQL(decoded.Errors, header); err != nil {
 		for _, graphqlErr := range decoded.Errors[:min(len(decoded.Errors), graphqlErrorsLoggedMax)] {
 			client.logger.Warn("github GraphQL error", "query", "account repositories", "type", graphqlErr.Type, "message", graphqlErr.Message)
 		}
