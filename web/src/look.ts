@@ -35,6 +35,10 @@ interface ThemeTokens {
   /** What an edited file's color fades toward, and its hue when as much was added as deleted. */
   readonly faint: string;
   readonly even: string;
+  /** The mark's own blue and amber, from the outside in. They are the brand, not data, and the same whatever pair is chosen. */
+  readonly markDisc: string;
+  readonly markRing: string;
+  readonly markDot: string;
 }
 
 const THEMES: Readonly<Record<Theme, ThemeTokens>> = {
@@ -56,6 +60,9 @@ const THEMES: Readonly<Record<Theme, ThemeTokens>> = {
     plate: "rgba(14,15,18,.88)",
     faint: "#1b1d23",
     even: "#9c9b9e",
+    markDisc: "#6f9bff",
+    markRing: "#3a5cc0",
+    markDot: "#ffb534",
   },
   light: {
     ground: "#eceef2",
@@ -75,6 +82,9 @@ const THEMES: Readonly<Record<Theme, ThemeTokens>> = {
     plate: "rgba(247,248,250,.84)",
     faint: "#ffffff",
     even: "#85848a",
+    markDisc: "#2450d8",
+    markRing: "#8fadf7",
+    markDot: "#f29a0c",
   },
 };
 
@@ -174,6 +184,9 @@ const CSS_TOKENS = {
   "--gloss-top": "glossTop",
   "--gloss-bottom": "glossBottom",
   "--gloss-edge": "glossEdge",
+  "--mark-disc": "markDisc",
+  "--mark-ring": "markRing",
+  "--mark-dot": "markDot",
 } as const satisfies Readonly<Record<string, keyof Look>>;
 
 /** CSSOM, not a style attribute: the CSP forbids inline styles but allows this. */

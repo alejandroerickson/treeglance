@@ -1053,6 +1053,11 @@
         "section": "colors"
       },
       {
+        "name": "The Mark's Own Colors",
+        "body": "The mark is the rings of a tree, which are also an eye glancing aside: a blue disc, a ring and an amber dot. It is blue and amber in both themes, whatever pair the reader chose for the map. It is the one hue in the chrome that is not data, and nothing else takes its colors: no button, link, focus ring or accent. The app's icon is the same drawing on navy.",
+        "section": "colors"
+      },
+      {
         "name": "The Inverse Rule",
         "body": "A control that is toggled on, and the primary button, are the inverse of the ground: text color as the fill, ground color as the text. A selected row in the file list is the press tint, and a selected tile on the map is a ring in the text color.",
         "section": "colors"

@@ -97,16 +97,17 @@ a {
   flex: none;
 }
 
-.mark-add {
-  fill: var(--add);
+/* The mark keeps its own blue and amber: it is the one hue in the chrome that is not data. */
+.mark-disc {
+  fill: var(--mark-disc, #6f9bff);
 }
 
-.mark-same {
-  fill: var(--same);
+.mark-ring {
+  fill: var(--mark-ring, #3a5cc0);
 }
 
-.mark-del {
-  fill: var(--del);
+.mark-dot {
+  fill: var(--mark-dot, #ffb534);
 }
 
 .mono {

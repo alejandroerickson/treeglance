@@ -60,6 +60,17 @@ colors:
   light-del-lime-violet: "#7565c9"
   light-add-text-lime-violet: "#516a2f"
   light-del-text-lime-violet: "#554c90"
+  # The mark's own blue and amber, from the outside in. They are the brand, not data.
+  dark-mark-disc: "#6f9bff"
+  dark-mark-ring: "#3a5cc0"
+  dark-mark-dot: "#ffb534"
+  light-mark-disc: "#2450d8"
+  light-mark-ring: "#8fadf7"
+  light-mark-dot: "#f29a0c"
+  # The mark on a ground it cannot know, such as a browser's tab.
+  any-mark-disc: "#4a79f2"
+  any-mark-ring: "#c3d3fd"
+  any-mark-dot: "#f7a31a"
 typography:
   page-title:
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
@@ -259,6 +270,8 @@ Each name exists once per theme (`dark-…` and `light-…`).
 **The One Meaning Rule.** Two data colors and gray. Each color means one thing: lines added, or lines deleted. An edited file is a mix of the two that never leaves the line between them: gray is as much of one as of the other. Nothing is colored by folder, file type or anything else. When a new distinction is needed, add a mark or a shape before a third color.
 
 **The No Hue In Chrome Rule.** Buttons, chips, focus, selection and errors use only the ground, the text color and the grays. A data color appears in chrome only where it is data: a small tile, a count of lines, a color swatch for choosing the pair.
+
+**The Mark's Own Colors.** The mark is the rings of a tree, which are also an eye glancing aside: a blue disc, a ring and an amber dot (`*-mark-disc`, `*-mark-ring`, `*-mark-dot`). It is blue and amber in both themes, whatever pair the reader chose for the map. It is the one hue in the chrome that is not data, and nothing else takes its colors: no button, link, focus ring or accent. The app's icon is the same drawing on navy.
 
 **The Inverse Rule.** A control that is toggled on, and the primary button, are the inverse of the ground: text color as the fill, ground color as the text. A selected row in the file list is the press tint, and a selected tile on the map is a ring in the text color.
 

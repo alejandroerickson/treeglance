@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#0e0f12"/>
-  <rect x="4" y="4" width="14" height="24" rx="2" fill="#238636"/>
-  <rect x="20" y="4" width="8" height="11" rx="2" fill="#3e414c"/>
-  <rect x="20" y="17" width="8" height="11" rx="2" fill="#da3633"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 5 54 54">
+  <!-- Tree Glance's mark: the rings of a tree, which are also an eye glancing aside.
+       A browser's tab may be light or dark, and a style in here would be refused by the
+       page's own rules, so these three inks are the ones that read on both. -->
+  <circle cx="32" cy="32" r="25" fill="#4a79f2"/>
+  <circle cx="36.5" cy="27.5" r="16" fill="#c3d3fd"/>
+  <circle cx="40.5" cy="23.5" r="7.5" fill="#f7a31a"/>
 </svg>

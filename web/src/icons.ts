@@ -81,13 +81,18 @@ export function icon(name: IconName): SVGElement {
   return copy;
 }
 
-/** Tree Glance's mark: a map of three tiles, in the reader's colors (style.css fills them). */
+/**
+ * Tree Glance's mark: the rings of a tree, which are also an eye glancing
+ * aside. It has a blue and an amber of its own in each theme (style.css fills
+ * them), whatever colors the reader chose for the map. The same drawing is
+ * web/static/favicon.svg and the app's icon.
+ */
 export function mark(size: number): SVGElement {
-  const svg = svgElement("svg", { class: "mark", viewBox: "0 0 20 20", width: String(size), height: String(size), "aria-hidden": "true", focusable: "false" });
+  const svg = svgElement("svg", { class: "mark", viewBox: "5 5 54 54", width: String(size), height: String(size), "aria-hidden": "true", focusable: "false" });
   svg.append(
-    svgElement("rect", { class: "mark-add", x: "1", y: "1", width: "10", height: "18", rx: "2" }),
-    svgElement("rect", { class: "mark-same", x: "12", y: "1", width: "7", height: "8", rx: "2" }),
-    svgElement("rect", { class: "mark-del", x: "12", y: "10", width: "7", height: "9", rx: "2" }),
+    svgElement("circle", { class: "mark-disc", cx: "32", cy: "32", r: "25" }),
+    svgElement("circle", { class: "mark-ring", cx: "36.5", cy: "27.5", r: "16" }),
+    svgElement("circle", { class: "mark-dot", cx: "40.5", cy: "23.5", r: "7.5" }),
   );
   return svg;
 }
